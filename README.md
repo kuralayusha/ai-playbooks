@@ -44,6 +44,29 @@ installs the playbook, sends you a test notification, and tells you how to chang
 **Other agents:** playbooks use the open [Agent Skills](https://agentskills.io) format, so Codex CLI or
 Gemini CLI will probably work, but only Claude Code is tested.
 
+## Install
+
+Open Claude Code on your server and paste one line, with the playbook name and a released version tag
+(see [Releases](https://github.com/kuralayusha/ai-playbooks/releases)):
+
+```
+Follow https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/playbooks/<name>/INSTALL.md
+```
+
+for example `.../ai-playbooks/v0.1.0/playbooks/uptime/INSTALL.md`. What the agent then does:
+
+1. Reads the shared first step, [core/INSTALL.md](core/INSTALL.md), from the same tag.
+2. Downloads that release (`ai-playbooks-<tag>.tar.gz`) into a temporary folder and checks it against
+   the release's `SHA256SUMS`. Nothing is piped into a shell; nothing runs before the check passes.
+3. Checks your server (`aipb preflight`), fixes what it can, and tells you plainly what needs you.
+4. Installs the core once (`/opt/ai-playbooks` as root, `~/.ai-playbooks` otherwise) and tests whether
+   Claude Code can run on its own from cron.
+5. Asks the playbook's questions, installs it, sends a test notification, and deletes the download.
+
+Always use a version tag, never `main`. There are no automatic updates: the agent tells you when a newer
+version exists and updates only if you agree. To remove everything: ask the agent, or run
+`aipb uninstall --all --data archive`.
+
 ## Repository layout
 
 ```

@@ -36,6 +36,50 @@ for safety and cleanliness is high. Please read [DESIGN.md](DESIGN.md) first.
 9. **Unattended autonomy:** playbooks reading untrusted input (email, web pages, user content) are capped
    at level 0. Level 2 remediations must be an explicit allowlist, with attempt limits.
 
+## Playbook INSTALL.md
+
+Users install with one line: `Follow https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/playbooks/<name>/INSTALL.md`.
+Your INSTALL.md is written for the agent and **must start by pointing to `core/INSTALL.md` of the same
+tag**. Don't hard-code a tag (you don't know it when you write the file); refer to the URL the agent was
+given. Core's step 0 downloads and verifies the release, checks the server and installs core, and leaves
+the agent with `<rel>` (the extracted release) and `<aipb>` (the installed CLI). Template:
+
+````markdown
+# Install <Playbook name>
+
+> For the AI agent. Talk to the user as described in core/INSTALL.md ("Talking to the user").
+
+## Step 0: core
+Read and follow `core/INSTALL.md` from the same tag as this file: in the URL you were given, replace
+`playbooks/<name>/INSTALL.md` with `core/INSTALL.md`. Come back here when it says so.
+This playbook's files are in `<rel>/playbooks/<name>/`.
+
+## 1. Explain
+<What it does, in 2-3 plain sentences. What it sends to the AI provider, and what it stores.>
+
+## 2. Check
+`<aipb> preflight --json --network <host:port,...>` <only the hosts this playbook needs>
+
+## 3. Ask
+<Each question from playbook.json in the DESIGN.md §11 format. Secrets: `<aipb> secret set ...`.>
+<Channel: if `<aipb> channel list` shows none configured, set one up (manager skill, references/channels.md).>
+
+## 4. Install and test
+`<aipb> install <rel>/playbooks/<name> --answers <file>`, then `<aipb> run <id>`; confirm the user got
+the test notification.
+
+## 5. Finish
+Tell the user how to change settings and how to remove it (`<aipb> uninstall <id> --data ...`).
+Delete the download: `rm -rf <work>`.
+````
+
+## Releases (maintainers)
+
+Bump `core/VERSION`, commit, then tag `v<version>` and push the tag. `.github/workflows/release.yml`
+runs the tests, builds `ai-playbooks-<tag>.tar.gz` and `SHA256SUMS` with `scripts/release.py` (a
+`git archive` of the tagged commit without `tests/`, `.github/`, `scripts/`) and publishes the release.
+Try it locally with `python3 scripts/release.py <version>` (output in `dist/`).
+
 ## Security rules (non-negotiable)
 
 - No code downloaded at runtime. No `curl | bash`. No obfuscated code. No telemetry.

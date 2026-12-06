@@ -26,6 +26,9 @@ jobs:
             os: macos-latest
             container: ""
     steps:
+      - name: Install git (release packaging tests need it)
+        if: matrix.container != ''
+        run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git
       - uses: actions/checkout@v5
       - run: python3 -m unittest discover -s tests -v
 
@@ -42,9 +45,9 @@ jobs:
       - name: Install python3 and cron
         run: |
           if command -v apt-get >/dev/null; then
-            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 cron
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 cron git
           else
-            dnf install -y -q python3 cronie
+            dnf install -y -q python3 cronie git
           fi
       - uses: actions/checkout@v5
       - name: Run tests as root
