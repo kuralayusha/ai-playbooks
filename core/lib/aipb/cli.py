@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from . import channels, kb, manager, notify, preflight, update
+from . import ai, channels, kb, manager, notify, preflight, update
 from .util import AipbError, read_env
 
 
@@ -21,6 +21,8 @@ def _lines(lines) -> None:
 def build() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="aipb", description="AI Playbooks core. See DESIGN.md.")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("version", help="print core version")
 
     p = sub.add_parser("preflight", help="detect the environment")
     p.add_argument("--json", action="store_true")
@@ -157,6 +159,9 @@ def _kb(a) -> int:
 def main(argv=None) -> int:
     a = build().parse_args(argv)
     try:
+        if a.cmd == "version":
+            print(manager.core_version())
+            return 0
         if a.cmd == "preflight":
             res = preflight.run([h for h in a.network.split(",") if h])
             if a.json:
@@ -214,7 +219,7 @@ def main(argv=None) -> int:
                 _lines(issues or ["All good."])
             return 0 if not issues or a.fix_orphans else 3
         elif a.cmd == "ai-test":
-            res = manager.ai_test()
+            res = ai.ai_cli_test()
             _print_json(res) if a.json else print("Claude Code works headless." if res["ok"]
                                                    else f"Claude Code headless test failed: {res['reason']}")
             return 0 if res["ok"] else 4
