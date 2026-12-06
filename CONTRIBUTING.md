@@ -9,7 +9,7 @@ for safety and cleanliness is high. Please read [DESIGN.md](DESIGN.md) first.
   A playbook does one job. If your idea only changes *where* something is delivered or a parameter, it is
   an option on an existing playbook, not a new one.
 - **Core change?** Open an issue describing the problem. Core changes need a maintainer review (CODEOWNERS).
-- **Bug from your server?** Use `aipb report` (when available) or the bug template. Remove hostnames, IPs,
+- **Bug from your server?** Use `aipb kb report <slug>` or the bug template. Remove hostnames, IPs,
   emails and tokens.
 
 ## Scope

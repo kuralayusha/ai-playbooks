@@ -37,10 +37,17 @@ when the user asks for a change, then `aipb run <id>` to check it still works.
   Ask first only before something irreversible (deleting data, changing services the playbook doesn't own).
 - **Preflight findings are a to-do list, not a verdict.** For each finding, try its `auto`/`agent` remedy,
   then offer the `human` step with its guide; only if that fails, tell the user what they lose (`without`).
-- **Check the knowledge base first:** `<root>/knowledge/INDEX.md`. If the symptom is listed, use that fix.
-- **Record what you learn.** After fixing a new problem, add `<root>/knowledge/<slug>.md` (symptom, environment,
-  cause, fix, verified yes/no, date, count: 1) and one line in INDEX.md. Same problem again: increase count.
-  Keep at most 50 entries; merge similar ones.
+- **Check the knowledge base first:** `aipb kb find "<error text>"` (or read `<root>/knowledge/INDEX.md`).
+  If a listed symptom matches, try that fix first.
+- **Record what you learn.** After fixing a new problem: `aipb kb add <slug> --symptom ... --environment ...
+  --cause ... --fix ... [--verified]` (verified = you saw the fix work). Same problem again: run `kb add` with
+  the same slug; it counts it. Reuse a similar entry's slug instead of adding a near-duplicate.
+  `aipb gc` prunes the base (max 50 entries; unverified ones unused for 6 months go).
+- **Report upstream only if the user wants:** `aipb kb report <slug>` prints an anonymized issue text.
+  Show it to the user; they decide whether to post it. Never post it yourself.
+- **Updates:** show the changelog and ask first. `aipb update <new-playbook-dir>` keeps the user's settings
+  (backup in `<root>/playbooks/<id>/backup-<old>/`) and applies migrations; on failure it restores the old
+  version. Core: `aipb update-core <new-core-dir>`. Downgrades need `--allow-downgrade` and the user's OK.
 - Never write outside the root except through `aipb`. Never install system packages without asking.
 - Never print, log or repeat secret values.
 

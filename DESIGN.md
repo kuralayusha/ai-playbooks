@@ -65,6 +65,9 @@ aipb secret set <name>                               hidden input, never seen by
 aipb gc                                              retention, size caps, log rotation (daily)
 aipb doctor [--verify-clean] [--fix-orphans]         consistency checks
 aipb ai-test                                         can the agent run headless from cron?
+aipb kb add|find|prune|report ...                    knowledge base (§10)
+aipb update <playbook-dir> [--allow-downgrade]       update a playbook, keep settings (§14)
+aipb update-core <core-dir> [--allow-downgrade]      update core (§14)
 ```
 
 ## 5. Environment detection (preflight)
@@ -163,15 +166,19 @@ AI provider. If free disk falls below the threshold, history writing pauses and 
 ## 10. Knowledge base (self-improvement)
 
 ```
-knowledge/INDEX.md               one line per entry: symptom → file
-knowledge/<slug>.md              symptom, environment, cause, fix, verified, date, count
+knowledge/INDEX.md               one line per entry: - <symptom> → <slug>.md (count N), most seen first
+knowledge/<slug>.md              header: symptom, environment, cause, fix, verified, first_seen, last_seen, count
 ```
 
-On an error the agent reads INDEX.md first and reuses a known fix. A new problem it solves becomes an entry.
-Max 50 entries; similar entries are merged; unverified entries unused for 6 months are dropped.
+Code: `core/lib/aipb/kb.py`. On an error the agent runs `aipb kb find "<error text>"` (symptom words
+overlapping the error, verified and often-seen entries ranked higher) and reuses a known fix. A new problem it
+solves becomes an entry with `aipb kb add <slug> ...`; the same slug again increments `count` and `last_seen`.
+The agent reuses a similar entry's slug instead of adding a near-duplicate. `aipb gc` prunes: unverified
+entries not seen for 180 days are dropped, then at most 50 are kept (count weighted by recency).
 Local patches to playbook code live in `local/patches/` with a knowledge entry, and are re-checked on update.
-`aipb report` (planned) turns an entry into an anonymized issue text (no hostnames, IPs, emails, tokens)
-that the user may choose to post upstream. Fixes seen on many servers move into preflight or the scripts.
+`aipb kb report <slug>` prints an anonymized issue text: IPs, host names, emails, home paths, secret values
+from `secrets/` and token-like strings are replaced; core version, OS and Python version are added. aipb never
+posts it; the user decides. Fixes seen on many servers move into preflight or the scripts.
 
 ## 11. Talking to the user
 
@@ -216,6 +223,15 @@ optional external heartbeat.
 - Users install from a **pinned tag**, never `main`. Each release ships checksums that `aipb` verifies.
 - No automatic updates. On update the agent shows the changelog and asks.
 - Code is replaced; user config is preserved; config schema changes ship as migrations, after a backup.
+  `aipb update <dir>` (`core/lib/aipb/update.py`): copies `config.env`, `RULES.md`, `state.json` to
+  `playbooks/<id>/backup-<old>/`, swaps `code/` (copy next to it, then two renames), applies the new
+  playbook.json's `"migrations": [{"from": "0.1.0", "rename": {"OLD": "NEW"}, "set_defaults": {...},
+  "remove": [...]}]` whose `from` is ≥ the installed and < the new version (listed order; inside one:
+  rename, set_defaults for missing keys only, remove), re-registers the schedule through the journal if the
+  cron spec changed (so uninstall still removes it), and writes the registry last. Any failure restores
+  code, settings and schedule. Downgrades are refused unless `--allow-downgrade`; they run no migrations.
+- `aipb update-core <dir>` replaces `<root>/core` only, refuses downgrades, and refuses a core older than an
+  installed playbook's `core_min`.
 - A playbook declares the minimum core version it needs.
 
 ## 15. Testing
