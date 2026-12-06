@@ -76,7 +76,9 @@ commonName = supplied
 """)
         self.run("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
                  "-keyout", self.ca_key, "-out", self.ca_pem, "-subj", "/CN=Test CA", "-days", "30",
-                 "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+                 "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                 # LibreSSL (macOS) omits the key identifiers Python's strict verification wants
+                 "-addext", "subjectKeyIdentifier=hash")
 
     def run(self, *args):
         r = subprocess.run(["openssl", *args], capture_output=True, text=True, cwd=self.d)
@@ -92,7 +94,7 @@ commonName = supplied
         self.n += 1
         key, csr, pem = (os.path.join(self.d, f"leaf{self.n}.{x}") for x in ("key", "csr", "pem"))
         ext = os.path.join(self.d, f"ext{self.n}.cnf")
-        write(ext, f"subjectAltName={san}\n")
+        write(ext, f"subjectAltName={san}\nauthorityKeyIdentifier=keyid:always\n")
         self.run("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
                  "-keyout", key, "-out", csr, "-subj", "/CN=localhost")
         self.run("ca", "-batch", "-config", self.cnf, "-in", csr, "-out", pem, "-notext", "-extfile", ext,
@@ -103,7 +105,8 @@ commonName = supplied
         self.n += 1
         key, pem = os.path.join(self.d, f"ss{self.n}.key"), os.path.join(self.d, f"ss{self.n}.pem")
         self.run("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key,
-                 "-out", pem, "-subj", "/CN=localhost", "-days", "40", "-addext", "subjectAltName=DNS:localhost")
+                 "-out", pem, "-subj", "/CN=localhost", "-days", "40", "-addext", "subjectAltName=DNS:localhost",
+                 "-addext", "subjectKeyIdentifier=hash")
         return pem, key
 
 
