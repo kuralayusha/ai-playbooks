@@ -1,0 +1,80 @@
+{
+  "id": "uptime",
+  "name": "Uptime alerts",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "* * * * *"
+  },
+  "timeout_seconds": 50,
+  "questions": [
+    {
+      "key": "TARGETS",
+      "required": true,
+      "prompt": "Which addresses should I watch? Comma-separated, e.g. https://example.com, https://api.example.com/health."
+    },
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should alerts go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "FAILURES_BEFORE_ALERT",
+      "default": "3",
+      "prompt": "How many failed checks in a row before I alert you. Checks run every minute, so 3 = alert after about 3 minutes down."
+    },
+    {
+      "key": "TIMEOUT_SECONDS",
+      "default": "10",
+      "prompt": "How long to wait for an answer before a check counts as failed (1-30 seconds)."
+    },
+    {
+      "key": "EXPECT_STATUS",
+      "default": "200-399",
+      "prompt": "Which HTTP answers count as working, e.g. 200-399 or 200,204. Most sites: keep the default."
+    },
+    {
+      "key": "KEYWORD",
+      "default": "",
+      "prompt": "Optional: text the page must contain, e.g. \"Welcome\". Catches error pages that still answer 200."
+    },
+    {
+      "key": "REMIND_EVERY_MINUTES",
+      "default": "60",
+      "prompt": "While something stays down, remind me at most this often (minutes). 0 = never remind."
+    },
+    {
+      "key": "AI_DIAGNOSIS",
+      "default": "on",
+      "prompt": "on/off. When something goes down, add a short AI guess at the cause (the failure details go to Anthropic through Claude Code)."
+    },
+    {
+      "key": "PAUSED_UNTIL",
+      "default": "",
+      "prompt": "Leave empty. To pause checks (e.g. during maintenance) set a server-time date like 2026-12-24 18:00, or forever; empty again to resume."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "summary: one line per check (time, address without query values, ok, HTTP status, response ms). full: adds the error text.",
+    "retention_days": 30,
+    "max_mb": 50
+  },
+  "network": [
+    "the addresses in TARGETS (HTTP/HTTPS GET, once a minute each)",
+    "the configured notification channels (through aipb notify)",
+    "Anthropic API through Claude Code, only on a DOWN alert and only if AI_DIAGNOSIS=on"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "once per DOWN alert, never on every check",
+    "sends": "the address without passwords or query values, the error text, HTTP status, response time, how many other targets are up/down",
+    "fallback": "the alert is sent without the diagnosis"
+  }
+}
