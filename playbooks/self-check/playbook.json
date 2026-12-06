@@ -1,0 +1,66 @@
+{
+  "id": "self-check",
+  "name": "Self-check (watches the watchers)",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Once a day checks that AI Playbooks itself still works: schedules, notification channels, Claude login, disk, logs and that every playbook still runs on time. Tells you only when something is wrong, plus a short monthly all-good note. Optional heartbeat so you learn when the whole server dies.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "3-59/10 * * * *"
+  },
+  "timeout_seconds": 300,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should self-check messages go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "CHECK_TIME",
+      "default": "06:23",
+      "prompt": "Server time (HH:MM) after which the daily check runs, e.g. 06:23. Pick a quiet hour; if the server is off then, it runs at the next chance."
+    },
+    {
+      "key": "MONTHLY_OK",
+      "default": "on",
+      "prompt": "on/off. Send a short 'all good' note once a month when nothing is wrong, so that silence is never ambiguous."
+    },
+    {
+      "key": "HEARTBEAT_URL",
+      "secret": true,
+      "default": "",
+      "prompt": "Optional. A ping address from an outside service (e.g. healthchecks.io) that is called every 10 minutes, so you hear when the whole server dies. Secret: set it with `aipb secret set self-check HEARTBEAT_URL`."
+    },
+    {
+      "key": "DISK_WARN_PERCENT",
+      "default": "90",
+      "prompt": "Warn when the disk holding AI Playbooks is this percent full (50-99)."
+    },
+    {
+      "key": "AI_TEST",
+      "default": "on",
+      "prompt": "on/off. Once a day, check that Claude Code can still answer without anyone logged in (one tiny call, fixed text, no data of yours)."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: self-check keeps only a small state file (what it already told you, when each channel was last verified).",
+    "retention_days": 30,
+    "max_mb": 5
+  },
+  "network": [
+    "HEARTBEAT_URL (HTTP GET every 10 minutes, only if you set it)",
+    "the configured notification channels (through aipb notify): problem messages, the monthly note, and one test message per channel if it was not verified for 30 days",
+    "Anthropic API through Claude Code: one fixed 'reply OK' call per day if AI_TEST=on (no user data)"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "never for text. Only `aipb ai-test` once a day to prove the login still works",
+    "sends": "the fixed sentence 'Reply with exactly the word OK and nothing else.' and nothing about you or your server",
+    "fallback": "if the call fails, that is the finding: you get the remedy in plain words"
+  }
+}
