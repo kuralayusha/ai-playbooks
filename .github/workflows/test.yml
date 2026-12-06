@@ -26,9 +26,9 @@ jobs:
             os: macos-latest
             container: ""
     steps:
-      - name: Install git (release packaging tests need it)
+      - name: Install git and openssl (release packaging and expiry-watch tests need them)
         if: matrix.container != ''
-        run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git
+        run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git openssl
       - uses: actions/checkout@v5
       - run: python3 -m unittest discover -s tests -v
 
@@ -45,9 +45,9 @@ jobs:
       - name: Install python3 and cron
         run: |
           if command -v apt-get >/dev/null; then
-            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 cron git
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 cron git openssl
           else
-            dnf install -y -q python3 cronie git
+            dnf install -y -q python3 cronie git openssl
           fi
       - uses: actions/checkout@v5
       - name: Run tests as root
