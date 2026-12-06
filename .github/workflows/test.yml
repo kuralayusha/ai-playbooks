@@ -1,0 +1,51 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    name: sandbox (fake crontab), Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -v
+
+  distro:
+    name: ${{ matrix.image }} (real crontab, ${{ matrix.user }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "rockylinux:9"]
+        user: ["root", "non-root"]
+    steps:
+      - name: Install python3 and cron
+        run: |
+          if command -v apt-get >/dev/null; then
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 cron
+          else
+            dnf install -y -q python3 cronie
+          fi
+      - uses: actions/checkout@v4
+      - name: Run tests as root
+        if: matrix.user == 'root'
+        run: AIPB_TEST_REAL_CRON=1 python3 -m unittest discover -s tests -v
+      - name: Run tests as a normal user
+        if: matrix.user == 'non-root'
+        run: |
+          useradd -m tester
+          cp -r . /home/tester/repo && chown -R tester /home/tester/repo
+          su tester -c "cd /home/tester/repo && AIPB_TEST_REAL_CRON=1 python3 -m unittest discover -s tests -v"
