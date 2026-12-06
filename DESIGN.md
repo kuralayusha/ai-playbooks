@@ -284,3 +284,27 @@ Rules for skills:
 - "Tested in claude.ai on <date>" label, with a short manual checklist per skill.
 - Scope guard: a skill is added only if it comes from a playbook or is a building block for one.
   This repository is not a prompt collection.
+
+## 17. Incident lifecycle (`incidents.py`)
+
+Watching playbooks (server-watch, later backup-guard) share one way to talk about a problem that lasts:
+**one message when it opens, reminders at growing intervals, one message when it is over, with how long it
+lasted.** The playbook decides *when something is wrong* (its own "N checks in a row"); core decides *what to
+say and when*.
+
+```python
+act = incidents.update("disk:/", ok, title="Disk / is 96% full", detail=text_or_callable,
+                       severity="critical", channels=["telegram"], source="server-watch")
+```
+
+- Reminders: 30 min, then 2 h, 6 h, 24 h after the previous message; the last interval repeats. Never sooner
+  (`remind_after_minutes`, empty = none). A higher severity while open sends one "WORSE" message.
+- Delivery retry: an open or resolved message stays pending until at least one channel accepts it and is retried
+  on every call (same idea as uptime's `alert_pending`). A problem that clears before anyone was told is dropped
+  without a "resolved". Reminders count from the moment the open message was really delivered.
+- State: `incidents.json` next to the playbook's `state.json` (so it lives in the playbook folder and uninstall
+  removes it), or an explicit `state_file=`; atomic writes, 0600, no write when nothing changed, entries removed
+  when resolved.
+- `detail` may be a function called only when a message is actually sent (slow extras such as an AI diagnosis
+  are not computed for nothing). The function receives `open | reminder | escalated | resolved`.
+- `update()` never raises: problems come back as `Action(kind="error")`. `uptime` keeps its own logic for now.

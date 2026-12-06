@@ -1,0 +1,115 @@
+{
+  "id": "server-watch",
+  "name": "Server watch",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Watches your server's health every 5 minutes: CPU, memory, swap, disks, inodes, failed services, stuck processes and out-of-memory kills. Tells you once when something stays wrong, reminds you at growing intervals, and tells you when it is fixed. Optionally looks around read-only and explains the likely cause, and can restart services you name.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "*/5 * * * *"
+  },
+  "timeout_seconds": 120,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should alerts go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "DISK_WARN",
+      "default": "85",
+      "prompt": "Warn when a disk (or its file slots, called inodes) is this percent full (50-99). 85 means: warn when a 100 GB disk has only 15 GB left."
+    },
+    {
+      "key": "DISK_CRIT",
+      "default": "95",
+      "prompt": "Mark it critical at this percent full. Must be higher than the warning level."
+    },
+    {
+      "key": "MEM_WARN",
+      "default": "10",
+      "prompt": "Warn when less than this percent of memory is still available (not 'free': memory used for caching counts as available). 10 on an 8 GB server = warn below about 800 MB."
+    },
+    {
+      "key": "LOAD_WARN",
+      "default": "2.0",
+      "prompt": "Warn when the CPU queue is this many times your number of cores, averaged over 5 minutes. 2.0 on a 4-core server = warn at load 8."
+    },
+    {
+      "key": "SERVICES",
+      "default": "",
+      "prompt": "Optional: services that must always be running, comma-separated, e.g. nginx,postgresql,docker. Empty = only watch for any failed service."
+    },
+    {
+      "key": "IGNORE_MOUNTS",
+      "default": "",
+      "prompt": "Optional: disks to leave out, comma-separated mount points, e.g. /mnt/backup-usb. Temporary and container filesystems are already skipped."
+    },
+    {
+      "key": "SUSTAIN_CHECKS",
+      "default": "3",
+      "prompt": "How many checks in a row (one per 5 minutes) a problem must last before I alert. 3 = about 15 minutes, so short spikes stay quiet."
+    },
+    {
+      "key": "AI_DIAGNOSIS",
+      "default": "on",
+      "prompt": "on/off. When an incident opens, add a short AI explanation of the likely cause (the numbers, and at level 1+ the read-only command output, go to Anthropic through Claude Code)."
+    },
+    {
+      "key": "AUTONOMY",
+      "default": "1",
+      "prompt": "0, 1 or 2. 0 = only tell me. 1 = also look around read-only (disk usage, top processes, service logs) and include what it found. 2 = like 1, and restart services I list in RESTART_ALLOW."
+    },
+    {
+      "key": "RESTART_ALLOW",
+      "default": "",
+      "prompt": "Only used at level 2: services that may be restarted automatically (they must also be in SERVICES), e.g. nginx. Empty = nothing is restarted."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "summary: one line per check (time, load, available memory, swap, disk percentages, failed units, zombies). full: adds the list of current problems.",
+    "retention_days": 30,
+    "max_mb": 20
+  },
+  "network": [
+    "no outgoing connections of its own",
+    "the configured notification channels (through aipb notify)",
+    "Anthropic API through Claude Code, once per opened incident and only if AI_DIAGNOSIS=on"
+  ],
+  "autonomy_max": 2,
+  "allowlists": {
+    "note": "Informational. run.py runs nothing outside these patterns (checked in one function before every command); text produced by the AI is never executed.",
+    "collection": [
+      "systemctl --failed --no-legend --plain --no-pager",
+      "systemctl is-active <service>",
+      "journalctl -k --no-pager -q --since @<epoch>   (OOM kills; falls back to dmesg)",
+      "dmesg"
+    ],
+    "diagnostics": [
+      "df -hP",
+      "df -iP",
+      "du -x -d 2 -k <mount point of the affected disk>   (20 s limit)",
+      "ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu",
+      "ps -eo pid,user,pcpu,pmem,comm --sort=-pmem",
+      "ps -eo pid,ppid,stat,comm",
+      "systemctl status --no-pager -l -n 0 <affected unit>",
+      "journalctl -u <affected unit> -n 50 --no-pager",
+      "docker system df   (only if docker is installed)"
+    ],
+    "remediations": [
+      {
+        "action": "systemctl restart <service>   (as root, or `sudo -n systemctl restart <service>`)",
+        "only_if": "autonomy level 2, the service is in SERVICES and in RESTART_ALLOW (exact name, ^[a-zA-Z0-9@._-]+$, not starting with '-'), its incident is open",
+        "max_attempts_per_incident": 2,
+        "gap_minutes": 5,
+        "afterwards": "checks `systemctl is-active` and reports the result"
+      }
+    ]
+  },
+  "ai": {
+    "when": "once per opened incident (level 0: numbers only; level 1-2: numbers plus the masked output of the read-only commands above), never on reminders or every check",
+    "sends": "the problem and its numbers, and at level 1+ compact masked command output (disk usage by folder, top processes, service status and the last journal lines of the affected unit). Secrets and token-like strings are masked first.",
+    "fallback": "the alert is sent without the explanation; the AI result is only ever text and is never executed"
+  }
+}
