@@ -5,8 +5,8 @@ import argparse
 import json
 import sys
 
-from . import manager, preflight
-from .util import AipbError
+from . import channels, manager, notify, preflight
+from .util import AipbError, read_env
 
 
 def _print_json(obj) -> None:
@@ -53,6 +53,19 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("name")
     p.add_argument("key")
 
+    p = sub.add_parser("channel", help="set up how the assistant reaches you")
+    p.add_argument("action", choices=("list", "add", "test", "remove", "discover", "questions"))
+    p.add_argument("name", nargs="?")
+    p.add_argument("--answers", help="KEY=VALUE file (for add)")
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("notify", help="send a message through channels")
+    p.add_argument("--channels", required=True, help="comma-separated, e.g. telegram,email")
+    p.add_argument("--title", required=True)
+    p.add_argument("--body", default="")
+    p.add_argument("--severity", default="info", choices=channels.SEVERITIES)
+    p.add_argument("--link", default="")
+
     sub.add_parser("gc", help="apply retention and size limits")
 
     p = sub.add_parser("doctor", help="consistency checks")
@@ -63,6 +76,40 @@ def build() -> argparse.ArgumentParser:
     p = sub.add_parser("ai-test", help="can Claude Code run headless from here?")
     p.add_argument("--json", action="store_true")
     return ap
+
+
+def _channel(a) -> int:
+    if a.action == "list":
+        have = notify.configured()
+        rows = [{"id": c.id, "name": c.name, "configured": c.id in have, "guide": c.guide}
+                for c in channels.REGISTRY.values()]
+        if a.json:
+            _print_json(rows)
+        else:
+            _lines(f"{r['id']:<10} {'configured' if r['configured'] else '-':<11} {r['name']}" for r in rows)
+        return 0
+    if not a.name:
+        raise AipbError("Give a channel name.", f"Available: {', '.join(channels.REGISTRY)}.")
+    if a.action == "questions":
+        cls = channels.get(a.name)
+        _print_json({"channel": cls.id, "guide": f"core/guides/{cls.guide}" if cls.guide else "",
+                     "network": cls.network, "questions": cls.questions})
+    elif a.action == "add":
+        print(notify.add(a.name, read_env(a.answers) if a.answers else {}))
+    elif a.action == "test":
+        print(notify.test(a.name))
+    elif a.action == "remove":
+        print(notify.remove(a.name))
+    elif a.action == "discover":
+        chats = notify.discover(a.name)
+        if a.json:
+            _print_json(chats)
+        elif not chats:
+            print("No chats yet. Ask the user to open the bot in Telegram, press Start (or send /start), "
+                  "then run this again.")
+        else:
+            _lines(f"CHAT_ID={c['chat_id']}  {c['name']} @{c['username']} ({c['type']})" for c in chats)
+    return 0
 
 
 def main(argv=None) -> int:
@@ -103,6 +150,12 @@ def main(argv=None) -> int:
             return manager.run(a.id)
         elif a.cmd == "secret":
             print(manager.secret_set(a.name, a.key))
+        elif a.cmd == "channel":
+            return _channel(a)
+        elif a.cmd == "notify":
+            res = notify.send(a.channels, a.title, a.body, a.severity, a.link, source="cli")
+            _lines(f"{k}: {v}" for k, v in res.items())
+            return 0 if any(v == "ok" for v in res.values()) else 5
         elif a.cmd == "gc":
             _lines(manager.gc() or ["Nothing to clean."])
         elif a.cmd == "doctor":

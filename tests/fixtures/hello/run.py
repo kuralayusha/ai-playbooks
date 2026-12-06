@@ -19,5 +19,10 @@ if cfg.get("HISTORY") != "none":
     day = datetime.date.today().isoformat()
     with open(os.path.join(os.environ["AIPB_DATA"], f"{day}.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(msg) + "\n")
+if cfg.get("CHANNELS"):
+    from aipb import notify  # available because aipb run sets PYTHONPATH
+    res = notify.send(cfg["CHANNELS"], f"Hello says {cfg.get('GREETING')}", "body çğüşöı", "warning",
+                      source="hello")
+    print("notify", res)
 print("said", cfg.get("GREETING"))
 sys.exit(int(os.environ.get("HELLO_EXIT", "0")))

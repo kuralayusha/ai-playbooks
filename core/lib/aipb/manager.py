@@ -294,7 +294,8 @@ def run(pid: str) -> int:
             env = dict(os.environ, AIPB_ROOT=L.root, AIPB_PLAYBOOK_DIR=pdir,
                        AIPB_CONFIG=os.path.join(pdir, "config.env"), AIPB_SECRETS=L.secret(pid),
                        AIPB_STATE=os.path.join(pdir, "state.json"), AIPB_DATA=os.path.join(pdir, "data"),
-                       AIPB_CORE_ENV=L.core_env, PYTHONDONTWRITEBYTECODE="1")
+                       AIPB_CORE_ENV=L.core_env, PYTHONDONTWRITEBYTECODE="1",
+                       PYTHONPATH=L.p("core", "lib"))  # playbooks can `from aipb import notify`
             started = now_iso()
             timed_out = False
             try:

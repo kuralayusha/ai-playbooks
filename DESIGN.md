@@ -193,6 +193,15 @@ screenshot and the agent guides from what it sees.
 Secrets: the user chooses between pasting into the chat (fast, but it goes into the conversation) or
 running `aipb secret set <name>` in a second terminal (recommended; the agent never sees it).
 
+## 12b. Channels
+
+Built-in: **email** (SMTP), **telegram**, **ntfy**, **webhook** (formats: generic JSON, discord, slack).
+Every channel takes the same message (title, body, severity `info|warning|critical|resolved`, link) and
+handles its own limits (Telegram 4096, Discord 2000 chars), priorities and formatting.
+Sending to several channels never stops at the first failure; failures are logged without secrets.
+Telegram's chat id is discovered automatically after the user presses Start in their bot.
+Candidates later: Pushover, Matrix; WhatsApp/SMS/Signal are hard (business verification or paid APIs).
+
 ## 13. Scheduling
 
 Cron triggers often (e.g. every 15 minutes); the playbook checks "is it due in the user's timezone, and
