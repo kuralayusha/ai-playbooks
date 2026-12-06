@@ -52,7 +52,11 @@ def cron_command(L: Layout, args: str) -> str:
 
 # --- core ------------------------------------------------------------------------------------
 
-def init(scope: str) -> str:
+def init(scope: str, claude: str | None = None) -> str:
+    if claude:
+        if not (os.path.isfile(claude) and os.access(claude, os.X_OK)):
+            raise AipbError(f"{claude} is not an executable file.", "Pass the output of `command -v claude`.")
+        os.environ["AIPB_CLAUDE"] = claude
     if scope == "system" and os.geteuid() != 0:
         raise AipbError("System scope needs root.", "Run as root, or use --scope user.")
     root = layout.default_root(scope)
@@ -433,14 +437,23 @@ def secret_set(name: str, key: str) -> str:
 
 
 def ai_test() -> dict:
-    claude = preflight.find_claude()
+    claude, how = preflight.locate_claude()
     if not claude:
-        return {"ok": False, "reason": "Claude Code CLI not found."}
+        return {"ok": False, "reason": "Claude Code CLI not found.",
+                "agent": "Find it with `command -v claude`, then `aipb init --claude <path>`; or offer to install it.",
+                "human": f"Install Claude Code: {preflight.CLAUDE_DOCS}"}
     try:
         r = subprocess.run([claude, "-p", "Reply with exactly the word OK and nothing else."],
                            capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return {"ok": False, "claude": claude, "reason": "No answer within 120 seconds."}
+        return {"ok": False, "claude": claude, "reason": "No answer within 120 seconds.",
+                "agent": "Check network access to the API and retry once; then check `claude` interactively."}
     ok = r.returncode == 0 and "OK" in r.stdout
-    return {"ok": ok, "claude": claude, "rc": r.returncode,
-            "reason": "" if ok else (r.stderr or r.stdout).strip()[-500:]}
+    res = {"ok": ok, "claude": claude, "found_by": how, "rc": r.returncode}
+    if not ok:
+        res["reason"] = (r.stderr or r.stdout).strip()[-500:]
+        res["agent"] = ("If the error is about login/auth: headless runs need a saved login for this user. "
+                        "Ask the user to run `claude` once and log in, or `claude setup-token` for a long-lived "
+                        "token. Then run `aipb ai-test` again.")
+        res["without"] = "Alerts are sent as plain text, without the AI's diagnosis or summary."
+    return res

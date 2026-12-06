@@ -1,6 +1,15 @@
-"""Environment detection; see DESIGN.md §5. Facts are detected by code, never guessed by the AI."""
+"""Environment detection; see DESIGN.md §5.
+
+Facts are detected by code, never guessed by the AI. Every finding carries a remedy ladder:
+  auto  - what aipb already did or can do by itself
+  agent - what the AI agent should try (asking the user first if it changes the system)
+  human - the smallest step only a person can do, with a guide
+  without - what the user loses if it stays unsolved (we degrade, we don't just stop)
+Only problems with no path forward at all are blockers.
+"""
 from __future__ import annotations
 
+import glob
 import os
 import platform
 import shutil
@@ -9,9 +18,19 @@ import subprocess
 import sys
 
 from . import layout
-from .util import read_json
+from .util import read_env, read_json
 
 SUPPORTED_FAMILIES = {"debian", "ubuntu", "rhel", "fedora", "centos", "rocky", "almalinux"}
+CLAUDE_DOCS = "https://code.claude.com/docs"
+
+
+def finding(fid: str, level: str, message: str, agent: str = "", human: str = "", without: str = "",
+            auto: str = "") -> dict:
+    f = {"id": fid, "level": level, "message": message}
+    for k, v in (("auto", auto), ("agent", agent), ("human", human), ("without", without)):
+        if v:
+            f[k] = v
+    return f
 
 
 def _os_release() -> dict:
@@ -73,15 +92,74 @@ def _timezone() -> str:
     return "UTC"
 
 
-def find_claude() -> str | None:
-    cands = [shutil.which("claude"),
-             os.path.join(layout.home(), ".local", "bin", "claude"),
-             os.path.join(layout.home(), ".claude", "local", "claude"),
-             "/usr/local/bin/claude"]
-    for c in cands:
-        if c and os.path.isfile(c) and os.access(c, os.X_OK):
-            return c
+# --- finding Claude Code ----------------------------------------------------------------------
+
+def _executable(p: str | None) -> bool:
+    return bool(p) and os.path.isfile(p) and os.access(p, os.X_OK)
+
+
+def _claude_from_ancestors() -> str | None:
+    """The agent running this installer is usually Claude Code itself: look up the process tree."""
+    pid = os.getppid()
+    for _ in range(12):
+        if pid <= 1:
+            break
+        try:
+            exe = os.readlink(f"/proc/{pid}/exe")
+            if os.path.basename(exe).startswith("claude") and _executable(exe):
+                return exe
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                for arg in f.read().split(b"\0"):
+                    a = arg.decode(errors="ignore")
+                    if os.path.basename(a) == "claude" and _executable(a):
+                        return a
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+                pid = int(f.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
     return None
+
+
+def _claude_from_login_shell() -> str | None:
+    """cron's PATH is minimal, but the user's login shell knows where they installed things."""
+    shell = os.environ.get("SHELL") or "/bin/bash"
+    if not os.path.exists(shell):
+        return None
+    try:
+        r = subprocess.run([shell, "-lc", "command -v claude"], capture_output=True, text=True, timeout=8,
+                           stdin=subprocess.DEVNULL)
+        p = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+        return p if _executable(p) else None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def locate_claude() -> tuple:
+    """Return (path, how_found). Tries everything before giving up."""
+    explicit = os.environ.get("AIPB_CLAUDE")
+    if not explicit:
+        root = layout.find_root()
+        if root:
+            explicit = read_env(os.path.join(root, "config", "core.env")).get("CLAUDE")
+    if _executable(explicit):
+        return explicit, "configured"
+    h = layout.home()
+    fixed = [shutil.which("claude"), f"{h}/.local/bin/claude", f"{h}/.claude/local/claude",
+             f"{h}/.npm-global/bin/claude", f"{h}/.bun/bin/claude", f"{h}/.volta/bin/claude",
+             "/usr/local/bin/claude", "/opt/homebrew/bin/claude", "/usr/bin/claude"]
+    fixed += sorted(glob.glob(f"{h}/.nvm/versions/node/*/bin/claude"), reverse=True)
+    for c in fixed:
+        if _executable(c):
+            return c, "known location"
+    for how, fn in (("this agent's process", _claude_from_ancestors), ("login shell", _claude_from_login_shell)):
+        c = fn()
+        if c:
+            return c, how
+    return None, ""
+
+
+def find_claude() -> str | None:
+    return locate_claude()[0]
 
 
 def _sudo_ok() -> bool:
@@ -101,23 +179,58 @@ def _tcp(host: str, port: int) -> bool:
         return False
 
 
+# --- main ------------------------------------------------------------------------------------
+
+def _platform_findings(facts: dict) -> list:
+    system = platform.system()
+    out = []
+    if system == "Linux":
+        rel = _os_release()
+        facts["distro"] = rel.get("PRETTY_NAME", "unknown")
+        family = {rel.get("ID", "")} | set(rel.get("ID_LIKE", "").split())
+        if not family & SUPPORTED_FAMILIES:
+            out.append(finding("distro-untested", "warning", f"{facts['distro']} is not tested in CI.",
+                               agent="Continue; tell the user it is untested. If something breaks, fix it and "
+                                     "record it in the knowledge base."))
+        if "microsoft" in platform.release().lower():
+            facts["wsl"] = True
+            out.append(finding("wsl", "warning", "Running in WSL on Windows.",
+                               agent="Check that cron runs (`service cron status`); offer to start it.",
+                               human="WSL stops when Windows sleeps or WSL shuts down idle; see guides/windows-wsl.md.",
+                               without="Schedules only run while WSL is up."))
+    elif system == "Darwin":
+        facts["distro"] = "macOS " + platform.mac_ver()[0]
+        out.append(finding("macos", "warning", "macOS is experimental: core tests pass on macOS, but playbooks "
+                                               "are only tested on Linux servers.",
+                           agent="Continue after telling the user. Check that the Mac won't sleep: `pmset -g`.",
+                           human="To keep schedules running, prevent sleep: System Settings → Energy → "
+                                 "turn on \"Prevent automatic sleeping when the display is off\".",
+                           without="Scheduled runs are skipped while the Mac sleeps (they catch up after)."))
+    elif system == "Windows":
+        out.append(finding("windows", "blocker", "Native Windows can't run cron or these scripts.",
+                           agent="Check whether WSL is installed (`wsl --status`). If yes, open the Linux shell "
+                                 "and run the install there.",
+                           human="Install WSL (Ubuntu) once: see guides/windows-wsl.md. For alerts that must "
+                                 "never miss, a small Linux server is the better home.",
+                           without="Nothing can be installed on native Windows."))
+    else:
+        facts["distro"] = system
+        out.append(finding("os-untested", "warning", f"{system} is not tested.",
+                           agent="Continue carefully; record anything you had to fix."))
+    return out
+
+
 def run(network: list | None = None) -> dict:
-    blockers, warnings = [], []
     facts = {"python": platform.python_version(), "system": platform.system()}
-
-    if platform.system() != "Linux":
-        blockers.append(f"{platform.system()} is not supported. AI Playbooks runs on Linux servers.")
-
-    rel = _os_release()
-    facts["distro"] = rel.get("PRETTY_NAME", "unknown")
-    family = {rel.get("ID", "")} | set(rel.get("ID_LIKE", "").split())
-    if not family & SUPPORTED_FAMILIES:
-        warnings.append(f"{facts['distro']} is not tested. It will probably work, but tell the user.")
+    fs = _platform_findings(facts)
+    is_linux = facts["system"] == "Linux"
 
     if sys.version_info < (3, 9):
-        blockers.append("Python 3.9 or newer is required.")
+        fs.append(finding("python-old", "blocker", f"Python {facts['python']} is too old; 3.9+ is needed.",
+                          agent="Ask the user, then install a newer python3 with the system package manager.",
+                          without="Nothing can be installed until Python is updated."))
 
-    euid = os.geteuid()
+    euid = os.geteuid() if hasattr(os, "geteuid") else -1
     facts["user"] = os.environ.get("USER") or str(euid)
     facts["is_root"] = euid == 0
     facts["sudo_nopasswd"] = False if euid == 0 else _sudo_ok()
@@ -126,29 +239,49 @@ def run(network: list | None = None) -> dict:
 
     cron_bin = os.environ.get("AIPB_CRONTAB") or shutil.which("crontab")
     facts["crontab"] = cron_bin
-    facts["cron_daemon"] = bool(os.environ.get("AIPB_CRONTAB")) or _process_running("cron", "crond", "cronie")
+    # macOS starts cron on demand through launchd; on Linux the daemon must be running.
+    facts["cron_daemon"] = bool(os.environ.get("AIPB_CRONTAB")) or not is_linux or _process_running(
+        "cron", "crond", "cronie")
     facts["systemd"] = os.path.isdir("/run/systemd/system")
     if not cron_bin:
-        blockers.append("cron is not installed. Debian/Ubuntu: apt-get install cron. RHEL: dnf install cronie.")
+        fs.append(finding("cron-missing", "blocker", "cron is not installed.",
+                          agent="Ask the user, then install it: Debian/Ubuntu `apt-get install -y cron && "
+                                "systemctl enable --now cron`; RHEL `dnf install -y cronie && systemctl enable "
+                                "--now crond`. Needs root or sudo.",
+                          human="If you have no root access, ask your server provider to install cron.",
+                          without="Nothing can run on a schedule."))
     elif not facts["cron_daemon"]:
-        warnings.append("crontab exists but the cron daemon is not running; schedules won't fire.")
+        fs.append(finding("cron-stopped", "warning", "cron is installed but not running.",
+                          agent="Start it: `systemctl enable --now cron` (or crond); in containers/WSL "
+                                "`service cron start`.",
+                          without="Playbooks install fine but never run on their own."))
 
     facts["container"] = _in_container()
     if facts["container"]:
-        warnings.append(f"Running inside a {facts['container']} container: cron may not run and data "
-                        "may be lost on restart.")
+        fs.append(finding("container", "warning", f"Running inside a {facts['container']} container.",
+                          agent="Check cron is running inside it and that the install folder is on a volume.",
+                          without="Data may be lost and schedules may stop when the container restarts."))
 
-    facts["claude"] = find_claude()
-    if not facts["claude"]:
-        warnings.append("Claude Code CLI not found: AI features will be off; plain alerts still work.")
+    claude, how = locate_claude()
+    facts["claude"], facts["claude_found_by"] = claude, how
+    if not claude:
+        fs.append(finding("claude-missing", "warning", "Claude Code CLI was not found.",
+                          agent="If you are Claude Code, run `command -v claude` in your shell (or check "
+                                "`npm prefix -g`) and pass it: `aipb init --claude <path>`. If it is not "
+                                "installed, offer to install it.",
+                          human=f"Install Claude Code: {CLAUDE_DOCS}",
+                          without="Alerts are sent as plain text, without the AI's diagnosis or summary."))
 
     facts["timezone"] = _timezone()
     try:
         st = os.statvfs(layout.home())
         facts["disk_free_mb"] = st.f_bavail * st.f_frsize // (1024 * 1024)
         if facts["disk_free_mb"] < 500:
-            warnings.append(f"Low disk space: {facts['disk_free_mb']} MB free.")
-    except OSError:
+            fs.append(finding("disk-low", "warning", f"Only {facts['disk_free_mb']} MB free.",
+                              agent="Find what is large (`du -xh / --max-depth=2 | sort -h | tail`) and suggest "
+                                    "what could be cleaned; never delete without asking.",
+                              without="History is paused when disk is low; alerts still work."))
+    except (OSError, AttributeError):
         facts["disk_free_mb"] = None
 
     root = layout.find_root()
@@ -156,8 +289,8 @@ def run(network: list | None = None) -> dict:
     if root:
         reg = read_json(os.path.join(root, "registry.json"))
         if reg is None:
-            warnings.append(f"Found a half-finished install at {root}. Run `aipb uninstall --all` or `aipb init` "
-                            "again to finish it.")
+            fs.append(finding("half-finished", "warning", f"Found a half-finished install at {root}.",
+                              auto="`aipb init` finishes it; `aipb uninstall --all` removes it cleanly."))
         else:
             facts["installed_core"] = reg.get("core_version")
             facts["installed_playbooks"] = sorted(reg.get("playbooks", {}))
@@ -169,6 +302,10 @@ def run(network: list | None = None) -> dict:
             ok = _tcp(host, int(port))
             facts["network"][hp] = ok
             if not ok:
-                warnings.append(f"Cannot reach {hp}. Some hosting providers block this port.")
+                fs.append(finding("network", "warning", f"Cannot reach {hp}.",
+                                  agent="Check DNS and firewall (`ufw status`, provider panel). Some providers "
+                                        "block mail ports; suggest the alternative port or channel.",
+                                  without="The channel or playbook that needs this host won't work."))
 
-    return {"ok": not blockers, "blockers": blockers, "warnings": warnings, "facts": facts}
+    blockers = [f for f in fs if f["level"] == "blocker"]
+    return {"ok": not blockers, "findings": fs, "facts": facts}

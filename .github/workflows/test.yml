@@ -9,18 +9,25 @@ permissions:
 
 jobs:
   sandbox:
-    name: sandbox (fake crontab), Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
+    name: sandbox (fake crontab), ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.12"]
+        include:
+          - name: Python 3.9 (oldest supported)
+            os: ubuntu-latest
+            container: python:3.9-slim
+          - name: Python latest
+            os: ubuntu-latest
+            container: python:3-slim
+          - name: macOS (experimental)
+            os: macos-latest
+            container: ""
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - run: python -m unittest discover -s tests -v
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest discover -s tests -v
 
   distro:
     name: ${{ matrix.image }} (real crontab, ${{ matrix.user }})
@@ -39,7 +46,7 @@ jobs:
           else
             dnf install -y -q python3 cronie
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run tests as root
         if: matrix.user == 'root'
         run: AIPB_TEST_REAL_CRON=1 python3 -m unittest discover -s tests -v

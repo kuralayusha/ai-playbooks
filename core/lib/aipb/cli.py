@@ -28,6 +28,7 @@ def build() -> argparse.ArgumentParser:
 
     p = sub.add_parser("init", help="install core (idempotent)")
     p.add_argument("--scope", choices=("system", "user"), required=True)
+    p.add_argument("--claude", help="path to the Claude Code CLI, if aipb cannot find it")
 
     p = sub.add_parser("install", help="install a playbook from a folder")
     p.add_argument("path")
@@ -72,13 +73,16 @@ def main(argv=None) -> int:
             if a.json:
                 _print_json(res)
             else:
-                print("OK to install." if res["ok"] else "Cannot install here:")
-                _lines(f"  blocker: {b}" for b in res["blockers"])
-                _lines(f"  warning: {w}" for w in res["warnings"])
+                print("OK to install." if res["ok"] else "Cannot install yet (see blockers and how to fix them):")
+                for f in res["findings"]:
+                    print(f"  [{f['level']}] {f['message']}")
+                    for k in ("auto", "agent", "human", "without"):
+                        if k in f:
+                            print(f"      {k}: {f[k]}")
                 _lines(f"  {k}: {v}" for k, v in sorted(res["facts"].items()))
             return 0 if res["ok"] else 2
         if a.cmd == "init":
-            print(manager.init(a.scope))
+            print(manager.init(a.scope, a.claude))
         elif a.cmd == "install":
             print(manager.install(a.path, a.answers))
         elif a.cmd == "uninstall":

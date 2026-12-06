@@ -39,6 +39,7 @@ installs the playbook, sends you a test notification, and tells you how to chang
 
 - Linux server (Ubuntu, Debian, RHEL family tested in CI), Python ≥ 3.9, cron
 - [Claude Code](https://claude.com/claude-code) on that server
+- macOS works experimentally (it must stay awake). On Windows, use WSL; the assistant walks you through it.
 
 **Other agents:** playbooks use the open [Agent Skills](https://agentskills.io) format, so Codex CLI or
 Gemini CLI will probably work, but only Claude Code is tested.

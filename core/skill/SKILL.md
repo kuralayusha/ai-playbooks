@@ -34,6 +34,8 @@ when the user asks for a change, then `aipb run <id>` to check it still works.
 
 - **Solve, don't stop.** If a command fails, read the error and the log, find the cause, fix it, retry.
   Ask first only before something irreversible (deleting data, changing services the playbook doesn't own).
+- **Preflight findings are a to-do list, not a verdict.** For each finding, try its `auto`/`agent` remedy,
+  then offer the `human` step with its guide; only if that fails, tell the user what they lose (`without`).
 - **Check the knowledge base first:** `<root>/knowledge/INDEX.md`. If the symptom is listed, use that fix.
 - **Record what you learn.** After fixing a new problem, add `<root>/knowledge/<slug>.md` (symptom, environment,
   cause, fix, verified yes/no, date, count: 1) and one line in INDEX.md. Same problem again: increase count.

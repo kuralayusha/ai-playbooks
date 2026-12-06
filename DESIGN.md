@@ -5,7 +5,8 @@ This document explains how the system works and why. Contributors should read it
 ## 1. Scope
 
 - **Target:** a Linux server (always on), with Claude Code installed.
-- **Not in scope (for now):** laptops/desktops (sleep, launchd), cloud-scheduled agents, chat-only AI.
+- **Also works, with warnings:** macOS (experimental), Windows through WSL. See §5.
+- **Not in scope (for now):** cloud-scheduled agents, chat-only AI.
 - **Tested agent:** Claude Code only. The skill format is the open Agent Skills standard, so other
   agents may work, but we don't claim it.
 
@@ -67,20 +68,36 @@ aipb ai-test                                         can the agent run headless 
 
 ## 5. Environment detection (preflight)
 
-Done by a script, not guessed by the AI. Output: JSON with `blockers`, `warnings`, and facts.
+Done by a script, not guessed by the AI. Output: JSON with `findings` and `facts`.
+
+**Every finding comes with a remedy ladder, not just a verdict:**
+
+| Field | Meaning |
+|---|---|
+| `auto` | what `aipb` already did, or does by itself |
+| `agent` | what the AI should try (asking first if it changes the system) |
+| `human` | the smallest step only a person can do, with a guide |
+| `without` | what the user loses if it stays unsolved — we degrade, we don't just stop |
+
+Only a problem with no path forward even with help is a `blocker`. Everything else is a `warning` the
+agent works through.
 
 | Check | Outcome |
 |---|---|
-| OS | Linux → continue. Anything else → blocker. |
-| Distro | Debian/Ubuntu/RHEL family → supported. Others → "untested" warning. |
+| OS | Linux → supported. macOS → experimental (core tests run on macOS in CI; warn about sleep). WSL → works, warn that it stops with Windows. Native Windows → blocker, with the WSL guide as the way forward. Others → untested warning. |
+| Distro | Debian/Ubuntu/RHEL family → tested in CI. Others → "untested" warning. |
 | Privileges | root → system scope (`/opt/ai-playbooks`). Otherwise user scope (`~/.ai-playbooks`). |
-| Scheduler | cron (binary + daemon). systemd timers: planned. Neither → blocker. |
-| Container | Docker/LXC → warning (cron may not run, data may not persist). |
-| Python | ≥ 3.9 or blocker (we suggest the install command; we never install packages). |
-| Claude Code | Absolute path of `claude` (cron's PATH is minimal). Missing → AI features off. |
-| Network | Optional TCP checks for hosts a playbook needs (SMTP is blocked by some providers). |
-| Disk, timezone | Low disk → warning. Timezone recorded for schedules. |
-| Existing install | Version, half-finished install detection. |
+| Scheduler | cron installed + running. Not running → agent starts it. Missing → agent installs it (with consent). systemd timers / launchd: later, if needed. |
+| Container | Docker/LXC → warning (check cron and volumes). |
+| Python | ≥ 3.9, else agent offers to install a newer one. |
+| Claude Code | Searched in: config, PATH, known install folders (npm, nvm, bun, volta, Homebrew), **the agent's own process tree** (the installer is usually run by Claude Code itself), the user's login shell. Still missing → agent asks / offers install; meanwhile alerts go out as plain text. |
+| Network | Optional TCP checks for hosts a playbook needs (some providers block SMTP). |
+| Disk, timezone | Low disk → warning, history pauses. Timezone recorded for schedules. |
+| Existing install | Version, half-finished install detection (`aipb init` finishes it). |
+
+Why Linux first: the core relies on cron, POSIX permissions and file locks. macOS has all of these, so it
+mostly works; what it lacks is being always on. Native Windows has none of them, so instead of porting we
+point to WSL, which is a real Linux.
 
 ## 6. Layout on the server
 
