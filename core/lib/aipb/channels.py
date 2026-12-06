@@ -110,10 +110,12 @@ class Email(Channel):
         host, port, sec = c["SMTP_HOST"], int(c["SMTP_PORT"]), c.get("SMTP_SECURITY", "ssl")
         ctx = ssl.create_default_context()
         try:
+            # local_hostname avoids a reverse-DNS lookup (getfqdn) that can hang for a minute on some hosts
+            me = socket.gethostname() or "localhost"
             if sec == "ssl":
-                s = smtplib.SMTP_SSL(host, port, timeout=20, context=ctx)
+                s = smtplib.SMTP_SSL(host, port, timeout=20, context=ctx, local_hostname=me)
             else:
-                s = smtplib.SMTP(host, port, timeout=20)
+                s = smtplib.SMTP(host, port, timeout=20, local_hostname=me)
             with s:
                 if sec == "starttls":
                     s.starttls(context=ctx)
