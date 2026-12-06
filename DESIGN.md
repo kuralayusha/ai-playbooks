@@ -160,7 +160,17 @@ AI provider. If free disk falls below the threshold, history writing pauses and 
 - INSTALL.md is read once at install, never again.
 - Size limits enforced in CI: SKILL.md ≤ 150 lines, INSTALL.md ≤ 200 lines.
 - At runtime the script pre-filters data and sends one compact prompt. The AI doesn't browse the disk.
-- Per-call token limit, daily call cap, timeout. Over the cap → raw notification.
+- Runtime calls go through `aipb.ai.ask()` (`ai.py`), which never raises; on any problem it returns
+  `ok=False` with a reason and the playbook sends the raw alert. Per call it:
+  - skips the call if `AI_ENABLED=0` in `config/core.env`;
+  - masks every value from `secrets/*.env` (4+ chars) and token-like strings (keys, `password=`, bearer
+    tokens, URL passwords, long hex/base64), then cuts the prompt to 12,000 chars (head + tail kept);
+  - counts against a daily cap (`AI_DAILY_CALLS`, default 20, in `state/ai-budget.json`, locked);
+  - runs `claude -p` with no tools (`--tools "" --strict-mcp-config --permission-mode dontAsk
+    --max-turns 1`), stdin closed, a 90 s timeout that kills the whole process group;
+  - logs one line to `logs/ai.log` (source, ok, duration, sizes, reason), never the prompt or answer.
+- `ai.prompt_template()` fences the data as untrusted, asks for ≤ ~12 plain-text lines, and makes the model
+  label actions "Suggestion (unverified)" and never claim it ran anything.
 - No ever-growing memory: RULES.md and the knowledge base have caps and get consolidated, not appended.
 
 ## 10. Knowledge base (self-improvement)
