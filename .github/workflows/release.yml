@@ -1,0 +1,42 @@
+name: release
+
+# Pushing a tag like v0.1.0 tests that exact commit, builds the tarball with scripts/release.py and
+# publishes a GitHub release with the tarball and SHA256SUMS. Users install from these assets
+# (see core/INSTALL.md). Tags are created by maintainers, never by this workflow.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests (python:3-slim)
+    runs-on: ubuntu-latest
+    container: python:3-slim
+    steps:
+      - name: Install git (release packaging tests need it)
+        run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest discover -s tests -v
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build tarball and checksums
+        run: python3 scripts/release.py "$GITHUB_REF_NAME"
+      - name: Check the checksum file
+        run: cd dist && sha256sum -c SHA256SUMS
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/ai-playbooks-$GITHUB_REF_NAME.tar.gz" dist/SHA256SUMS \
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
