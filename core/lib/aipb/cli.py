@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from . import channels, manager, notify, preflight
+from . import channels, kb, manager, notify, preflight, update
 from .util import AipbError, read_env
 
 
@@ -66,6 +66,32 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--severity", default="info", choices=channels.SEVERITIES)
     p.add_argument("--link", default="")
 
+    p = sub.add_parser("kb", help="knowledge base: what the assistant learned about this server")
+    kbs = p.add_subparsers(dest="kb_cmd", required=True)
+    k = kbs.add_parser("add")
+    k.add_argument("slug")
+    k.add_argument("--symptom", required=True)
+    k.add_argument("--environment", default="")
+    k.add_argument("--cause", default="")
+    k.add_argument("--fix", default="")
+    k.add_argument("--verified", action="store_true")
+    k = kbs.add_parser("find")
+    k.add_argument("text")
+    k.add_argument("--limit", type=int, default=5)
+    k.add_argument("--json", action="store_true")
+    k = kbs.add_parser("prune")
+    k.add_argument("--max", type=int, default=50)
+    k.add_argument("--stale-days", type=int, default=180)
+    k = kbs.add_parser("report", help="anonymized issue text; never posts anything")
+    k.add_argument("slug")
+
+    p = sub.add_parser("update", help="update an installed playbook from a newer release folder")
+    p.add_argument("path")
+    p.add_argument("--allow-downgrade", action="store_true")
+    p = sub.add_parser("update-core", help="update core from a newer release's core folder")
+    p.add_argument("path")
+    p.add_argument("--allow-downgrade", action="store_true")
+
     sub.add_parser("gc", help="apply retention and size limits")
 
     p = sub.add_parser("doctor", help="consistency checks")
@@ -109,6 +135,22 @@ def _channel(a) -> int:
                   "then run this again.")
         else:
             _lines(f"CHAT_ID={c['chat_id']}  {c['name']} @{c['username']} ({c['type']})" for c in chats)
+    return 0
+
+
+def _kb(a) -> int:
+    if a.kb_cmd == "add":
+        print(kb.kb_add(a.slug, a.symptom, a.environment, a.cause, a.fix, a.verified))
+    elif a.kb_cmd == "find":
+        hits = kb.kb_find(a.text, limit=a.limit)
+        if a.json:
+            _print_json(hits)
+        else:
+            _lines([str(h) for h in hits] or ["No matching entry."])
+    elif a.kb_cmd == "prune":
+        _lines(kb.kb_prune(max_entries=a.max, stale_days=a.stale_days) or ["Nothing to prune."])
+    elif a.kb_cmd == "report":
+        print(kb.report(a.slug))
     return 0
 
 
@@ -156,6 +198,12 @@ def main(argv=None) -> int:
             res = notify.send(a.channels, a.title, a.body, a.severity, a.link, source="cli")
             _lines(f"{k}: {v}" for k, v in res.items())
             return 0 if any(v == "ok" for v in res.values()) else 5
+        elif a.cmd == "kb":
+            return _kb(a)
+        elif a.cmd == "update":
+            _lines(update.update_playbook(a.path, allow_downgrade=a.allow_downgrade))
+        elif a.cmd == "update-core":
+            _lines(update.update_core(a.path, allow_downgrade=a.allow_downgrade))
         elif a.cmd == "gc":
             _lines(manager.gc() or ["Nothing to clean."])
         elif a.cmd == "doctor":

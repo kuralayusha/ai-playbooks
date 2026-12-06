@@ -171,7 +171,7 @@ def install(src: str, answers_path: str | None) -> str:
             if cur["version"] == m["version"]:
                 return f"{pid} {m['version']} is already installed. Nothing to do."
             raise AipbError(f"{pid} {cur['version']} is installed; this is {m['version']}.",
-                            "Updating is not supported yet: uninstall with --data archive, then install.")
+                            f"Use `aipb update {src}` to update and keep your settings.")
         if os.path.exists(L.journal(pid)):
             raise AipbError(f"A half-finished install of {pid} exists.",
                             f"Run `aipb uninstall {pid} --data delete` first.")
@@ -348,6 +348,8 @@ def gc() -> list:
             os.unlink(os.path.join(ddir, f))
             total -= sizes[f]
             notes.append(f"{pid}: removed {f} (size cap {data.get('max_mb', 20)} MB)")
+    from . import kb  # late import: kb imports manager
+    notes += kb.kb_prune(root=L.root)
     _log(L.p("logs", "core.log"), f"--- {now_iso()} gc: {len(notes)} actions")
     return notes
 
