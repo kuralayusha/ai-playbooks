@@ -15,7 +15,8 @@ This document explains how the system works and why. Contributors should read it
 | Term | Meaning |
 |---|---|
 | **core** | The assistant itself: the `aipb` CLI, the manager skill, channels, guides, knowledge base. |
-| **playbook** | One installable ability that does one job. |
+| **skill** | A portable capability (input → output) with no server needed: works in a chat, in Claude Code, or inside a playbook. See §16. |
+| **playbook** | One installable automation that does one job on a server; it may use skills. |
 | **channel** | A way to reach the user (email, Telegram). Configured once, shared by all playbooks. |
 | **journal** | Append-only record of every change made to the system, written *before* the change. |
 | **knowledge base** | Per-server notes about problems the assistant met and how it fixed them. |
@@ -217,3 +218,34 @@ optional external heartbeat.
    network down, wrong SMTP password, missing AI → raw alert still sent.
 4. **Agent tests** (before releases): real Claude Code follows INSTALL.md in a container; end state must
    match the scripted install. This is what the "Tested with Claude Code" badge means.
+
+## 16. Skills vs. playbooks (planned, after the first playbook)
+
+A **skill** is a capability: "score this CV against this job ad". It takes input and returns output.
+No schedule, no channel, no state, no `aipb`. A **playbook** is an automation: "for every new job ad,
+tailor the CV, score it, save a PDF, notify me". It needs a server.
+
+```
+skills/<name>/        portable: SKILL.md (+ optional scripts with a plain-text fallback)
+playbooks/<name>/     automation: playbook.json lists the skills it uses ("skills": ["cv-score"])
+```
+
+A playbook **uses** a skill, it doesn't copy it: the logic lives in one place, and the person in a chat
+and the server automation run the same file. `aipb install` copies the listed skills with the playbook.
+
+Three ways to use a skill (each skill page on the website offers them):
+
+1. **Use once:** paste the link (or the copied text) into any AI chat; it lasts for that conversation.
+2. **Add to Claude:** download the skill as a .zip and upload it in Claude's settings (guide with clicks);
+   from then on it triggers by itself in any chat.
+3. **Automate on a server:** install the playbook that uses it (only shown if one exists).
+
+Rules for skills:
+- No server assumptions: no `aipb`, no fixed paths; ask the user for missing inputs; fixed output format.
+- Scripts are optional; there is always a plain-text path (e.g. scoring), because chats may not run code.
+- Consistent results: scoring skills define an explicit rubric (criteria, weights, what earns points)
+  and justify each score against it. Tested by running the same input several times through the API
+  and checking the spread.
+- "Tested in claude.ai on <date>" label, with a short manual checklist per skill.
+- Scope guard: a skill is added only if it comes from a playbook or is a building block for one.
+  This repository is not a prompt collection.
