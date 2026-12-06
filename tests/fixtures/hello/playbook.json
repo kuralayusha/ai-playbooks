@@ -1,0 +1,17 @@
+{
+  "id": "hello",
+  "name": "Hello (test fixture)",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Writes a greeting to state and, if history is on, to data. Used by tests only.",
+  "entry": "run.py",
+  "schedule": {"cron": "*/15 * * * *"},
+  "timeout_seconds": 5,
+  "questions": [
+    {"key": "GREETING", "default": "hello", "required": false},
+    {"key": "TOKEN", "secret": true, "required": false}
+  ],
+  "data": {"history_default": "none", "retention_days": 7, "max_mb": 1},
+  "network": [],
+  "autonomy_max": 0
+}

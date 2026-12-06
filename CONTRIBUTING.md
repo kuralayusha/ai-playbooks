@@ -1,0 +1,72 @@
+# Contributing
+
+Thanks for helping. This project installs things on people's servers through their AI agent, so the bar
+for safety and cleanliness is high. Please read [DESIGN.md](DESIGN.md) first.
+
+## Before you write code
+
+- **New playbook?** Open an issue with the "Playbook proposal" template first. We agree on scope before code.
+  A playbook does one job. If your idea only changes *where* something is delivered or a parameter, it is
+  an option on an existing playbook, not a new one.
+- **Core change?** Open an issue describing the problem. Core changes need a maintainer review (CODEOWNERS).
+- **Bug from your server?** Use `aipb report` (when available) or the bug template. Remove hostnames, IPs,
+  emails and tokens.
+
+## Scope
+
+- Linux servers, Claude Code. Other agents are welcome to work, but we only test Claude Code.
+- No laptop/desktop-specific features, no cloud-scheduled agents (for now).
+
+## Requirements for a playbook PR
+
+1. **`playbook.json` is complete:** id, version, `core_min`, entry, schedule, questions, data classes
+   (`history_default`, `retention_days`, `max_mb`), network endpoints it contacts, `autonomy_max`
+   and its allowlists.
+2. **Dependencies:** Bash and the Python 3.9+ standard library only. Never install system packages.
+3. **All side effects go through `aipb`** (files, schedules, links). No direct `crontab` edits, no writes
+   outside the playbook's own folder. This is what makes uninstall reliable.
+4. **Tests pass on the CI matrix**, including the **clean-uninstall test**: the snapshot diff after
+   install → run → uninstall must be empty.
+5. **Data:** history defaults to `none`. Secrets never appear in logs or AI prompts (there is a test for this).
+6. **Questions follow the format** in DESIGN.md §11: plain words, each option with "what happens" and an
+   example, a recommendation with the reason, and how to change it later.
+7. **Human steps have a guide** in `core/guides/` (or the playbook's `guides/`): direct links, click-by-click,
+   common problems, "last verified" date.
+8. **Size limits:** SKILL.md ≤ 150 lines, INSTALL.md ≤ 200 lines.
+9. **Unattended autonomy:** playbooks reading untrusted input (email, web pages, user content) are capped
+   at level 0. Level 2 remediations must be an explicit allowlist, with attempt limits.
+
+## Security rules (non-negotiable)
+
+- No code downloaded at runtime. No `curl | bash`. No obfuscated code. No telemetry.
+- Every network endpoint the playbook contacts is declared in `playbook.json`.
+- Secrets only through `aipb secret`. Files with secrets are 0600.
+- Report vulnerabilities privately, see [SECURITY.md](SECURITY.md). Don't open a public issue.
+
+## AI-assisted contributions
+
+Welcome. You are still the author: you ran the tests, you read and understand every line, and the PR
+template checkbox says so. Unreviewed bulk output will be closed.
+
+## Process
+
+- Fork, branch, PR against `main`. Fill in the PR template.
+- Sign off your commits (`git commit -s`), certifying the [DCO](https://developercertificate.org/).
+- Keep PRs small: one playbook or one core change per PR.
+- Versioning is semver. The `aipb` CLI and `playbook.json` schema are the public interface; breaking
+  changes only in a major version, with a migration.
+- Maintainers run the real-agent install tests before release; you don't need to pay for API usage.
+- Out-of-scope PRs may be closed politely, with a reason.
+
+## Running tests
+
+```
+python3 -m unittest discover -s tests -v
+```
+
+The install tests run in a sandbox (fake `HOME`, fake crontab). CI also runs them in containers with a real crontab.
+
+## Code of conduct
+
+This project follows the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
+Report problems to the maintainer privately through GitHub.

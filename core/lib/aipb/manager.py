@@ -1,0 +1,446 @@
+"""Core operations: init, install, uninstall, run, gc, doctor. See DESIGN.md."""
+from __future__ import annotations
+
+import datetime
+import getpass
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tarfile
+
+from . import layout, preflight, schedule
+from .journal import Journal
+from .layout import Layout
+from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, now_iso, parse_version,
+                   read_env, read_json, write_env, write_json)
+
+CORE_GC_MARKER = "core-gc"
+LOG_MAX_BYTES = 512 * 1024          # per file; two files kept → ~1 MB per playbook
+HISTORY_CHOICES = ("none", "summary", "full")
+COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "tests", ".git")
+
+
+def core_version(core_dir: str = layout.SOURCE_CORE) -> str:
+    with open(os.path.join(core_dir, "VERSION"), encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def require_root() -> Layout:
+    root = layout.find_root()
+    if not root or not Layout(root).is_installed():
+        raise AipbError("AI Playbooks core is not installed on this server.",
+                        "Run `aipb preflight`, then `aipb init`.")
+    return Layout(root)
+
+
+def cron_command(L: Layout, args: str) -> str:
+    path_dirs = ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]
+    claude = preflight.find_claude()
+    if claude:
+        path_dirs.insert(0, os.path.dirname(claude))
+    env = {"HOME": layout.home(), "PATH": ":".join(dict.fromkeys(path_dirs)),
+           "LANG": "C.UTF-8", "AIPB_ROOT": L.root}
+    if os.environ.get("AIPB_CRONTAB"):  # tests
+        env["AIPB_CRONTAB"] = os.environ["AIPB_CRONTAB"]
+    parts = [f"{k}={shlex.quote(v)}" for k, v in env.items()]
+    parts += [shlex.quote(sys.executable), shlex.quote(L.p("core", "bin", "aipb")), args, ">/dev/null 2>&1"]
+    return " ".join(parts)
+
+
+# --- core ------------------------------------------------------------------------------------
+
+def init(scope: str) -> str:
+    if scope == "system" and os.geteuid() != 0:
+        raise AipbError("System scope needs root.", "Run as root, or use --scope user.")
+    root = layout.default_root(scope)
+    L = Layout(root)
+    if L.is_installed():
+        return f"Core is already installed at {root} (version {read_json(L.registry)['core_version']})."
+    if os.path.isdir(root) and os.listdir(root) and not os.path.isfile(L.marker):
+        raise AipbError(f"{root} exists and was not created by AI Playbooks.",
+                        "Move it away, or set AIPB_ROOT to another folder.")
+    os.makedirs(root, exist_ok=True)
+    os.chmod(root, 0o755 if scope == "system" else 0o700)
+    if not os.path.isfile(L.marker):
+        atomic_write(L.marker, "This folder is managed by AI Playbooks (aipb). Do not put other files here.\n")
+    os.makedirs(L.journal_dir, exist_ok=True)
+    os.makedirs(L.p("logs"), exist_ok=True)
+
+    with file_lock(L.lock):
+        J = Journal(L.journal("core"), L.root)
+        J.owned_dir(L.core)
+        if os.path.realpath(layout.SOURCE_CORE) != os.path.realpath(L.core):
+            shutil.copytree(layout.SOURCE_CORE, L.core, dirs_exist_ok=True, ignore=COPY_IGNORE)
+        J.owned_dir(L.config_dir)
+        J.owned_dir(L.secrets_dir, 0o700)
+        J.owned_dir(L.knowledge)
+        J.owned_dir(L.playbooks)
+        J.file(L.p("knowledge", "INDEX.md"),
+               "# Knowledge index\n\nOne line per entry: `symptom → file`. See DESIGN.md §10.\n")
+        J.file(L.core_env, "\n".join([f"SCOPE={scope}", f"OWNER={getpass.getuser()}",
+                                      f"TIMEZONE={preflight._timezone()}", "LANGUAGE=auto",
+                                      f"CLAUDE={preflight.find_claude() or ''}", ""]))
+        J.symlink(layout.skill_link(), L.p("core", "skill"))
+        blink = layout.bin_link(scope)
+        if os.access(os.path.dirname(blink), os.W_OK) or not os.path.exists(os.path.dirname(blink)):
+            J.symlink(blink, L.p("core", "bin", "aipb"))
+        J.schedule(CORE_GC_MARKER, "17 4 * * *", cron_command(L, "gc"))
+        # Written last: a registry means "core install finished".
+        J.file(L.registry, json.dumps({"schema": 1, "core_version": core_version(), "scope": scope,
+                                       "owner": getpass.getuser(), "created": now_iso(), "playbooks": {}},
+                                      indent=2, sort_keys=True) + "\n")
+    return f"Core {core_version()} installed at {root}."
+
+
+# --- playbooks -------------------------------------------------------------------------------
+
+def load_manifest(src: str) -> dict:
+    m = read_json(os.path.join(src, "playbook.json"))
+    if m is None:
+        raise AipbError(f"No playbook.json in {src}.")
+    for k in ("id", "name", "version", "core_min", "entry", "description"):
+        if not m.get(k):
+            raise AipbError(f"playbook.json is missing '{k}'.")
+    check_id(m["id"])
+    parse_version(m["version"])
+    if parse_version(m["core_min"]) > parse_version(core_version()):
+        raise AipbError(f"{m['id']} needs core {m['core_min']}, this is {core_version()}.",
+                        "Update core first.")
+    if not os.path.isfile(os.path.join(src, m["entry"])):
+        raise AipbError(f"Entry file {m['entry']} not found in {src}.")
+    data = m.setdefault("data", {})
+    data.setdefault("history_default", "none")
+    data.setdefault("retention_days", 30)
+    data.setdefault("max_mb", 20)
+    if data["history_default"] not in HISTORY_CHOICES:
+        raise AipbError(f"data.history_default must be one of {HISTORY_CHOICES}.")
+    m.setdefault("timeout_seconds", 300)
+    if not 1 <= int(m["timeout_seconds"]) <= 3600:
+        raise AipbError("timeout_seconds must be between 1 and 3600.")
+    m.setdefault("questions", [])
+    m.setdefault("network", [])
+    if int(m.setdefault("autonomy_max", 0)) not in (0, 1, 2):
+        raise AipbError("autonomy_max must be 0, 1 or 2.")
+    if "schedule" in m and len(m["schedule"].get("cron", "").split()) != 5:
+        raise AipbError("schedule.cron must be a 5-field cron expression.")
+    return m
+
+
+def resolve_answers(m: dict, answers: dict) -> tuple:
+    known = {q["key"] for q in m["questions"]} | {"HISTORY"}
+    unknown = sorted(set(answers) - known)
+    if unknown:
+        raise AipbError(f"Unknown answer keys: {', '.join(unknown)}", f"Known keys: {', '.join(sorted(known))}")
+    config, secrets, missing = {}, {}, []
+    for q in m["questions"]:
+        val = answers.get(q["key"], q.get("default"))
+        if val in (None, "") and q.get("required"):
+            missing.append(q["key"])
+            continue
+        (secrets if q.get("secret") else config)[q["key"]] = "" if val is None else str(val)
+    if missing:
+        raise AipbError(f"Missing required answers: {', '.join(missing)}")
+    history = answers.get("HISTORY", m["data"]["history_default"])
+    if history not in HISTORY_CHOICES:
+        raise AipbError(f"HISTORY must be one of {', '.join(HISTORY_CHOICES)}.")
+    config["HISTORY"] = history
+    return config, secrets
+
+
+def install(src: str, answers_path: str | None) -> str:
+    L = require_root()
+    src = os.path.abspath(src)
+    m = load_manifest(src)
+    pid = m["id"]
+    answers = read_env(answers_path) if answers_path else {}
+    if answers_path and not os.path.isfile(answers_path):
+        raise AipbError(f"Answers file not found: {answers_path}")
+    config, secrets = resolve_answers(m, answers)
+
+    with file_lock(L.lock):
+        reg = read_json(L.registry)
+        cur = reg["playbooks"].get(pid)
+        if cur:
+            if cur["version"] == m["version"]:
+                return f"{pid} {m['version']} is already installed. Nothing to do."
+            raise AipbError(f"{pid} {cur['version']} is installed; this is {m['version']}.",
+                            "Updating is not supported yet: uninstall with --data archive, then install.")
+        if os.path.exists(L.journal(pid)):
+            raise AipbError(f"A half-finished install of {pid} exists.",
+                            f"Run `aipb uninstall {pid} --data delete` first.")
+
+        J = Journal(L.journal(pid), L.root)
+        pdir = L.pb(pid)
+        J.owned_dir(pdir)
+        shutil.copytree(src, os.path.join(pdir, "code"), ignore=COPY_IGNORE)
+        os.makedirs(os.path.join(pdir, "data"), exist_ok=True)
+        os.makedirs(os.path.join(pdir, "logs"), exist_ok=True)
+        write_env(os.path.join(pdir, "config.env"), config)
+        if secrets:
+            J.file(L.secret(pid), "", 0o600)
+            write_env(L.secret(pid), secrets, 0o600)
+        if m.get("schedule"):
+            J.schedule(pid, m["schedule"]["cron"], cron_command(L, f"run {pid}"))
+        reg["playbooks"][pid] = {"name": m["name"], "version": m["version"], "installed": now_iso(),
+                                 "history": config["HISTORY"]}
+        write_json(L.registry, reg)
+    return f"Installed {pid} {m['version']}."
+
+
+def _has_files(path: str) -> bool:
+    for _, _, files in os.walk(path):
+        if files:
+            return True
+    return False
+
+
+def _archive(L: Layout, pid: str) -> str | None:
+    pdir = L.pb(pid)
+    parts = [p for p in ("data", "config.env", "RULES.md", "state.json") if os.path.exists(os.path.join(pdir, p))]
+    if not parts:
+        return None
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = os.path.join(layout.home(), f"ai-playbooks-{pid}-{stamp}.tar.gz")
+    with tarfile.open(out, "w:gz") as t:
+        for p in parts:
+            t.add(os.path.join(pdir, p), arcname=f"{pid}/{p}")
+    os.chmod(out, 0o600)
+    return out
+
+
+def uninstall(pid: str, data: str | None, _locked: bool = False) -> list:
+    L = require_root()
+    check_id(pid)
+    notes = []
+    lock = file_lock(L.lock) if not _locked else _nullctx()
+    with lock:
+        reg = read_json(L.registry)
+        if pid not in reg["playbooks"] and not os.path.exists(L.journal(pid)):
+            raise AipbError(f"{pid} is not installed.", "See `aipb list`.")
+        ddir = L.pb(pid, "data")
+        if os.path.isdir(ddir) and _has_files(ddir) and data not in ("delete", "archive"):
+            raise AipbError(f"{pid} has saved data.",
+                            "Ask the user, then pass --data delete (remove it) or --data archive (keep a .tar.gz copy).")
+        if data == "archive":
+            out = _archive(L, pid)
+            if out:
+                notes.append(f"archived data to {out}")
+        notes += Journal(L.journal(pid), L.root).undo()
+        if os.path.exists(L.journal(pid)):
+            os.unlink(L.journal(pid))
+        reg["playbooks"].pop(pid, None)
+        write_json(L.registry, reg)
+    notes.append(f"uninstalled {pid}")
+    return notes
+
+
+class _nullctx:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def uninstall_all(data: str | None) -> list:
+    root = layout.find_root()
+    if not root:
+        return ["nothing installed"]
+    L = Layout(root)
+    if not os.path.isfile(L.marker):
+        raise AipbError(f"{root} has no AI Playbooks marker; refusing to delete it.")
+    notes = []
+    with file_lock(L.lock):
+        reg = read_json(L.registry) or {"playbooks": {}}
+        if not os.path.isfile(L.registry):
+            write_json(L.registry, {"schema": 1, "core_version": "?", "playbooks": {}})
+        pids = set(reg.get("playbooks", {}))
+        if os.path.isdir(L.journal_dir):
+            pids |= {f[:-6] for f in os.listdir(L.journal_dir) if f.endswith(".jsonl") and f != "core.jsonl"}
+        for pid in sorted(pids):
+            notes += uninstall(pid, data, _locked=True)
+        notes += Journal(L.journal("core"), L.root).undo()
+    shutil.rmtree(L.root)
+    notes.append(f"removed {L.root}")
+    return notes
+
+
+# --- running ---------------------------------------------------------------------------------
+
+def _log(path: str, text: str) -> None:
+    if os.path.exists(path) and os.path.getsize(path) > LOG_MAX_BYTES:
+        os.replace(path, path + ".1")
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(text if text.endswith("\n") else text + "\n")
+
+
+def run(pid: str) -> int:
+    L = require_root()
+    check_id(pid)
+    pdir = L.pb(pid)
+    if not os.path.isdir(pdir):
+        raise AipbError(f"{pid} is not installed.")
+    m = read_json(os.path.join(pdir, "code", "playbook.json"))
+    log = os.path.join(pdir, "logs", "run.log")
+    try:
+        with file_lock(os.path.join(pdir, ".run.lock"), blocking=False):
+            env = dict(os.environ, AIPB_ROOT=L.root, AIPB_PLAYBOOK_DIR=pdir,
+                       AIPB_CONFIG=os.path.join(pdir, "config.env"), AIPB_SECRETS=L.secret(pid),
+                       AIPB_STATE=os.path.join(pdir, "state.json"), AIPB_DATA=os.path.join(pdir, "data"),
+                       AIPB_CORE_ENV=L.core_env, PYTHONDONTWRITEBYTECODE="1")
+            started = now_iso()
+            timed_out = False
+            try:
+                r = subprocess.run([sys.executable, os.path.join(pdir, "code", m["entry"])], env=env, cwd=pdir,
+                                   capture_output=True, text=True, timeout=int(m.get("timeout_seconds", 300)))
+                rc, out = r.returncode, (r.stdout + r.stderr)
+            except subprocess.TimeoutExpired as e:
+                timed_out, rc = True, 124
+                partial = e.stdout if isinstance(e.stdout, str) else ""
+                out = f"timed out after {m.get('timeout_seconds', 300)}s\n{partial}"
+            _log(log, f"--- {started} rc={rc}\n{out}")
+            write_json(os.path.join(pdir, "last_run.json"),
+                       {"started": started, "finished": now_iso(), "rc": rc, "timed_out": timed_out})
+            return rc
+    except LockBusy:
+        _log(log, f"--- {now_iso()} skipped: previous run still in progress")
+        return 0
+
+
+# --- maintenance ------------------------------------------------------------------------------
+
+def gc() -> list:
+    L = require_root()
+    notes = []
+    reg = read_json(L.registry)
+    today = datetime.date.today()
+    for pid in reg["playbooks"]:
+        m = read_json(L.pb(pid, "code", "playbook.json")) or {}
+        data = m.get("data", {})
+        ddir = L.pb(pid, "data")
+        if not os.path.isdir(ddir):
+            continue
+        files = sorted(f for f in os.listdir(ddir) if not f.startswith("."))
+        keep_days = int(data.get("retention_days", 30))
+        for f in list(files):
+            try:
+                day = datetime.date.fromisoformat(f[:10])
+            except ValueError:
+                continue
+            if (today - day).days > keep_days:
+                os.unlink(os.path.join(ddir, f))
+                files.remove(f)
+                notes.append(f"{pid}: removed {f} (older than {keep_days} days)")
+        cap = int(data.get("max_mb", 20)) * 1024 * 1024
+        sizes = {f: os.path.getsize(os.path.join(ddir, f)) for f in files}
+        total = sum(sizes.values())
+        for f in files:  # oldest first
+            if total <= cap:
+                break
+            os.unlink(os.path.join(ddir, f))
+            total -= sizes[f]
+            notes.append(f"{pid}: removed {f} (size cap {data.get('max_mb', 20)} MB)")
+    _log(L.p("logs", "core.log"), f"--- {now_iso()} gc: {len(notes)} actions")
+    return notes
+
+
+def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
+    issues = []
+    try:
+        markers = schedule.backend().markers()
+    except AipbError as e:
+        markers, issues = [], [f"cannot read schedules: {e.message}"]
+
+    if verify_clean:
+        for r in {layout.SYSTEM_ROOT, layout.user_root(), os.environ.get("AIPB_ROOT", "")} - {""}:
+            if os.path.exists(r):
+                issues.append(f"install folder still exists: {r}")
+        issues += [f"schedule still present: {m}" for m in markers]
+        if os.path.lexists(layout.skill_link()):
+            issues.append(f"skill link still present: {layout.skill_link()}")
+        for s in ("system", "user"):
+            b = layout.bin_link(s)
+            if os.path.islink(b) and "ai-playbooks" in os.readlink(b):
+                issues.append(f"aipb link still present: {b}")
+        return issues
+
+    L = require_root()
+    reg = read_json(L.registry)
+    expected = {CORE_GC_MARKER}
+    for pid in reg["playbooks"]:
+        m = read_json(L.pb(pid, "code", "playbook.json"))
+        if m is None:
+            issues.append(f"{pid}: code folder is missing or broken")
+            continue
+        if not os.path.exists(L.journal(pid)):
+            issues.append(f"{pid}: journal missing; uninstall may leave traces")
+        if m.get("schedule"):
+            expected.add(pid)
+            if pid not in markers:
+                issues.append(f"{pid}: schedule is missing from crontab")
+    for f in os.listdir(L.journal_dir):
+        if f.endswith(".jsonl") and f != "core.jsonl" and f[:-6] not in reg["playbooks"]:
+            issues.append(f"{f[:-6]}: half-finished install; run `aipb uninstall {f[:-6]} --data delete`")
+    if CORE_GC_MARKER not in markers:
+        issues.append("core: daily cleanup schedule is missing")
+    orphans = [m for m in markers if m not in expected]
+    for o in orphans:
+        if fix_orphans:
+            schedule.backend().remove(o)
+            issues.append(f"removed orphan schedule: {o}")
+        else:
+            issues.append(f"orphan schedule (no playbook): {o}; `aipb doctor --fix-orphans` removes it")
+    link = layout.skill_link()
+    if not (os.path.islink(link) and os.readlink(link) == L.p("core", "skill")):
+        issues.append(f"skill link missing or wrong: {link}")
+    return issues
+
+
+def status(pid: str | None = None) -> list:
+    L = require_root()
+    reg = read_json(L.registry)
+    rows = []
+    for p, info in sorted(reg["playbooks"].items()):
+        if pid and p != pid:
+            continue
+        last = read_json(L.pb(p, "last_run.json")) or {}
+        rows.append({"id": p, "name": info["name"], "version": info["version"], "history": info.get("history"),
+                     "last_run": last.get("finished"), "last_rc": last.get("rc")})
+    if pid and not rows:
+        raise AipbError(f"{pid} is not installed.")
+    return rows
+
+
+def secret_set(name: str, key: str) -> str:
+    L = require_root()
+    if not name.replace("-", "").isalnum() or not key.replace("_", "").isalnum():
+        raise AipbError("Invalid secret name or key.")
+    value = os.environ.get("AIPB_SECRET_VALUE") if os.environ.get("AIPB_TEST") else None
+    if value is None:
+        value = getpass.getpass(f"{key} (input hidden): ")
+    if not value:
+        raise AipbError("Empty value; nothing saved.")
+    path = L.secret(name)
+    cur = read_env(path)
+    cur[key] = value
+    if not os.path.exists(path):
+        atomic_write(path, "", 0o600)
+    write_env(path, cur, 0o600)
+    return f"Saved {key} in {path} (only readable by {getpass.getuser()})."
+
+
+def ai_test() -> dict:
+    claude = preflight.find_claude()
+    if not claude:
+        return {"ok": False, "reason": "Claude Code CLI not found."}
+    try:
+        r = subprocess.run([claude, "-p", "Reply with exactly the word OK and nothing else."],
+                           capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "claude": claude, "reason": "No answer within 120 seconds."}
+    ok = r.returncode == 0 and "OK" in r.stdout
+    return {"ok": ok, "claude": claude, "rc": r.returncode,
+            "reason": "" if ok else (r.stderr or r.stdout).strip()[-500:]}
