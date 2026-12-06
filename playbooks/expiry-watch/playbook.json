@@ -1,0 +1,70 @@
+{
+  "id": "expiry-watch",
+  "name": "Expiry watch",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "23 7 * * *"
+  },
+  "timeout_seconds": 240,
+  "questions": [
+    {
+      "key": "HOSTS",
+      "default": "",
+      "prompt": "Websites/servers whose HTTPS certificate I should watch. Comma-separated; add :port if it is not 443. E.g. example.com, mail.example.com:993. Leave empty if none."
+    },
+    {
+      "key": "DOMAINS",
+      "default": "",
+      "prompt": "Domain names whose registration I should watch (the thing you pay a registrar for every year). Comma-separated, e.g. example.com, myshop.io. .tr domains have no automatic lookup: use MANUAL for them. Leave empty if none."
+    },
+    {
+      "key": "MANUAL",
+      "default": "",
+      "prompt": "Anything else with an end date, as name=YYYY-MM-DD, comma-separated. E.g. GitHub token=2027-03-01, passport=2029-08-15, myshop.com.tr=2027-05-20. Leave empty if none."
+    },
+    {
+      "key": "WARN_DAYS",
+      "default": "30,14,7,3,1",
+      "prompt": "How many days before the end I should warn you, comma-separated. Each step warns once. Default 30,14,7,3,1: first warning a month ahead, last one the day before."
+    },
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should warnings go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "CERTBOT_RENEW",
+      "default": "off",
+      "prompt": "on/off. When a certificate of THIS server is within the first warning step, should I run `certbot renew --quiet` myself (at most once a day) and tell you the result? Default off: I only warn."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "summary: one line per item per day (time, kind, name, expiry date, days left, ok). full: adds the error text of failed checks.",
+    "retention_days": 365,
+    "max_mb": 5
+  },
+  "network": [
+    "the hosts in HOSTS (one TLS handshake per day each, no data requested)",
+    "rdap.org, which redirects to the registry of each domain in DOMAINS (one HTTPS GET per day each)",
+    "the configured notification channels (through aipb notify)"
+  ],
+  "autonomy_max": 2,
+  "allowlists": {
+    "diagnostics": [
+      "systemctl list-timers --no-pager --all",
+      "certbot certificates"
+    ],
+    "remediations": [
+      "certbot renew --quiet"
+    ],
+    "remediation_limits": "Only with CERTBOT_RENEW=on, only for a certificate of this server that is within the first WARN_DAYS step, at most one attempt per certificate per 24 hours, always reported. Run as root, or through `sudo -n` when sudo is available without a password. Nothing else is ever executed."
+  },
+  "ai": {
+    "used": false,
+    "note": "No AI calls at all. Messages are built from fixed text, so results are deterministic and work even if Claude Code is not available."
+  }
+}
