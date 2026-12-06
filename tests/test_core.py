@@ -204,6 +204,16 @@ class CoreTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("GREETNG", r.stderr)
 
+    def test_autonomy_above_playbook_maximum_is_rejected(self):
+        # hello has autonomy_max 0 and no AUTONOMY question, so use server-watch (max 2)
+        sw = os.path.join(REPO, "playbooks", "server-watch")
+        self.s.aipb("init", "--scope", "user")
+        r = self.s.aipb("install", sw, "--answers", self.s.answers(CHANNELS="ntfy", AUTONOMY="3"), check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("AUTONOMY", r.stderr)
+        r = self.s.aipb("install", sw, "--answers", self.s.answers(CHANNELS="ntfy", AUTONOMY="1"), check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_orphan_schedule_detected_and_fixed(self):
         self.s.aipb("init", "--scope", "user")
         self.s.set_crontab(self.s.crontab() + "* * * * * /bin/true # ai-playbook:ghost\n")

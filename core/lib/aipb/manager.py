@@ -151,6 +151,13 @@ def resolve_answers(m: dict, answers: dict) -> tuple:
     if history not in HISTORY_CHOICES:
         raise AipbError(f"HISTORY must be one of {', '.join(HISTORY_CHOICES)}.")
     config["HISTORY"] = history
+    level = config.get("AUTONOMY")
+    if level not in (None, ""):
+        if level not in ("0", "1", "2"):
+            raise AipbError(f"AUTONOMY must be 0, 1 or 2, not {level!r}.")
+        if int(level) > int(m["autonomy_max"]):
+            raise AipbError(f"AUTONOMY {level} is higher than this playbook allows ({m['autonomy_max']}).",
+                            "Pick a lower level; the playbook's maximum is part of its safety design.")
     return config, secrets
 
 
@@ -295,6 +302,7 @@ def run(pid: str) -> int:
                        AIPB_CONFIG=os.path.join(pdir, "config.env"), AIPB_SECRETS=L.secret(pid),
                        AIPB_STATE=os.path.join(pdir, "state.json"), AIPB_DATA=os.path.join(pdir, "data"),
                        AIPB_CORE_ENV=L.core_env, PYTHONDONTWRITEBYTECODE="1",
+                       AIPB_AUTONOMY_MAX=str(m.get("autonomy_max", 0)),
                        PYTHONPATH=L.p("core", "lib"))  # playbooks can `from aipb import notify`
             started = now_iso()
             timed_out = False
