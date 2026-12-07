@@ -45,7 +45,7 @@ jobs:
       - name: Install python3 and cron
         run: |
           if command -v apt-get >/dev/null; then
-            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 cron git openssl
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 cron git openssl tzdata
           else
             dnf install -y -q python3 cronie git openssl
           fi
