@@ -1,0 +1,73 @@
+{
+  "id": "daily-brief",
+  "name": "Daily brief",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day, every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "4-59/10 * * * *"
+  },
+  "timeout_seconds": 240,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should the brief go? Comma-separated channel ids from `aipb channel list`, e.g. telegram."
+    },
+    {
+      "key": "BRIEF_TIME",
+      "default": "07:30",
+      "prompt": "Local time (HH:MM, 24-hour, in the server's timezone from core.env) after which the brief is sent, once per day. If the server was off then, it is sent when it is back (until 20:00)."
+    },
+    {
+      "key": "CALENDAR_URLS",
+      "secret": true,
+      "default": "",
+      "prompt": "Optional. One or more secret iCal addresses (Google, Apple, Outlook), separated by spaces. Anyone with the address can read that calendar, so set it with `aipb secret set daily-brief CALENDAR_URLS`. Guide: core/guides/calendar-ics.md."
+    },
+    {
+      "key": "WEATHER_CITY",
+      "default": "",
+      "prompt": "Optional. City for the weather, e.g. Berlin or Istanbul. Leave empty for no weather."
+    },
+    {
+      "key": "UNITS",
+      "default": "metric",
+      "prompt": "metric (degrees Celsius) or imperial (degrees Fahrenheit)."
+    },
+    {
+      "key": "BRIEF_AI",
+      "default": "off",
+      "prompt": "on/off. Let Claude write 3 priorities for the day from the brief's facts (labelled unverified). Off by default: it sends the facts to the AI provider."
+    },
+    {
+      "key": "BRIEF_AI_INCLUDE_CALENDAR",
+      "default": "off",
+      "prompt": "on/off, only matters if BRIEF_AI is on. on = event titles and times go to the AI provider too. off = the AI only learns how many events there are."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: the brief keeps only a small state file (the day it last sent, the cached coordinates of your weather city, which incidents were open). An undelivered brief is kept in it until it is delivered or the day ends.",
+    "retention_days": 30,
+    "max_mb": 5
+  },
+  "network": [
+    "CALENDAR_URLS (HTTP GET once per brief, only if you set it; your calendar provider sees the request)",
+    "geocoding-api.open-meteo.com (HTTP GET once, to turn WEATHER_CITY into coordinates; sends the city name)",
+    "api.open-meteo.com (HTTP GET once per brief; sends the coordinates of your city; no key)",
+    "the configured notification channels (through aipb notify): one message per day",
+    "Anthropic API through Claude Code: one call per brief, only if BRIEF_AI=on (facts masked by aipb; calendar details only if BRIEF_AI_INCLUDE_CALENDAR=on)"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "only if BRIEF_AI=on: one call per brief to write 3 priorities",
+    "sends": "weather line, today's reminders, overnight status lines, and the number of calendar events; event titles and times only if BRIEF_AI_INCLUDE_CALENDAR=on. Secrets and token-like strings are masked by aipb; names and personal text are not",
+    "fallback": "the brief is sent without the priorities and says why"
+  }
+}
