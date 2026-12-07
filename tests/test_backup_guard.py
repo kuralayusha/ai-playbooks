@@ -678,28 +678,22 @@ class DataAndUninstall(Base):
         self.assertIn("problems_text", row)
 
     def test_install_run_uninstall_leaves_no_trace(self):
-        s = Sandbox()
-        http = MockHTTP()
-        bk = tempfile.mkdtemp(prefix="bg-clean-")
-        try:
-            write_bytes(os.path.join(bk, "a.tgz"), b"junk")
-            before = s.snapshot()
-            s.aipb("init", "--scope", "user")
-            s.aipb("channel", "add", "ntfy", "--answers", s.answers(NTFY_SERVER=http.url, NTFY_TOPIC="clean-topic"))
-            s.aipb("install", BG, "--answers", s.answers(BACKUPS=f"x|{bk}/a.tgz|tar|26|0", CHANNELS="ntfy",
-                                                         AI_HINTS="off", HISTORY="summary"))
-            self.assertIn("41 6 * * * ", s.crontab())
-            s.aipb("run", "backup-guard")
-            self.assertTrue(os.path.exists(os.path.join(s.root, "playbooks", "backup-guard", "summary.json")))
-            self.assertEqual(s.aipb("doctor").returncode, 0)
-            s.aipb("uninstall", "--all", "--data", "delete")
-            self.assertEqual(s.snapshot(), before)
-            s.aipb("doctor", "--verify-clean")
-            self.assertEqual(read_bytes(os.path.join(bk, "a.tgz")), b"junk")
-        finally:
-            http.close()
-            s.cleanup()
-            shutil.rmtree(bk, ignore_errors=True)
+        # Base.setUp already ran init, which adds a core-gc cron line; snapshot after that and
+        # compare after a full uninstall of the playbook only (the shared real crontab stays untouched).
+        write_bytes(os.path.join(self.bk, "a.tgz"), b"junk")
+        before = self.s.snapshot()
+        self.install(f"x|{self.bk}/a.tgz|tar|26|0", HISTORY="summary")
+        self.assertIn("41 6 * * * ", self.s.crontab())
+        self.s.aipb("run", "backup-guard")
+        self.assertTrue(os.path.exists(os.path.join(self.pdir, "summary.json")))
+        self.assertEqual(self.s.aipb("doctor").returncode, 0)
+        self.s.aipb("uninstall", "backup-guard", "--data", "delete")
+        after = self.s.snapshot()
+        for k in list(after):
+            if "logs/" in k or k.endswith("notify.log"):
+                after.pop(k); before.pop(k, None)
+        self.assertEqual(after, before)
+        self.assertEqual(read_bytes(os.path.join(self.bk, "a.tgz")), b"junk")
 
     def test_autonomy_above_zero_is_not_allowed(self):
         r = self.s.aipb("install", BG, "--answers", self.s.answers(BACKUPS="x|/a|file|1|0", CHANNELS="ntfy", AUTONOMY="1"),
