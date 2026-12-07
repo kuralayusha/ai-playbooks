@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from . import ai, approvals, channels, kb, manager, notify, preflight, update
+from . import ai, approvals, channels, kb, manager, notify, preflight, reminders, update
 from .util import AipbError, read_env
 
 
@@ -110,6 +110,7 @@ def build() -> argparse.ArgumentParser:
 
     p = sub.add_parser("ai-test", help="can Claude Code run headless from here?")
     p.add_argument("--json", action="store_true")
+    _remind_parser(sub)
     return ap
 
 
@@ -221,6 +222,8 @@ def main(argv=None) -> int:
             res = notify.flush_held()
             print(f"{res['status']}: {res.get('count', 0)} held message(s)")
             return 0 if res["status"] != "failed" else 5
+        elif a.cmd == "remind":
+            return _remind(a)
         elif a.cmd == "kb":
             return _kb(a)
         elif a.cmd == "update":
@@ -249,3 +252,56 @@ def main(argv=None) -> int:
         if e.hint:
             print(f"hint: {e.hint}", file=sys.stderr)
         return e.code
+
+
+# --- reminders (`aipb remind ...`; logic in reminders.py) -------------------------------------------
+
+def _remind_parser(sub) -> None:
+    p = sub.add_parser("remind", help="reminders: add, list, remove, snooze (times are explicit; no guessing)")
+    rs = p.add_subparsers(dest="remind_cmd", required=True)
+    r = rs.add_parser("add", help='aipb remind add "Call the dentist" --at "2026-12-24 09:00"')
+    r.add_argument("text")
+    when = r.add_mutually_exclusive_group(required=True)
+    when.add_argument("--at", help='"YYYY-MM-DD HH:MM" in your timezone, or ISO with offset')
+    when.add_argument("--in", dest="in_", metavar="DURATION", help="90m, 2h, 1d, 1h30m from now")
+    r.add_argument("--repeat", help="daily | weekly | monthly | weekdays | every:<N>m|h|d")
+    r.add_argument("--json", action="store_true")
+    r = rs.add_parser("list", help="pending reminders, soonest first")
+    r.add_argument("--json", action="store_true")
+    rs.add_parser("rm", help="remove a reminder").add_argument("id")
+    r = rs.add_parser("snooze", help="postpone a reminder by N minutes from now")
+    r.add_argument("id")
+    r.add_argument("minutes", type=int)
+
+
+def _remind_line(rec: dict, zone, now_) -> str:
+    e = reminders.effective(rec)
+    late = " (OVERDUE, will be sent shortly)" if e and e <= now_ else ""
+    snooze = " (snoozed)" if rec.get("snoozed_until") else ""
+    rep = f", {reminders.describe_repeat(rec.get('repeat'))}" if rec.get("repeat") else ""
+    return f"{rec['id']}  {reminders.describe_time(e, zone) if e else '?'}{snooze}{late}  {rec['text']}{rep}"
+
+
+def _remind(a) -> int:
+    zone, now_ = reminders.tz(), reminders.now()
+    if a.remind_cmd == "add":
+        due = reminders.parse_in(a.in_, zone, now_) if a.in_ else a.at
+        rec = reminders.add(a.text, due, a.repeat)
+        if a.json:
+            _print_json(rec)
+        else:
+            print(f"Added {rec['id']}: \"{rec['text']}\" on {reminders.describe_time(reminders.effective(rec), zone)} "
+                  f"({reminders.timezone_name()})" + (f", repeating {reminders.describe_repeat(rec['repeat'])}"
+                                                      if rec["repeat"] else ""))
+    elif a.remind_cmd == "list":
+        items = reminders.list(upcoming=False)
+        if a.json:
+            _print_json(items)
+        else:
+            _lines([_remind_line(r, zone, now_) for r in items] or ["No reminders."])
+    elif a.remind_cmd == "rm":
+        print(f"Removed {a.id}: \"{reminders.remove(a.id)['text']}\"")
+    elif a.remind_cmd == "snooze":
+        rec = reminders.snooze(a.id, a.minutes)
+        print(f"Snoozed {a.id} until {reminders.describe_time(reminders.effective(rec), zone)}.")
+    return 0
