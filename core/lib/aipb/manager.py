@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tarfile
 
-from . import layout, preflight, schedule
+from . import approvals, layout, preflight, schedule
 from .journal import Journal
 from .layout import Layout
 from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, now_iso, parse_version,
@@ -128,6 +128,8 @@ def load_manifest(src: str) -> dict:
     m.setdefault("network", [])
     if int(m.setdefault("autonomy_max", 0)) not in (0, 1, 2):
         raise AipbError("autonomy_max must be 0, 1 or 2.")
+    if not isinstance(m.setdefault("approvals", False), bool):
+        raise AipbError("approvals must be true or false.")
     if "schedule" in m and len(m["schedule"].get("cron", "").split()) != 5:
         raise AipbError("schedule.cron must be a 5-field cron expression.")
     return m
@@ -159,6 +161,24 @@ def resolve_answers(m: dict, answers: dict) -> tuple:
             raise AipbError(f"AUTONOMY {level} is higher than this playbook allows ({m['autonomy_max']}).",
                             "Pick a lower level; the playbook's maximum is part of its safety design.")
     return config, secrets
+
+
+POLL_MARKER = "core-poll"
+
+
+def sync_poll_schedule(L: Layout) -> None:
+    """`aipb poll` runs every minute only while at least one installed playbook declares approvals (§18).
+    Added through the core journal; removed (and forgotten by the journal) with the last such playbook."""
+    reg = read_json(L.registry) or {"playbooks": {}}
+    want = any((read_json(L.pb(p, "code", "playbook.json")) or {}).get("approvals") is True
+               for p in reg["playbooks"])
+    backend = schedule.backend()
+    have = POLL_MARKER in backend.markers()
+    if want and not have:
+        Journal(L.journal("core"), L.root).schedule(POLL_MARKER, "* * * * *", cron_command(L, "poll"))
+    elif have and not want:
+        backend.remove(POLL_MARKER)
+        Journal(L.journal("core"), L.root).forget_schedule(POLL_MARKER)
 
 
 def install(src: str, answers_path: str | None) -> str:
@@ -198,6 +218,7 @@ def install(src: str, answers_path: str | None) -> str:
         reg["playbooks"][pid] = {"name": m["name"], "version": m["version"], "installed": now_iso(),
                                  "history": config["HISTORY"]}
         write_json(L.registry, reg)
+        sync_poll_schedule(L)
     return f"Installed {pid} {m['version']}."
 
 
@@ -244,6 +265,8 @@ def uninstall(pid: str, data: str | None, _locked: bool = False) -> list:
             os.unlink(L.journal(pid))
         reg["playbooks"].pop(pid, None)
         write_json(L.registry, reg)
+        approvals.purge(L, pid)
+        sync_poll_schedule(L)
     notes.append(f"uninstalled {pid}")
     return notes
 
@@ -390,6 +413,10 @@ def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
         if m is None:
             issues.append(f"{pid}: code folder is missing or broken")
             continue
+        if m.get("approvals") is True:
+            expected.add(POLL_MARKER)
+            if POLL_MARKER not in markers:
+                issues.append(f"{pid}: approvals poll schedule is missing from crontab")
         if not os.path.exists(L.journal(pid)):
             issues.append(f"{pid}: journal missing; uninstall may leave traces")
         if m.get("schedule"):

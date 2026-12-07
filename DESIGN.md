@@ -68,6 +68,7 @@ aipb ai-test                                         can the agent run headless 
 aipb kb add|find|prune|report ...                    knowledge base (§10)
 aipb update <playbook-dir> [--allow-downgrade]       update a playbook, keep settings (§14)
 aipb update-core <core-dir> [--allow-downgrade]      update core (§14)
+aipb poll                                            fetch Telegram button presses once (§18; cron runs it)
 ```
 
 ## 5. Environment detection (preflight)
@@ -308,3 +309,40 @@ act = incidents.update("disk:/", ok, title="Disk / is 96% full", detail=text_or_
 - `detail` may be a function called only when a message is actually sent (slow extras such as an AI diagnosis
   are not computed for nothing). The function receives `open | reminder | escalated | resolved`.
 - `update()` never raises: problems come back as `Action(kind="error")`. `uptime` keeps its own logic for now.
+
+## 18. Approve from the phone (`approvals.py`)
+
+A playbook may ask "Vacuum the journal?" and act only after a tap on the user's phone. This is the one
+inbound path from a chat to the server, so it is deliberately narrow. Each rule below has a test in
+`tests/test_approvals.py`.
+
+```python
+rid = approvals.request("disk-janitor", "journal-vacuum", "Vacuum the journal?", "Frees ~1.2 GB.")  # "" if no Telegram
+for d in approvals.take_decided("disk-janitor"):   # each decided request once: {"id","action_id","decision","decided_at"}
+    ...                                            # decision: approved | dismissed | expired
+approvals.poll()                                   # what `aipb poll` runs
+```
+
+1. **A button never carries a command.** The playbook registers an *action id* (a short string such as
+   `journal-vacuum`, from its own allowlist) in a pending request on the server. The button's callback data is
+   only `<random token>.<a|d>` (approve / later); the action id never leaves the server. What an action id *does* is
+   decided by the playbook's own code, never by anything received from Telegram.
+2. **Requests are bound, expiring and single-use.** A request is tied to one playbook and one action id, expires
+   after `ttl_minutes` (default 30, max 24 h) and decides once. Expired, used, unknown or malformed tokens change
+   nothing; they are logged (no message text, no token) and the callback gets the toast "Expired or already used".
+   Expired requests are reported to the playbook as `expired`, so it can say so.
+3. **Only the owner's chat is heard.** A callback counts only if `callback_query.from.id` **and**
+   `callback_query.message.chat.id` equal the telegram channel's `CHAT_ID` (and the message is the one we sent).
+   Anything else is ignored and gets no reply. **Free-text messages are ignored entirely**: not parsed, not
+   answered (the log only notes that an update was not a button press).
+4. **Polling only.** `getUpdates` with a stored `offset` and `timeout=0`; no open port, no webhook. Confirmed
+   updates are never processed twice. `aipb poll` is serialized with a non-blocking lock.
+5. **State** is `<root>/state/approvals.json`, mode 0600, written atomically, under a lock. Decided and expired
+   entries are pruned after 7 days; the file holds at most 500 entries (`request()` returns `""` beyond that).
+   It holds titles and ids, never secrets. Uninstalling a playbook removes its entries (and the file when empty).
+6. **The poll schedule exists only when needed.** A playbook declares `"approvals": true` in `playbook.json`.
+   Installing the first one adds the core schedule `core-poll` (`* * * * *`, `aipb poll`) through the core journal;
+   uninstalling the last removes it and its journal step, so the snapshot diff after uninstall stays empty.
+7. **Degrades silently.** No Telegram configured or reachable → `request()` returns `""`, never raises; the
+   playbook falls back to a plain notification. After a decision the original message is edited ("Approved at
+   14:05", "Dismissed", "Expired") and its buttons removed.

@@ -177,6 +177,26 @@ class Telegram(Channel):
         self._call("sendMessage", {"chat_id": self.cfg["CHAT_ID"], "text": msg.text(self.LIMIT),
                                    "disable_web_page_preview": True})
 
+    # --- approvals (DESIGN.md §18) ---
+
+    def send_with_buttons(self, msg: Message, rows: list) -> dict:
+        """rows: [[(label, callback_data), ...], ...]. callback_data is only ever a random token (max 64 bytes)."""
+        kb = {"inline_keyboard": [[{"text": lab, "callback_data": data} for lab, data in row] for row in rows]}
+        return self._call("sendMessage", {"chat_id": self.cfg["CHAT_ID"], "text": msg.text(self.LIMIT),
+                                          "disable_web_page_preview": True, "reply_markup": kb})
+
+    def edit_message(self, message_id, text: str) -> None:
+        """Replace the text and remove the buttons."""
+        self._call("editMessageText", {"chat_id": self.cfg["CHAT_ID"], "message_id": message_id,
+                                       "text": text[:self.LIMIT], "reply_markup": {"inline_keyboard": []}})
+
+    def answer_callback(self, callback_id: str, text: str = "") -> None:
+        self._call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text[:200]})
+
+    def get_updates(self, offset: int = 0, timeout: int = 0) -> list:
+        """One short poll. Updates before `offset` are confirmed (Telegram forgets them)."""
+        return self._call("getUpdates", {"offset": offset, "timeout": timeout, "limit": 100})
+
     def discover(self) -> list:
         """Chats that recently wrote to the bot: lets us find CHAT_ID after the user sends /start."""
         seen, out = set(), []

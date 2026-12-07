@@ -1,0 +1,21 @@
+{
+  "id": "approver",
+  "name": "Approver (test fixture)",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Asks for a phone approval and records decisions. Used by tests only.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "*/15 * * * *"
+  },
+  "approvals": true,
+  "timeout_seconds": 10,
+  "questions": [],
+  "data": {
+    "history_default": "none",
+    "retention_days": 7,
+    "max_mb": 1
+  },
+  "network": [],
+  "autonomy_max": 0
+}

@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from . import ai, channels, kb, manager, notify, preflight, update
+from . import ai, approvals, channels, kb, manager, notify, preflight, update
 from .util import AipbError, read_env
 
 
@@ -95,6 +95,7 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--allow-downgrade", action="store_true")
 
     sub.add_parser("gc", help="apply retention and size limits")
+    sub.add_parser("poll", help="fetch Telegram button presses once (cron runs this when a playbook uses approvals)")
 
     p = sub.add_parser("doctor", help="consistency checks")
     p.add_argument("--verify-clean", action="store_true", help="after uninstall --all: confirm nothing is left")
@@ -209,6 +210,8 @@ def main(argv=None) -> int:
             _lines(update.update_playbook(a.path, allow_downgrade=a.allow_downgrade))
         elif a.cmd == "update-core":
             _lines(update.update_core(a.path, allow_downgrade=a.allow_downgrade))
+        elif a.cmd == "poll":
+            print(f"processed {approvals.poll()}")
         elif a.cmd == "gc":
             _lines(manager.gc() or ["Nothing to clean."])
         elif a.cmd == "doctor":
