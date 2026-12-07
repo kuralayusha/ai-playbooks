@@ -1,0 +1,142 @@
+{
+  "id": "disk-janitor",
+  "name": "Disk janitor",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "When a disk gets fuller than you set (default 80%), finds what is big, proposes a cleanup from a fixed list of safe actions with the size it would free, the risk in plain words and the exact command, and applies one ONLY after you tap Approve on your phone. Then tells you how much space was freed. Without a phone approval channel it only sends the plan and the command for you to run yourself.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "*/15 * * * *"
+  },
+  "timeout_seconds": 170,
+  "approvals": true,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should the plan and the result go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "WATCH_MOUNTS",
+      "default": "/",
+      "prompt": "Disks to watch, comma-separated mount points, e.g. / or /,/var. Default is just /."
+    },
+    {
+      "key": "DISK_START",
+      "default": "80",
+      "prompt": "Start proposing a cleanup when a watched disk is this percent full (30-99). 80 means: on a 100 GB disk, when 20 GB are left."
+    },
+    {
+      "key": "ACTIONS_ALLOWED",
+      "default": "journal-vacuum,apt-clean,docker-prune-dangling,old-logs",
+      "prompt": "Cleanup actions I may ever offer, comma-separated. Known: journal-vacuum, apt-clean, docker-prune-dangling, old-logs, tmp-old, npm-cache, pip-cache. Anything not listed is never offered."
+    },
+    {
+      "key": "JOURNAL_KEEP_MB",
+      "default": "200",
+      "prompt": "journal-vacuum: how big the system journal may stay after cleaning, in MB. 200 keeps roughly the last weeks of a quiet server."
+    },
+    {
+      "key": "LOG_AGE_DAYS",
+      "default": "14",
+      "prompt": "old-logs: rotated logs (*.gz, *.1, *.2 ...) under /var/log older than this many days may be deleted."
+    },
+    {
+      "key": "TMP_DIRS",
+      "default": "/tmp",
+      "prompt": "tmp-old: temporary folders to clean, comma-separated, e.g. /tmp,/var/tmp. Only folders named like tmp/temp are accepted."
+    },
+    {
+      "key": "TMP_AGE_DAYS",
+      "default": "7",
+      "prompt": "tmp-old: files not changed for this many days (and not open) may be deleted."
+    },
+    {
+      "key": "SCAN_ROOTS",
+      "default": "/var,/home,/opt,/srv",
+      "prompt": "Folders to measure (read-only, one level deep) to show what is big. Folders that do not exist are skipped."
+    },
+    {
+      "key": "MIN_RECLAIM_MB",
+      "default": "50",
+      "prompt": "Do not offer an action that would free less than this many MB."
+    },
+    {
+      "key": "AI_EXPLAIN",
+      "default": "on",
+      "prompt": "on/off. Add a short AI explanation of what probably grew (the findings, folder names and sizes, go to Anthropic through Claude Code, with secrets masked). The AI only writes words; it never chooses or runs a command."
+    },
+    {
+      "key": "AUTONOMY",
+      "default": "",
+      "prompt": "Empty, 0, 1 or 2. 0 = send the plan as text only. 1 = also look around read-only. 2 = plus Approve buttons on your phone; an approved action is run. Empty = 2 if Telegram is set up, otherwise 1."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: this playbook keeps no history; only state.json (open requests, snoozed actions, last folder sizes) and summary.json.",
+    "retention_days": 30,
+    "max_mb": 5
+  },
+  "network": [
+    "no outgoing connections of its own",
+    "the configured notification channels (through aipb notify)",
+    "the phone approval channel (through aipb approvals; Telegram buttons by polling, no open port)",
+    "Anthropic API through Claude Code, at most once per proposal and only if AI_EXPLAIN=on"
+  ],
+  "autonomy_max": 2,
+  "allowlists": {
+    "note": "Informational. run.py runs nothing outside these patterns (checked in one function before every command). Text produced by the AI is never executed. There is no free-form command and no way to add one from a message or a button: a button only carries one of the action ids below.",
+    "collection": [
+      "journalctl --disk-usage",
+      "du -x -d 1 -k <folder from SCAN_ROOTS>   (20 s limit each)",
+      "docker system df   (only if docker is installed)",
+      "docker image ls --filter dangling=true --format {{.Size}}"
+    ],
+    "remediations": [
+      {
+        "action": "journal-vacuum",
+        "command": "journalctl --vacuum-size=<JOURNAL_KEEP_MB>M",
+        "risk": "oldest system log entries are deleted for good"
+      },
+      {
+        "action": "apt-clean",
+        "command": "apt-get clean",
+        "risk": "downloaded .deb files are deleted; installed programs untouched"
+      },
+      {
+        "action": "docker-prune-dangling",
+        "command": "docker image prune -f",
+        "risk": "only untagged, unused images; never volumes, containers or tagged images; no -a, no 'system prune'"
+      },
+      {
+        "action": "old-logs",
+        "command": "none (done in Python): delete regular files named *.gz or *.<number> under /var/log, older than LOG_AGE_DAYS; no symlinks, no files outside /var/log, never /var/log/journal",
+        "risk": "old rotated logs are deleted for good"
+      },
+      {
+        "action": "tmp-old",
+        "command": "none (done in Python): delete regular files older than TMP_AGE_DAYS inside TMP_DIRS, owned by the user running the job, not open by any process; no directories, sockets or symlinks",
+        "risk": "a program expecting an old temp file has to recreate it"
+      },
+      {
+        "action": "npm-cache",
+        "command": "npm cache clean --force",
+        "risk": "packages are downloaded again on the next install"
+      },
+      {
+        "action": "pip-cache",
+        "command": "pip3 cache purge   (or pip)",
+        "risk": "packages are downloaded again on the next install"
+      }
+    ],
+    "privileges": "Root runs the commands directly. Any other user uses `sudo -n <command>` only if `sudo -n -l <exact command>` succeeds; otherwise the user is told what is missing and given the one command to run themselves.",
+    "only_if": "autonomy level 2, the action is in ACTIONS_ALLOWED, the user tapped Approve for that exact action id, the disk is still above DISK_START minus 5 points, and the recomputed plan still finds something to clean",
+    "approvals": "one open request per action; a dismissed or expired request is not asked again for 24 hours"
+  },
+  "ai": {
+    "when": "at most once per run that sends a proposal (level 1-2, only if AI_EXPLAIN=on)",
+    "sends": "the problem (disk, percent), the proposed actions with size and risk, and the read-only findings (folder names and sizes, journal and docker usage, biggest log files). Secrets and token-like strings are masked first.",
+    "fallback": "the proposal is sent without the explanation; the AI result is only ever text and is never executed"
+  }
+}
