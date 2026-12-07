@@ -1,0 +1,68 @@
+{
+  "id": "backup-guard",
+  "name": "Backup guard",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Does a backup exist, is it fresh, and does it actually open? Every day it checks that the newest backup you name is recent and not suspiciously small; once a week it opens each one (read-only, nothing is extracted) to prove it is not corrupt. It never makes or changes backups.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "41 6 * * *"
+  },
+  "timeout_seconds": 1800,
+  "questions": [
+    {
+      "key": "BACKUPS",
+      "required": true,
+      "prompt": "The backups to watch, one entry each as name|path-or-glob|type|max_age_hours|min_size_mb, entries separated by ';'. Types: file, tar, zip, sqlite, pg_dump, gzip, dir. E.g. site|/var/backups/site-*.tar.gz|tar|26|50;db|/var/backups/db/*.dump|pg_dump|26|5."
+    },
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should alerts go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "OPEN_TEST_DAY",
+      "default": "sunday",
+      "prompt": "Day of the week for the open test (monday..sunday), or daily, or off. The open test reads each newest backup completely, so pick a quiet day. Default sunday."
+    },
+    {
+      "key": "WEEKLY_OK",
+      "default": "on",
+      "prompt": "on/off. After a weekly open test where everything is fine, send ONE short message saying so. Silence can mean 'fine' or 'broken'; this message tells you which."
+    },
+    {
+      "key": "MAX_TEST_MB",
+      "default": "2048",
+      "prompt": "Backups bigger than this many MB are not opened (reading them could take too long); they are still checked for age and size, and the weekly message says they were skipped. 2048 = 2 GB."
+    },
+    {
+      "key": "AI_HINTS",
+      "default": "on",
+      "prompt": "on/off. When a problem opens, add a short AI guess at the likely cause (disk full, cron stopped, permissions). Compact facts (names, sizes, ages, free disk %) go to Anthropic through Claude Code."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "summary: one line per backup per day (time, name, type, age, size, problems, whether it was opened). full: adds the text of each problem.",
+    "retention_days": 90,
+    "max_mb": 5
+  },
+  "network": [
+    "no outgoing connections of its own",
+    "the configured notification channels (through aipb notify)",
+    "Anthropic API through Claude Code, once per opened incident and only if AI_HINTS=on"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "note": "Level 0 only: files are only read. The one external command is the optional pg_restore --list.",
+    "diagnostics": [
+      "pg_restore --list <backup file>   (only for type pg_dump, only if pg_restore is installed; reads the table of contents)"
+    ],
+    "remediations": []
+  },
+  "ai": {
+    "when": "once per opened incident (never on reminders or every day), only if AI_HINTS=on",
+    "sends": "the backup's name, type, problem, age, size, expected age/size, free disk percent of its folder, with the home folder shortened to ~. Secrets and token-like strings are masked first.",
+    "fallback": "the alert is sent without the guess; the AI result is only ever text and is never executed"
+  }
+}
