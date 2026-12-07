@@ -100,6 +100,16 @@ class Journal:
         with self.step("schedule", marker=marker, spec=spec):
             schedule.backend().add(marker, spec, command)
 
+    def forget_schedule(self, marker: str) -> None:
+        """The schedule was removed on purpose while its owner lives on (e.g. core-poll): drop its step so
+        the journal looks as if it never happened. Remaining steps are renumbered."""
+        keep = [r for r in self._records() if not (r.get("op") == "schedule" and r.get("marker") == marker)]
+        order = sorted({r["seq"] for r in keep})
+        renum = {old: i + 1 for i, old in enumerate(order)}
+        text = "".join(json.dumps({**r, "seq": renum[r["seq"]]}, sort_keys=True) + "\n" for r in keep)
+        from .util import atomic_write
+        atomic_write(self.path, text, os.stat(self.path).st_mode & 0o777 if os.path.exists(self.path) else 0o644)
+
     # --- undo --------------------------------------------------------------------------------
 
     def undo(self) -> list:
