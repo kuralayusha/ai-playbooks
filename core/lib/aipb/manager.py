@@ -14,7 +14,7 @@ import tarfile
 from . import layout, preflight, schedule
 from .journal import Journal
 from .layout import Layout
-from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, now_iso, parse_version,
+from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, is_within, now_iso, parse_version,
                    read_env, read_json, write_env, write_json)
 
 CORE_GC_MARKER = "core-gc"
@@ -208,16 +208,44 @@ def _has_files(path: str) -> bool:
     return False
 
 
+def _root_data(L: Layout, pid: str) -> list:
+    """Files inside the root but outside the playbook's folder that the playbook's manifest declares as its
+    data (playbook.json "root_data", e.g. reminders -> state/reminders.json). Only non-empty ones count."""
+    m = read_json(L.pb(pid, "code", "playbook.json")) or {}
+    out = []
+    for rel in m.get("root_data", []):
+        p = os.path.normpath(L.p(rel))
+        if p != L.root and is_within(p, L.root) and os.path.isfile(p):
+            with open(p, encoding="utf-8", errors="replace") as f:
+                if f.read(4096).strip() not in ("", "[]", "{}"):
+                    out.append(p)
+    return out
+
+
+def _delete_root_data(L: Layout, pid: str) -> None:
+    m = read_json(L.pb(pid, "code", "playbook.json")) or {}
+    for rel in m.get("root_data", []):
+        p = os.path.normpath(L.p(rel))
+        if p != L.root and is_within(p, L.root) and os.path.isfile(p):
+            os.unlink(p)
+            d = os.path.dirname(p)
+            if d != L.root and is_within(d, L.root) and not os.listdir(d):
+                os.rmdir(d)
+
+
 def _archive(L: Layout, pid: str) -> str | None:
     pdir = L.pb(pid)
     parts = [p for p in ("data", "config.env", "RULES.md", "state.json") if os.path.exists(os.path.join(pdir, p))]
-    if not parts:
+    extra = _root_data(L, pid)
+    if not parts and not extra:
         return None
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = os.path.join(layout.home(), f"ai-playbooks-{pid}-{stamp}.tar.gz")
     with tarfile.open(out, "w:gz") as t:
         for p in parts:
             t.add(os.path.join(pdir, p), arcname=f"{pid}/{p}")
+        for p in extra:
+            t.add(p, arcname=f"{pid}/root/{os.path.relpath(p, L.root)}")
     os.chmod(out, 0o600)
     return out
 
@@ -235,10 +263,16 @@ def uninstall(pid: str, data: str | None, _locked: bool = False) -> list:
         if os.path.isdir(ddir) and _has_files(ddir) and data not in ("delete", "archive"):
             raise AipbError(f"{pid} has saved data.",
                             "Ask the user, then pass --data delete (remove it) or --data archive (keep a .tar.gz copy).")
+        shared = _root_data(L, pid)
+        if shared and data not in ("delete", "archive"):
+            names = ", ".join(os.path.relpath(p, L.root) for p in shared)
+            raise AipbError(f"{pid} keeps your data outside its own folder ({names}).",
+                            "Ask the user, then pass --data delete (remove it) or --data archive (keep a .tar.gz copy).")
         if data == "archive":
             out = _archive(L, pid)
             if out:
                 notes.append(f"archived data to {out}")
+        _delete_root_data(L, pid)
         notes += Journal(L.journal(pid), L.root).undo()
         if os.path.exists(L.journal(pid)):
             os.unlink(L.journal(pid))

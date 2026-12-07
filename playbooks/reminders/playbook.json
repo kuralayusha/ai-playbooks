@@ -1,0 +1,46 @@
+{
+  "id": "reminders",
+  "name": "Reminders (say it in a session, get it on time)",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
+  "entry": "run.py",
+  "schedule": {
+    "cron": "* * * * *"
+  },
+  "timeout_seconds": 300,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should reminders go? Comma-separated channel ids from `aipb channel list`, e.g. telegram. One accepting channel is enough; list a second as a backup."
+    },
+    {
+      "key": "SNOOZE_HINT",
+      "default": "on",
+      "prompt": "on/off. Add one line to each reminder saying how to snooze it (tell the assistant in a Claude Code session, or run `aipb remind snooze <id> 60`)."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: nothing is kept after a reminder is delivered. Pending reminders live in the core state folder (state/reminders.json), not in this playbook's folder; removing the playbook asks what to do with them.",
+    "retention_days": 30,
+    "max_mb": 1
+  },
+  "root_data": [
+    "state/reminders.json"
+  ],
+  "network": [
+    "the configured notification channels (through aipb notify): one message per due reminder"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "never at run time. The assistant in your session only turns your words into an explicit time",
+    "sends": "nothing",
+    "fallback": "not needed"
+  }
+}
