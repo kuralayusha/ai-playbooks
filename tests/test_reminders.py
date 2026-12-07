@@ -369,7 +369,7 @@ class Delivery(Base):
         self.down = True
         self.tick("2026-12-08T09:00:00+01:00", expect_rc=2)
         self.assertEqual(len(self.stored()), 1, "not marked sent")
-        self.assertEqual(self.summary()["status"], "warning")
+        self.assertEqual(self.summary()["status"], "warn")
         self.tick("2026-12-08T09:01:00+01:00", expect_rc=2)
         self.assertEqual(len(self.calls), 2, "retried every minute")
         self.down = False
@@ -438,7 +438,7 @@ class Delivery(Base):
     def test_bad_config_and_damaged_file_are_errors_not_crashes(self):
         write(self.cfg, "CHANNELS=\n")
         self.tick("2026-12-08T08:00:00+01:00", expect_rc=1)
-        self.assertEqual(self.summary()["status"], "error")
+        self.assertEqual(self.summary()["status"], "problem")
         write(self.cfg, "CHANNELS=fake\n")
         os.makedirs(os.path.dirname(self.file), exist_ok=True)
         write(self.file, "garbage")

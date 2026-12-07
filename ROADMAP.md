@@ -15,7 +15,7 @@ input, most risk), then radar/review playbooks.
 - Core **C3 quiet hours**: outside hours only `critical` goes out; the rest is batched for the morning
 - Core **C4 shared status**: each playbook writes a one-line summary; `aipb status --json` returns all
 - `backup-guard` — backups exist, are fresh, and actually open (does not make backups)
-- `daily-brief` — one morning message: calendar (ICS), weather (open-meteo), reminders, overnight events
+- `daily-brief` ✅ — one morning message: calendar (ICS), weather (open-meteo), reminders, overnight events
 - `disk-janitor` — finds what grew, proposes cleanup from a fixed action list, applies after approval
 - `reminders` — say it in a session, get it on time
 

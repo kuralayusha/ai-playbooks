@@ -101,7 +101,7 @@ def main() -> int:
     except (ConfigError, AipbError) as e:
         text = getattr(e, "message", None) or str(e)
         print(f"error: {text}")
-        write_summary(pdir, "error", "reminders cannot run (see logs/run.log)")
+        write_summary(pdir, "problem", "reminders cannot run (see logs/run.log)")
         return 1
 
     sent = failed = 0
@@ -111,7 +111,7 @@ def main() -> int:
             res = notify.send(cfg["channels"], title, body, "info", source="reminders")
         except Exception as e:  # e.g. no channel configured at all: nothing was delivered
             res = {"-": f"{e.__class__.__name__}: {getattr(e, 'message', e)}"}
-        if any(v == "ok" for v in res.values()):
+        if any(v in ("ok", "held") for v in res.values()):
             reminders.mark_sent(rec["id"], _now=now)
             sent += 1
             print(f"note: sent {rec['id']}" + (" (late)" if now - reminders.effective(rec) >= LATE_AFTER else ""))
@@ -129,7 +129,7 @@ def main() -> int:
         pending = []
     overdue = len(todo) - sent
     if overdue and failed:
-        write_summary(pdir, "warning", f"{overdue} reminder(s) could not be delivered yet, retrying every minute")
+        write_summary(pdir, "warn", f"{overdue} reminder(s) could not be delivered yet, retrying every minute")
     else:
         future = [r for r in pending if reminders.effective(r) > now]
         nxt = f", next {reminders.describe_time(reminders.effective(future[0]), zone)}" if future else ""
