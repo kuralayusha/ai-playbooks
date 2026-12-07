@@ -77,3 +77,12 @@ if there is one: give direct links and click-by-click steps. Start logins that s
 links) yourself and wait. If the user's screen looks different from the guide, ask for a screenshot.
 For passwords, offer: paste here (fast, it goes into this conversation) or run `aipb secret set` in a second
 terminal (recommended, you never see it).
+
+## Quiet hours and status
+
+- `aipb quiet show` / `set 22:00 08:00` / `off`. Quiet: only `critical` is sent at once; the rest waits in
+  `state/held.jsonl` and arrives as one digest after (cron job `core-flush`; `aipb notify-flush` does it now).
+  Send something regardless with `aipb notify --quiet-ok ...`.
+- `aipb status [id] --json`: each row has `summary` (`status` ok|warn|problem|unknown, `line`, `updated`,
+  `stale` = older than 3 days) when the playbook writes `<playbook dir>/summary.json`. Use it to answer "how is
+  everything?" before reading any logs.

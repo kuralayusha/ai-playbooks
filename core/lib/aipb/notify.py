@@ -4,11 +4,14 @@ Non-secret settings: <root>/config/channel-<id>.env   Secrets: <root>/secrets/ch
 """
 from __future__ import annotations
 
+import datetime
+import json
 import os
+import uuid
 
-from . import channels, layout
+from . import channels, layout, quiet
 from .layout import Layout
-from .util import AipbError, atomic_write, now_iso, read_env, write_env
+from .util import AipbError, LockBusy, atomic_write, file_lock, now_iso, read_env, write_env
 
 
 def _layout() -> Layout:
@@ -93,15 +96,23 @@ def _log(L: Layout, line: str) -> None:
 
 
 def send(channel_ids, title: str, body: str = "", severity: str = "info", link: str = "",
-         source: str = "") -> dict:
+         source: str = "", quiet_ok: bool = False) -> dict:
     """Send to every listed channel. Returns {channel: "ok" | error text}. Never raises for a channel failure,
-    so one broken channel can't stop the others."""
+    so one broken channel can't stop the others. During quiet hours (quiet.py) only `critical` (or quiet_ok=True)
+    is delivered; the rest is held for the digest and every channel answers "held"."""
     L = _layout()
     if isinstance(channel_ids, str):
         channel_ids = [c.strip() for c in channel_ids.split(",") if c.strip()]
     if not channel_ids:
         raise AipbError("No channel given.", f"Set up one with `aipb channel add`. Configured: {configured(L)}")
-    msg = channels.Message(title, body, severity, link)
+    msg = channels.Message(title, body, severity, link)  # also validates the severity
+    if source != DIGEST_SOURCE:  # --- quiet hours (C3)
+        if quiet.is_quiet(L):
+            if severity != "critical" and not quiet_ok:
+                _hold(L, channel_ids, title, body, severity, link, source)
+                return {cid: "held" for cid in channel_ids}
+        else:
+            _flush_quietly(L)  # first send after quiet hours ended
     results = {}
     for cid in channel_ids:
         secrets = []
@@ -137,3 +148,138 @@ def discover(cid: str) -> list:
         raise AipbError("Save the bot token first.",
                         "Ask the user to run `aipb secret set channel-telegram BOT_TOKEN` (hidden input).")
     return channels.Telegram(cfg).discover()
+
+
+# --- quiet hours: held messages and the digest (DESIGN.md §19) -----------------------------------
+DIGEST_SOURCE = "aipb-digest"
+HELD_MAX_ENTRIES = 500
+HELD_MAX_BYTES = 256 * 1024
+HELD_BODY_MAX = 600       # per message; callers already built the text, we only bound its size
+DIGEST_BODY_MAX = 160
+
+
+def _held_path(L: Layout, create: bool = True) -> str:
+    d = L.p("state")  # inside the owned root: `uninstall --all` removes it with everything else
+    if create:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+    return os.path.join(d, "held.jsonl")
+
+
+def _load_held(path: str) -> tuple:
+    """(entries, dropped). A {"dropped": n} line counts messages thrown away by the size cap."""
+    entries, dropped = [], 0
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(rec, dict):
+                    continue
+                if "dropped" in rec:
+                    dropped += int(rec["dropped"])
+                elif "id" in rec and "title" in rec:
+                    entries.append(rec)
+    except FileNotFoundError:
+        pass
+    return entries, dropped
+
+
+def _save_held(path: str, entries: list, dropped: int) -> None:
+    lines = [json.dumps(e, sort_keys=True) for e in entries]
+    size = sum(len(l.encode("utf-8")) + 1 for l in lines)
+    while lines and (len(lines) > HELD_MAX_ENTRIES or size > HELD_MAX_BYTES):
+        size -= len(lines.pop(0).encode("utf-8")) + 1  # oldest first
+        dropped += 1
+    if not lines and not dropped:
+        if os.path.exists(path):
+            os.unlink(path)
+        return
+    head = [json.dumps({"dropped": dropped})] if dropped else []
+    atomic_write(path, "\n".join(head + lines) + "\n", 0o600)
+
+
+def _hold(L: Layout, channel_ids: list, title: str, body: str, severity: str, link: str, source: str) -> None:
+    rec = {"id": uuid.uuid4().hex, "ts": quiet.now_utc().replace(microsecond=0).isoformat(),
+           "source": source or "-", "severity": severity, "title": title.strip(),
+           "body": body.strip()[:HELD_BODY_MAX], "link": link, "channels": list(channel_ids)}
+    path = _held_path(L)
+    with file_lock(path + ".lock"):
+        entries, dropped = _load_held(path)
+        _save_held(path, entries + [rec], dropped)
+    _log(L, f"{source or '-'} {severity} held (quiet hours)")
+
+
+def held_count(L: Layout | None = None) -> int:
+    """Messages waiting for the digest (including ones the size cap already dropped)."""
+    entries, dropped = _load_held(_held_path(L or _layout(), create=False))
+    return len(entries) + dropped
+
+
+def _digest(L: Layout, entries: list, dropped: int) -> tuple:
+    s = quiet.settings(L)
+    by_source = {}
+    for e in entries:
+        by_source.setdefault(e["source"], []).append(e)
+    total = len(entries) + dropped
+    plural = "s" if total != 1 else ""
+    window = f" ({quiet.fmt(s['start'])}-{quiet.fmt(s['end'])})" if s["on"] else ""
+    out = [f"{total} message{plural} held during quiet hours{window}."]
+    if dropped:
+        out.append(f"{dropped} older one(s) were dropped to keep the list small.")
+    for src in sorted(by_source):
+        out += ["", f"{src}: {len(by_source[src])}"]
+        for e in by_source[src]:
+            try:
+                stamp = quiet.local(datetime.datetime.fromisoformat(e["ts"]), s["tz"]).strftime("%H:%M")
+            except (ValueError, KeyError):
+                stamp = "--:--"
+            lines = (e.get("body") or "").strip().splitlines()
+            first = lines[0][:DIGEST_BODY_MAX] if lines else ""
+            out.append(f"- {stamp} {e['severity']}: {e['title']}" + (f" - {first}" if first else ""))
+    return f"Digest: {total} message{plural} while you were away", "\n".join(out)
+
+
+def flush_held(now=None) -> dict:
+    """Send ONE digest of everything held, once quiet hours are over. Returns
+    {"status": "empty" | "quiet" | "busy" | "sent" | "failed", "count": n, "results": {...}}.
+    Held messages are removed only after at least one channel accepted the digest.
+    `now`: epoch seconds or datetime (default: the clock)."""
+    L = _layout()
+    if quiet.is_quiet(L, now):
+        return {"status": "quiet", "count": held_count(L)}
+    path = _held_path(L, create=False)
+    if not os.path.exists(path):
+        return {"status": "empty", "count": 0}
+    try:
+        with file_lock(path + ".flush", blocking=False):
+            with file_lock(path + ".lock"):
+                entries, dropped = _load_held(path)
+            if not entries and not dropped:
+                return {"status": "empty", "count": 0}
+            targets = []
+            for e in entries:
+                targets += [c for c in e.get("channels", []) if c not in targets]
+            targets = targets or configured(L)
+            title, body = _digest(L, entries, dropped)
+            results = send(targets, title, body, "info", source=DIGEST_SOURCE) if targets else {}
+            count = len(entries) + dropped
+            if not any(v == "ok" for v in results.values()):
+                return {"status": "failed", "count": count, "results": results}
+            gone = {e["id"] for e in entries}
+            with file_lock(path + ".lock"):  # keep whatever arrived while we were sending
+                new, new_dropped = _load_held(path)
+                _save_held(path, [e for e in new if e["id"] not in gone], max(new_dropped - dropped, 0))
+            return {"status": "sent", "count": count, "results": results}
+    except LockBusy:
+        return {"status": "busy", "count": 0}
+
+
+def _flush_quietly(L: Layout) -> None:
+    """Called from send(): nearly free when nothing is held, never raises."""
+    try:
+        if os.path.exists(_held_path(L, create=False)):
+            flush_held()
+    except Exception as e:
+        _log(L, f"flush failed: {e.__class__.__name__}")

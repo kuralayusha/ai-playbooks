@@ -67,6 +67,12 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--body", default="")
     p.add_argument("--severity", default="info", choices=channels.SEVERITIES)
     p.add_argument("--link", default="")
+    p.add_argument("--quiet-ok", action="store_true", help="deliver even during quiet hours")
+
+    p = sub.add_parser("quiet", help="quiet hours: only critical messages go out, the rest comes as a digest")
+    p.add_argument("action", choices=("set", "off", "show"))
+    p.add_argument("times", nargs="*", metavar="HH:MM", help="for set: start and end, e.g. 22:00 08:00")
+    sub.add_parser("notify-flush", help="send the held-message digest if quiet hours are over (cron calls this)")
 
     p = sub.add_parser("kb", help="knowledge base: what the assistant learned about this server")
     kbs = p.add_subparsers(dest="kb_cmd", required=True)
@@ -193,6 +199,9 @@ def main(argv=None) -> int:
                 for r in rows:
                     last = f"last run {r['last_run']} (exit {r['last_rc']})" if r["last_run"] else "not run yet"
                     print(f"{r['id']:<24} {r['version']:<8} history={r['history']:<8} {last}")
+                    sm = r.get("summary")
+                    if sm and a.cmd == "status":
+                        print(f"  [{sm['status']}] {sm['line']}" + (" (stale)" if sm["stale"] else ""))
         elif a.cmd == "run":
             return manager.run(a.id)
         elif a.cmd == "secret":
@@ -200,9 +209,17 @@ def main(argv=None) -> int:
         elif a.cmd == "channel":
             return _channel(a)
         elif a.cmd == "notify":
-            res = notify.send(a.channels, a.title, a.body, a.severity, a.link, source="cli")
+            res = notify.send(a.channels, a.title, a.body, a.severity, a.link, source="cli", quiet_ok=a.quiet_ok)
             _lines(f"{k}: {v}" for k, v in res.items())
-            return 0 if any(v == "ok" for v in res.values()) else 5
+            return 0 if any(v in ("ok", "held") for v in res.values()) else 5
+        elif a.cmd == "quiet":
+            if a.action == "set" and len(a.times) != 2 or a.action != "set" and a.times:
+                raise AipbError("Usage: aipb quiet set <start> <end> | off | show", "Example: aipb quiet set 22:00 08:00")
+            print(manager.quiet_cmd(a.action, *a.times))
+        elif a.cmd == "notify-flush":
+            res = notify.flush_held()
+            print(f"{res['status']}: {res.get('count', 0)} held message(s)")
+            return 0 if res["status"] != "failed" else 5
         elif a.cmd == "kb":
             return _kb(a)
         elif a.cmd == "update":

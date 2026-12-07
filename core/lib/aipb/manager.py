@@ -11,13 +11,14 @@ import subprocess
 import sys
 import tarfile
 
-from . import layout, preflight, schedule
+from . import layout, preflight, quiet, schedule, summary
 from .journal import Journal
 from .layout import Layout
 from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, now_iso, parse_version,
                    read_env, read_json, write_env, write_json)
 
 CORE_GC_MARKER = "core-gc"
+CORE_FLUSH_MARKER = "core-flush"    # C3: sends the quiet-hours digest (aipb notify-flush)
 LOG_MAX_BYTES = 512 * 1024          # per file; two files kept → ~1 MB per playbook
 HISTORY_CHOICES = ("none", "summary", "full")
 COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "tests", ".git")
@@ -92,6 +93,7 @@ def init(scope: str, claude: str | None = None) -> str:
         if os.access(os.path.dirname(blink), os.W_OK) or not os.path.exists(os.path.dirname(blink)):
             J.symlink(blink, L.p("core", "bin", "aipb"))
         J.schedule(CORE_GC_MARKER, "17 4 * * *", cron_command(L, "gc"))
+        J.schedule(CORE_FLUSH_MARKER, "*/10 * * * *", cron_command(L, "notify-flush"))
         # Written last: a registry means "core install finished".
         J.file(L.registry, json.dumps({"schema": 1, "core_version": core_version(), "scope": scope,
                                        "owner": getpass.getuser(), "created": now_iso(), "playbooks": {}},
@@ -384,7 +386,7 @@ def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
 
     L = require_root()
     reg = read_json(L.registry)
-    expected = {CORE_GC_MARKER}
+    expected = {CORE_GC_MARKER, CORE_FLUSH_MARKER}
     for pid in reg["playbooks"]:
         m = read_json(L.pb(pid, "code", "playbook.json"))
         if m is None:
@@ -401,6 +403,9 @@ def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
             issues.append(f"{f[:-6]}: half-finished install; run `aipb uninstall {f[:-6]} --data delete`")
     if CORE_GC_MARKER not in markers:
         issues.append("core: daily cleanup schedule is missing")
+    # Installs from before C3 have no flush job; it matters only once quiet hours are on (`aipb quiet set` adds it).
+    if CORE_FLUSH_MARKER not in markers and quiet.settings(L)["on"]:
+        issues.append("core: quiet-hours digest schedule is missing; run `aipb quiet set <start> <end>` again")
     orphans = [m for m in markers if m not in expected]
     for o in orphans:
         if fix_orphans:
@@ -423,10 +428,28 @@ def status(pid: str | None = None) -> list:
             continue
         last = read_json(L.pb(p, "last_run.json")) or {}
         rows.append({"id": p, "name": info["name"], "version": info["version"], "history": info.get("history"),
-                     "last_run": last.get("finished"), "last_rc": last.get("rc")})
+                     "last_run": last.get("finished"), "last_rc": last.get("rc"),
+                     "summary": summary.read(L.pb(p))})  # C4: None when the playbook wrote none
     if pid and not rows:
         raise AipbError(f"{pid} is not installed.")
     return rows
+
+
+def quiet_cmd(action: str, start: str = "", end: str = "") -> str:
+    """`aipb quiet set|off|show` (C3). `set` also adds the digest job on installs made before it existed."""
+    L = require_root()
+    if action == "show":
+        return quiet.show(L)
+    if action == "off":
+        return quiet.off(L)
+    if not (start and end):
+        raise AipbError("Give a start and an end time.", "Example: aipb quiet set 22:00 08:00")
+    msg = quiet.set_hours(L, start, end)
+    with file_lock(L.lock):
+        if CORE_FLUSH_MARKER not in schedule.backend().markers():
+            Journal(L.journal("core"), L.root).schedule(CORE_FLUSH_MARKER, "*/10 * * * *",
+                                                        cron_command(L, "notify-flush"))
+    return msg
 
 
 def secret_set(name: str, key: str) -> str:

@@ -308,3 +308,26 @@ act = incidents.update("disk:/", ok, title="Disk / is 96% full", detail=text_or_
 - `detail` may be a function called only when a message is actually sent (slow extras such as an AI diagnosis
   are not computed for nothing). The function receives `open | reminder | escalated | resolved`.
 - `update()` never raises: problems come back as `Action(kind="error")`. `uptime` keeps its own logic for now.
+
+## 19. Quiet hours and shared status (`quiet.py`, `summary.py`)
+
+**Quiet hours (C3).** `aipb quiet set 22:00 08:00 | off | show`; stored as `QUIET_START` / `QUIET_END` in
+`config/core.env`, judged on the wall clock of `TIMEZONE` (zoneinfo, so DST is followed; server local time if the
+zone is empty or unknown). Windows may cross midnight; empty or equal start/end = off, which is the default.
+
+- During quiet hours `notify.send` delivers only `critical` immediately. `info|warning|resolved` are appended
+  to `state/held.jsonl` (0600, at most 500 entries / 256 KB, bodies cut to 600 chars; the oldest are dropped and
+  counted) and every channel answers `"held"`. `quiet_ok=True` (CLI `aipb notify --quiet-ok`) delivers anyway.
+  Callers have already built the text, so held messages carry no more than what would have been sent.
+- When quiet hours end, `notify.flush_held(now=None)` sends ONE digest (grouped by source, count, time, severity,
+  title, first line of body). Held messages are removed only after a channel accepted it. Triggers: the core job
+  `core-flush` (every 10 minutes, `aipb notify-flush`, installed by `init` and journaled like `core-gc`;
+  `aipb quiet set` adds it on older installs) and the first `notify.send` after the window ended.
+- Tests may set `AIPB_NOW` (epoch seconds); it is honored only when `AIPB_TEST` is set.
+
+**Shared status (C4).** A playbook may write `<playbook dir>/summary.json`:
+`{"status": "ok|warn|problem|unknown", "line": "<one line, max 120 chars>", "updated": "<ISO time>"}`, normally
+with `summary.write(status, line)` (reads `AIPB_PLAYBOOK_DIR`, atomic). `aipb status [id] [--json]` adds
+`summary` to each row (`status`, `line`, `updated`, `stale`; `null` when absent); `stale` is true when `updated` is
+older than 3 days or unreadable. Text output shows `[status] line`. The file lives in the playbook folder, so
+uninstall removes it.
