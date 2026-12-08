@@ -701,5 +701,61 @@ class DataAndUninstall(Base):
         self.assertNotEqual(r.returncode, 0)
 
 
+class Translations(Base):
+    """User-facing text comes from messages/<lang>.json: LANGUAGE=tr is Turkish, a broken translation falls back to
+    English, and the user's own messages.json wins over everything."""
+
+    def spec(self):
+        return f"job|{self.bk}/b-*.dat|file|26|0"
+
+    def language(self, code):
+        core_env = os.path.join(self.s.root, "config", "core.env")
+        write(core_env, read(core_env) + f"LANGUAGE={code}\n")
+
+    def test_catalogs_are_complete_and_consistent(self):
+        sys.path.insert(0, os.path.join(REPO, "core", "lib"))
+        from aipb import i18n
+        self.assertEqual(i18n.check(BG), [])
+
+    def test_turkish_alert_and_summary(self):
+        self.f("b-1.dat", FRI, 30)
+        self.install(self.spec())
+        self.language("tr")
+        self.run_at(FRI)
+        self.assertEqual(self.titles(), ["Yedek çok eski: job"])
+        body = self.sent()[0]["message"]
+        for expect in ("En yeni yedek, izin verdiğin süreden daha eski.", "30 sa önce", "Öneri:"):
+            self.assertIn(expect, body)
+        self.assertIn("dikkat istiyor", self.summary()["line"])
+
+    def test_turkish_open_test_detail_comes_from_the_child_process(self):
+        self.f("b-1.tgz", FRI, 2, data=b"broken" * 100)
+        self.install(f"job|{self.bk}/b-*.tgz|tar|26|0")
+        self.language("tr")
+        self.run_at(FRI)
+        self.assertEqual(self.titles(), ["Yedek açılmıyor: job"])
+        self.assertIn("açılamıyor:", self.sent()[0]["message"])
+
+    def test_broken_translation_falls_back_to_english(self):
+        self.f("b-1.dat", FRI, 30)
+        self.install(self.spec())
+        self.language("tr")
+        cat = os.path.join(self.pdir, "code", "messages", "tr.json")
+        data = json.loads(read(cat))
+        data["title.stale"] = "Yedek eski {zzz}"            # a placeholder that does not exist
+        write(cat, json.dumps(data, ensure_ascii=False))
+        self.run_at(FRI)
+        self.assertEqual(self.titles(), ["Backup too old: job"])
+        self.assertIn("Öneri:", self.sent()[0]["message"], "the other messages stay Turkish")
+
+    def test_users_messages_json_wins(self):
+        self.f("b-1.dat", FRI, 30)
+        self.install(self.spec())
+        self.language("tr")
+        write(os.path.join(self.pdir, "messages.json"), json.dumps({"title.stale": "ALARM: {n} is late"}))
+        self.run_at(FRI)
+        self.assertEqual(self.titles(), ["ALARM: job is late"])
+
+
 if __name__ == "__main__":
     unittest.main()

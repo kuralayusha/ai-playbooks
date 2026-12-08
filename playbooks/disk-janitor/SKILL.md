@@ -42,6 +42,15 @@ message says what is missing and gives the one command (`sudo journalctl --vacuu
 INSTALL.md step 5 (exact commands, no wildcards). `old-logs` as non-root only deletes what the user may delete; for
 the rest the message offers `sudo python3 <code>/run.py --apply old-logs`.
 
+## What you can change (the user just asks)
+Settings (edit `config.env`, applies from the next run): `DISK_START`, `WATCH_MOUNTS`, `ACTIONS_ALLOWED`,
+`JOURNAL_KEEP_MB`, `LOG_AGE_DAYS`, `MIN_RECLAIM_MB`, `AUTONOMY`, `CHANNELS` (every message goes to every listed
+channel; the Approve/Later buttons exist only in Telegram, other channels get the plan as text with the command to run
+yourself). Wording and language: all user-facing text lives in `messages/en.json` (+ `tr.json` ...); `LANGUAGE` in
+`config/core.env` picks the catalog, a `messages.json` in the playbook folder overrides single messages (same keys,
+same `{placeholders}`; a message that does not fit falls back to English). A new kind of cleanup is a code change (custom code): add it to `CATALOGUE` with `action.<id>.title`
+and `.risk` messages, an allowlisted command and an estimate; it still needs Approve. Examples: `playbook.json`.
+
 ## Files (`<root>/playbooks/disk-janitor/`)
 | File | What |
 |---|---|

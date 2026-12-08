@@ -4,6 +4,15 @@
   "version": "0.1.0",
   "core_min": "0.1.0",
   "description": "When a disk gets fuller than you set (default 80%), finds what is big, proposes a cleanup from a fixed list of safe actions with the size it would free, the risk in plain words and the exact command, and applies one ONLY after you tap Approve on your phone. Then tells you how much space was freed. Without a phone approval channel it only sends the plan and the command for you to run yourself.",
+  "pitch": "A small script that checks your disks every 15 minutes. When one gets fuller than you set, it works out what is big and sends you a plan of safe cleanups from a fixed list. It deletes something only after you tap Approve on Telegram, and it cannot run anything that is not on that list.",
+  "customize": [
+    "Change when it speaks up, or which disks it watches: \"tell me at 70%\", \"watch / and /var\".",
+    "Choose which cleanups may ever be offered (system journal, apt cache, unused Docker images, old logs, old temp files, npm/pip cache); what you leave out is never offered.",
+    "Tune the details: keep the journal at 500 MB, delete logs older than 30 days, ignore anything under 200 MB.",
+    "Choose how much it may do: only a text plan, plan plus a read-only look around, or plan plus Approve buttons.",
+    "Change the wording of any message, or its language (messages.json / the LANGUAGE setting).",
+    "Add a new kind of cleanup, for example one specific build-cache folder (custom code: it joins the fixed list with its own risk text and still needs your Approve)."
+  ],
   "entry": "run.py",
   "schedule": {
     "cron": "*/15 * * * *"

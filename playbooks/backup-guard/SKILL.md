@@ -45,6 +45,14 @@ run time budget used up (retried next run). Skips are in the log and the weekly 
 - `dir` walks at most 4 levels and 20000 files, never follows symlinks. A glob looks at 5000 matches at most.
 - Nothing is written next to the backups. The only external command is `pg_restore --list <file>` (no shell).
 
+## What you can change (the user just asks)
+Settings (edit `config.env`, applies from the next run): max age and minimum size per backup (`BACKUPS`), which
+backups are watched, `OPEN_TEST_DAY` (a weekday, daily, off), `WEEKLY_OK`, `MAX_TEST_MB`, `CHANNELS` (every message
+goes to every listed channel). Wording and language: all user-facing text lives in `messages/en.json` (+ `tr.json`
+...); `LANGUAGE` in `config/core.env` picks the catalog, a `messages.json` in the playbook folder overrides single
+messages (same keys, same `{placeholders}`; a message that does not fit falls back to English). Check time and new backup types are
+code changes: say "custom code" and keep them small. Examples live in `playbook.json` (`pitch`, `customize`).
+
 ## Files (`<root>/playbooks/backup-guard/`)
 
 | File | What |

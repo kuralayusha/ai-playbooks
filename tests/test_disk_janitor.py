@@ -816,5 +816,55 @@ class Manifest(unittest.TestCase):
             self.assertIn(k, keys)
 
 
+class Translations(Base):
+    """User-facing text comes from messages/<lang>.json: LANGUAGE=tr is Turkish, a broken translation falls back to
+    English, and the user's own messages.json wins over everything."""
+
+    def language(self, code):
+        core_env = os.path.join(self.s.root, "config", "core.env")
+        write(core_env, read(core_env) + f"LANGUAGE={code}\n")
+
+    def test_catalogs_are_complete_and_consistent(self):
+        from aipb import i18n
+        self.assertEqual(i18n.check(DJ), [])
+
+    def test_turkish_plan_message(self):
+        self.install(AUTONOMY="1")
+        self.language("tr")
+        self.run_at(0)
+        msg = self.sent()[0]
+        self.assertEqual(msg["title"], "DİSK: / %91 dolu")
+        for expect in ("Temizlik seçenekleri:", "Sistem günlüğünü (journal) küçült", "Risk:", "Komut: journalctl --vacuum-size=200M",
+                       "Kendin yapmak için: sudo journalctl", "Hiçbir şey çalıştırılmadı."):
+            self.assertIn(expect, msg["message"])
+        self.assertIn("temizlik önerildi", self.summary()["line"])
+
+    def test_turkish_fallback_and_approval_texts(self):
+        self.s.env["FAKE_APPR_MODE"] = "none"
+        self.install()
+        self.language("tr")
+        self.run_at(0)
+        self.assertEqual(self.titles(), ["DİSK: / %91 dolu (temizlik sana kalmış)"])
+        self.assertIn("onay istenemiyor", self.sent()[0]["message"])
+
+    def test_broken_translation_falls_back_to_english(self):
+        self.install(AUTONOMY="1")
+        self.language("tr")
+        cat = os.path.join(self.pdir, "code", "messages", "tr.json")
+        data = json.loads(read(cat))
+        data["title.plan"] = "DİSK {mount} {zzz}"            # a placeholder that does not exist
+        write(cat, json.dumps(data, ensure_ascii=False))
+        self.run_at(0)
+        self.assertEqual(self.titles(), ["DISK: / is 91% full"])
+        self.assertIn("Temizlik seçenekleri:", self.sent()[0]["message"], "the other messages stay Turkish")
+
+    def test_users_messages_json_wins(self):
+        self.install(AUTONOMY="1")
+        self.language("tr")
+        write(os.path.join(self.pdir, "messages.json"), json.dumps({"title.plan": "FULL: {mount} {pct}"}))
+        self.run_at(0)
+        self.assertEqual(self.titles(), ["FULL: / 91"])
+
+
 if __name__ == "__main__":
     unittest.main()
