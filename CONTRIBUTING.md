@@ -9,8 +9,8 @@ for safety and cleanliness is high. Please read [DESIGN.md](DESIGN.md) first.
   A playbook does one job. If your idea only changes *where* something is delivered or a parameter, it is
   an option on an existing playbook, not a new one.
 - **Core change?** Open an issue describing the problem. Core changes need a maintainer review (CODEOWNERS).
-- **Bug from your server?** Use `aipb kb report <slug>` or the bug template. Remove hostnames, IPs,
-  emails and tokens.
+- **Bug from your server?** Use `aipb kb report <slug>` or the bug template, and attach the output of
+  `aipb export` (see below). Remove hostnames, IPs, emails and tokens you still see.
 
 ## Scope
 
@@ -114,3 +114,15 @@ The install tests run in a sandbox (fake `HOME`, fake crontab). CI also runs the
 
 This project follows the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
 Report problems to the maintainer privately through GitHub.
+
+## Reporting a problem with `aipb export`
+
+`aipb export [--playbook ID] [--out FILE]` prints one Markdown bundle you can paste into a GitHub issue. It is
+made on your server and sent nowhere; read it first. It contains: aipb, OS and Python versions; whether Claude
+Code is found; each installed playbook's version and whether you changed it (which shipped files you edited or
+added, their sha256, a short diff, and the names of settings that differ from the defaults); the types of your
+notification channels; the schedule lines aipb owns; `aipb doctor`; the last 30 lines of each playbook's
+`run.log`; and the anonymized knowledge-base entries. It is safe because every part passes the same
+anonymizer as `aipb kb report` (IPs, host names, emails, home paths, your user name, tokens, every value stored in
+`secrets/` and in channel settings) and then the AI-prompt masker over the whole text. Nothing from `secrets/`
+is written out. Editing a playbook is fine: it only shows up as "customized" so we can reproduce your case.

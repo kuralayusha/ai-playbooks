@@ -53,6 +53,13 @@ means the first time. Say so only if it comes up. A time already in the past is 
 
 Limits: 500 reminders, text up to 300 characters. Text is stored unencrypted: advise against passwords.
 
+## What you can change (offer these examples; the user just asks)
+
+Channels (`CHANNELS` in `config.env`; every reminder goes to EVERY listed channel, delivered when at least
+one accepts), the snooze line (`SNOOZE_HINT`), any repeat above, snoozing/moving a reminder, the language
+(`LANGUAGE` in `core.env`; wording in `code/messages/*.json`, the user's own words in `<root>/playbooks/reminders/messages.json`).
+Anything else (working-hours window, checklists) is custom code: say so and keep it small.
+
 ## How delivery behaves
 
 - Due reminders go out oldest first, at most 20 per run (the rest the next minute).

@@ -33,7 +33,19 @@ OVERNIGHT
 - **Optional AI "top 3"**, off by default and labelled unverified. Calendar details go to the AI only if you
   switch that on separately; masking hides keys and passwords, not names or appointments.
 - Once per day after your chosen time (default 07:30); catches up if the server was off, until 20:00.
+  Every message goes to every channel you selected.
 - Changes nothing on your server (autonomy 0). Keeps no history.
+
+## What you can change
+
+Anything below is one sentence to the assistant ("send it at 06:30", "only on weekdays"); nothing is fixed.
+
+- **When:** one time (`BRIEF_TIME`), several (`BRIEF_TIMES=07:00,18:00`), or every N hours inside a window
+  (`BRIEF_EVERY_HOURS=1`, `BRIEF_FROM=08:00`, `BRIEF_TO=20:00`).
+- **Which days:** `BRIEF_DAYS=daily|weekdays|weekends|mon,wed,fri`.
+- **Which parts:** `SECTIONS=calendar,weather,reminders,overnight` (any subset).
+- **Language and wording:** `LANGUAGE` in `core.env`; your own words for any line in `messages.json`.
+- **Something new** (a stock price, a commute time): a small code change, which the assistant can make.
 
 **Install:** open Claude Code on your server and say: *"Install the daily-brief playbook from
 `<release>/playbooks/daily-brief` (read its INSTALL.md)."*

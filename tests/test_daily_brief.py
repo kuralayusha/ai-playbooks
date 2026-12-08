@@ -656,6 +656,179 @@ class BriefTests(unittest.TestCase):
         self.assertNotIn(TOKEN, out)
         self.assertIn("CALENDAR_URLS entry 1", out)
 
+    # --- flexible schedule, days and parts ---------------------------------------------------------
+
+    def test_several_times_a_day_and_catch_up_to_the_next_time(self):
+        self.install(BRIEF_TIMES="18:00, 07:00")
+        self.go(ts(2026, 12, 7, 7, 31))                        # first run: at once; 07:00 counts as served
+        self.assertIn("After this it arrives every day at 07:00, 18:00.", self.last()["message"])
+        self.go(ts(2026, 12, 7, 12, 0))
+        self.assertEqual(len(self.sent()), 1)
+        self.go(ts(2026, 12, 7, 18, 4))
+        self.assertEqual(len(self.sent()), 2)
+        self.go(ts(2026, 12, 7, 18, 14))
+        self.assertEqual(len(self.sent()), 2, "once per time")
+        self.go(ts(2026, 12, 8, 6, 54))
+        self.assertEqual(len(self.sent()), 2)
+        self.go(ts(2026, 12, 8, 12, 4))                        # server was off at 07:00: caught up, once
+        self.assertEqual(len(self.sent()), 3)
+        self.go(ts(2026, 12, 8, 12, 14))
+        self.assertEqual(len(self.sent()), 3)
+        self.go(ts(2026, 12, 9, 7, 4))
+        self.go(ts(2026, 12, 9, 18, 4))
+        self.assertEqual(len(self.sent()), 5)
+
+    def test_first_run_at_night_still_leaves_todays_times(self):
+        self.install(BRIEF_TIMES="07:00,18:00")
+        self.go(ts(2026, 12, 7, 2, 0))
+        self.go(ts(2026, 12, 7, 7, 4))
+        self.assertEqual(len(self.sent()), 2)
+
+    def test_every_hour_inside_a_window(self):
+        self.install(BRIEF_EVERY_HOURS="1", BRIEF_FROM="08:00", BRIEF_TO="10:00")
+        self.go(ts(2026, 12, 7, 7, 50))                        # first run
+        for hh, mm, total in ((8, 4, 2), (8, 14, 2), (9, 4, 3), (9, 54, 3), (10, 4, 4), (11, 4, 4), (15, 4, 4)):
+            self.go(ts(2026, 12, 7, hh, mm))
+            self.assertEqual(len(self.sent()), total, (hh, mm))
+        self.go(ts(2026, 12, 8, 7, 54))
+        self.assertEqual(len(self.sent()), 4)
+        self.go(ts(2026, 12, 8, 8, 4))
+        self.assertEqual(len(self.sent()), 5)
+
+    def test_slot_arithmetic(self):
+        base = {"CHANNELS": "x"}
+        self.assertEqual(br.load_config({**base, "BRIEF_EVERY_HOURS": "2", "BRIEF_FROM": "08:00", "BRIEF_TO": "13:00"})["slots"],
+                         [480, 600, 720])
+        self.assertEqual(br.load_config({**base, "BRIEF_EVERY_HOURS": "3"})["slots"], [420, 600, 780, 960, 1140, 1320])
+        self.assertEqual(br.load_config({**base, "BRIEF_TIMES": "06:30 06:30 18:00"})["slots"], [390, 1080])
+        self.assertEqual(br.load_config({**base, "BRIEF_TIME": "06:30"})["slots"], [390])
+        self.assertEqual(br.load_config({**base, "BRIEF_TIMES": "08:00"})["brief_minutes"], 480)
+
+    def test_days_filter(self):
+        self.install(BRIEF_DAYS="weekdays")
+        self.go(ts(2026, 12, 11, 7, 31))                       # Friday: first run
+        self.go(ts(2026, 12, 12, 7, 34))                       # Saturday
+        self.go(ts(2026, 12, 13, 7, 34))                       # Sunday
+        self.assertEqual(len(self.sent()), 1)
+        self.go(ts(2026, 12, 14, 7, 34))                       # Monday
+        self.assertEqual(len(self.sent()), 2)
+        self.assertEqual(br.parse_days("weekends"), {5, 6})
+        self.assertEqual(br.parse_days("Mon, wednesday,FRI"), {0, 2, 4})
+        self.assertEqual(br.parse_days("daily"), set(range(7)))
+
+    def test_only_some_sections(self):
+        self.install(SECTIONS="weather, calendar")
+        self.go(ts(2026, 12, 7, 7, 31))
+        body = self.last()["message"]
+        self.assertIn("CALENDAR", body)
+        self.assertIn("WEATHER", body)
+        self.assertNotIn("OVERNIGHT", body)
+        self.assertLess(body.index("CALENDAR"), body.index("WEATHER"))
+
+    def test_unselected_part_is_not_even_fetched(self):
+        self.install(SECTIONS="overnight")
+        self.go(ts(2026, 12, 7, 7, 31))
+        self.assertEqual(self.web.hits, [])
+        self.assertIn("All quiet", self.last()["message"])
+        self.assertNotIn("WEATHER", self.last()["message"])
+
+    def test_nothing_selected_still_says_something(self):
+        self.install(calendar=False, WEATHER_CITY="", SECTIONS="calendar")
+        self.go(ts(2026, 12, 7, 7, 31))
+        self.assertIn("Nothing to show", self.last()["message"])
+
+    def test_new_settings_are_validated(self):
+        base = {"CHANNELS": "x"}
+        for bad in ({"BRIEF_TIMES": "07:00", "BRIEF_EVERY_HOURS": "2"}, {"BRIEF_TIMES": "07:00, 25:00"},
+                    {"BRIEF_EVERY_HOURS": "0"}, {"BRIEF_EVERY_HOURS": "13"}, {"BRIEF_EVERY_HOURS": "x"},
+                    {"BRIEF_EVERY_HOURS": "1", "BRIEF_FROM": "20:00", "BRIEF_TO": "08:00"},
+                    {"BRIEF_DAYS": "funday"}, {"SECTIONS": "weather,stocks"}):
+            with self.assertRaises(br.ConfigError, msg=str(bad)):
+                br.load_config({**base, **bad})
+
+    def test_old_state_without_slot_does_not_send_twice(self):
+        c = br.load_config({"CHANNELS": "x"})
+        c["tz"] = BERLIN
+        st = br.fresh_state()
+        st["last_brief"] = "2026-12-07"                        # written by an earlier version: no last_slot
+        self.assertFalse(br.brief_due(st, c, ts(2026, 12, 7, 9, 0)))
+        self.assertTrue(br.brief_due(st, c, ts(2026, 12, 8, 7, 31)))
+
+    # --- language -----------------------------------------------------------------------------------
+
+    def set_language(self, code):
+        core_env = os.path.join(self.s.root, "config", "core.env")
+        write(core_env, "".join(ln for ln in read(core_env).splitlines(True) if not ln.startswith("LANGUAGE="))
+              + f"LANGUAGE={code}\n")
+
+    def real_run(self, now):
+        self.s.aipb("run", "daily-brief", env={
+            "DAILY_BRIEF_NOW": str(now), "DAILY_BRIEF_WEATHER_BASE": self.web.url + "/wx",
+            "DAILY_BRIEF_GEO_BASE": self.web.url + "/geo"})
+
+    def test_turkish_brief_through_aipb_run(self):
+        self.install()
+        self.set_language("tr")
+        self.real_run(ts(2026, 12, 7, 7, 31))
+        m = self.last()
+        self.assertTrue(m["title"].endswith("Bugün: 7 Aralık Pazartesi"), m["title"])
+        body = m["message"]
+        for want in ("TAKVİM", "Tüm gün: Mum birthday", "09:00-09:30 Standup (Room 2)", "HAVA DURUMU",
+                     "Berlin: Yağmur, 3 ile 9°C arası (şu an 6°C)", "Yağmur ihtimali en çok %70, saat 14:00 civarı.",
+                     "GECE BOYUNCA", "Her şey sakin.", "Bu ilk özetiniz."):
+            self.assertIn(want, body)
+        self.assertNotIn("CALENDAR", body)
+
+    def test_turkish_failures_are_turkish_too(self):
+        self.web.routes[f"/{TOKEN}/basic.ics"] = (404, "gone")
+        self.install()
+        self.set_language("tr")
+        self.real_run(ts(2026, 12, 7, 7, 31))
+        self.assertIn("Takvim alınamadı: adres reddedildi (HTTP 404)", self.last()["message"])
+
+    def test_broken_translation_falls_back_to_english_per_message(self):
+        self.install()
+        self.set_language("tr")
+        path = os.path.join(self.pdir, "code", "messages", "tr.json")
+        cat = json.loads(read(path))
+        cat["brief.title"] = "Bugün: {tarih}"                  # wrong placeholder
+        write(path, json.dumps(cat, ensure_ascii=False))
+        self.real_run(ts(2026, 12, 7, 7, 31))
+        m = self.last()
+        self.assertTrue(m["title"].endswith("Today: 7 Aralık Pazartesi"), m["title"])   # English text, Turkish names
+        self.assertIn("TAKVİM", m["message"])
+
+    def test_users_own_wording_wins(self):
+        self.install()
+        self.set_language("tr")
+        write(os.path.join(self.pdir, "messages.json"),
+              json.dumps({"section.weather": "WX", "section.overnight": "Server {oops"}))
+        self.real_run(ts(2026, 12, 7, 7, 31))
+        body = self.last()["message"]
+        self.assertIn("WX\n- Berlin", body)
+        self.assertIn("GECE BOYUNCA", body)                    # a broken custom line never breaks the brief
+
+    def test_catalogs_are_complete_and_every_key_is_defined(self):
+        import re
+        from aipb import i18n
+        self.assertEqual(i18n.check(BRIEF), [])
+        en = json.loads(read(os.path.join(BRIEF, "messages", "en.json")))
+        code = read(os.path.join(BRIEF, "run.py"))
+        used = set(re.findall(r"\bt\(\s*\"([a-z_.]+)\"", code)) | set(re.findall(r"\bt\(\"([a-z_]+\.)\" \+", code))
+        for key in used:
+            if key.endswith("."):
+                self.assertTrue(any(k.startswith(key) for k in en), key)
+            else:
+                self.assertIn(key, en)
+        for i in range(7):
+            self.assertIn(f"weekday.{i}", en)
+            self.assertIn(f"weekday_short.{i}", en)
+        for i in range(1, 13):
+            self.assertIn(f"month.{i}", en)
+            self.assertIn(f"month_short.{i}", en)
+        for code_ in br.WMO_CODES:
+            self.assertIn(f"wmo.{code_}", en)
+
 
 class InstallTests(unittest.TestCase):
     def test_install_run_uninstall_leaves_no_trace(self):

@@ -27,7 +27,8 @@ from . import layout, preflight
 from .layout import Layout
 from .util import atomic_write, file_lock, now_iso, read_env, read_json
 
-DEFAULT_DAILY_CALLS = 20
+DEFAULT_DAILY_CALLS = 200
+UNLIMITED_WORDS = ("unlimited", "none", "no")  # AI_DAILY_CALLS=unlimited: count calls, never refuse
 LOG_MAX_BYTES = 256 * 1024
 MAX_OUTPUT_CHARS = 4000
 OFF_VALUES = {"0", "false", "no", "off", "disabled"}
@@ -179,9 +180,13 @@ def enabled(cfg: dict) -> bool:
     return cfg.get("AI_ENABLED", "1").strip().lower() not in OFF_VALUES
 
 
-def daily_limit(cfg: dict) -> int:
+def daily_limit(cfg: dict):
+    """Calls per day: an int (0 = no AI calls at all) or None for 'unlimited'."""
+    raw = str(cfg.get("AI_DAILY_CALLS", DEFAULT_DAILY_CALLS)).strip().lower()
+    if raw in UNLIMITED_WORDS:
+        return None
     try:
-        return max(int(cfg.get("AI_DAILY_CALLS", DEFAULT_DAILY_CALLS)), 0)
+        return max(int(raw), 0)
     except ValueError:
         return DEFAULT_DAILY_CALLS
 
@@ -200,8 +205,8 @@ def budget_status(L: Layout, cfg: dict | None = None) -> dict:
     return {"date": today, "used": used, "limit": daily_limit(cfg)}
 
 
-def _take_budget(L: Layout, limit: int) -> bool:
-    """Count one call against today's budget. False if the budget is used up. Reserved before the call,
+def _take_budget(L: Layout, limit) -> bool:
+    """Count one call against today's budget. False if the budget is used up (never, when limit is None). Reserved before the call,
     so parallel playbooks can't overshoot."""
     d = _state_dir(L)
     path = os.path.join(d, "ai-budget.json")
@@ -209,7 +214,7 @@ def _take_budget(L: Layout, limit: int) -> bool:
         today = datetime.date.today().isoformat()
         data = read_json(path, {}) or {}
         calls = int(data.get("calls", 0)) if data.get("date") == today else 0
-        if calls >= limit:
+        if limit is not None and calls >= limit:
             return False
         atomic_write(path, json.dumps({"date": today, "calls": calls + 1}) + "\n", 0o600)
         return True
@@ -330,7 +335,7 @@ def ai_cli_test() -> dict:
                duration=round(time.monotonic() - started, 1), budget=budget_status(L, cfg))
     if not res["ok"]:
         if r.reason == "daily AI budget reached":
-            res["agent"] = "Raise AI_DAILY_CALLS in config/core.env if the user agrees, or try again tomorrow."
+            res["agent"] = "Raise AI_DAILY_CALLS (or set it to unlimited) in config/core.env if the user agrees, or try again tomorrow."
         else:
             res["agent"] = ("If the error is about login/auth: headless runs need a saved login for this user. "
                             "Ask the user to run `claude` once and log in, or `claude setup-token` for a "

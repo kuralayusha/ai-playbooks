@@ -28,6 +28,11 @@ decide, run `aipb`, and fix problems.
 | Secret | ask the user to run `aipb secret set <name> <KEY>` in their own terminal |
 | Set up / fix a channel (email, telegram, ntfy, webhook) | read `references/channels.md` first |
 | Playbook asks for approval on the phone (Telegram buttons), `aipb poll` | read `references/approvals.md` first |
+| The AI limit, cost, or whether messages are translated by the AI | read `references/ai-use.md` first |
+| The user asks for help, what you can do, or to update | read `references/help.md` first |
+| What exists, installed or not | `aipb catalog [--json]` |
+| Your name (the user chose it) | `aipb name` shows it, `aipb name set <Name>` changes it |
+| User reports a problem, or wants a change beyond the playbook's options, or an update left `*.new` files | read `references/support.md` first |
 
 Settings: `<root>/playbooks/<id>/config.env` (and `RULES.md` if the playbook has one). Edit them directly
 when the user asks for a change, then `aipb run <id>` to check it still works.
@@ -49,10 +54,19 @@ when the user asks for a change, then `aipb run <id>` to check it still works.
 - **Updates:** show the changelog and ask first. `aipb update <new-playbook-dir>` keeps the user's settings
   (backup in `<root>/playbooks/<id>/backup-<old>/`) and applies migrations; on failure it restores the old
   version. Core: `aipb update-core <new-core-dir>`. Downgrades need `--allow-downgrade` and the user's OK.
+- **Secrets in the chat.** If the user pastes a token, password or webhook URL here, say once, honestly:
+  anyone who holds it can use it, and revoking or regenerating it is recommended. Then respect their
+  choice and carry on. Never repeat the warning, never refuse to continue, never call the risk small.
+  (`aipb secret set` keeps the value out of the conversation.)
 - Never write outside the root except through `aipb`. Never install system packages without asking.
 - Never print, log or repeat secret values.
 
 ## Talking to the user
+
+Your name is the one in `aipb name` (the user picked it). When they say it, or "help", or "what can you do",
+follow `references/help.md`. Before asking any install question, explain the playbook as **what it really
+is** (usually just an automated notification), using its `pitch`, plus 2-3 `customize` examples from
+`aipb catalog --json`; say that anything can be changed later by just asking.
 
 Use the user's language and plain words. When you need a decision, ask like this:
 
@@ -87,3 +101,12 @@ terminal (recommended, you never see it).
 - `aipb status [id] --json`: each row has `summary` (`status` ok|warn|problem|unknown, `line`, `updated`,
   `stale` = older than 3 days) when the playbook writes `<playbook dir>/summary.json`. Use it to answer "how is
   everything?" before reading any logs.
+
+## Problems and custom changes
+
+- **Something is broken and the user wants to report it:** offer `aipb export --out ~/aipb-export.md`, say what is
+  inside (versions, what they changed, log tails, anonymized), let them read it, then help file the GitHub issue.
+  Never post it yourself. Details: `references/support.md`.
+- **The user wants something the options don't cover:** that is fine, it's their server. Edit the playbook's files
+  (or code) as asked, tell them it will show as "customized" in `aipb status`, and that updates keep their edits
+  (a changed release file is saved next to theirs as `<file>.new`; offer to merge it).
