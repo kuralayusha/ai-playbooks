@@ -121,7 +121,7 @@ class KbTests(unittest.TestCase):
         for kept in ("smtp.gmail.com", "api.telegram.org", "os.path", "aipb.manager", "run.py", "12:30:45",
                      "v0.1.0", "/home/USER/.ai-playbooks", "<ip>", "<email>", "<host>", "<token>", "<secret>"):
             self.assertIn(kept, out, kept)
-        self.assertIn("aipb core: 0.1.0", out)
+        self.assertIn("aipb core: " + open(os.path.join(REPO, "core", "VERSION")).read().strip(), out)
         self.assertIn(f"Python: {sys.version.split()[0]}", out)
         self.assertIn("## Fix", out)
         with self.assertRaises(AipbError):

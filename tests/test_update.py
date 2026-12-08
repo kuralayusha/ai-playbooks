@@ -114,14 +114,18 @@ class UpdateTests(unittest.TestCase):
 
         core2 = os.path.join(self.src, "core")
         shutil.copytree(os.path.join(REPO, "core"), core2)
-        write(os.path.join(core2, "VERSION"), "0.2.0\n")
-        self.assertEqual(update.update_core(core2), ["updated core 0.1.0 → 0.2.0"])
-        self.assertEqual(read(os.path.join(self.s.root, "core", "VERSION")).strip(), "0.2.0")
-        self.assertEqual(json.loads(read(os.path.join(self.s.root, "registry.json")))["core_version"], "0.2.0")
+        with open(os.path.join(REPO, "core", "VERSION")) as f:
+            current = f.read().strip()
+        major, minor, patch = (int(x) for x in current.split("."))
+        newer = f"{major}.{minor + 1}.{patch}"
+        write(os.path.join(core2, "VERSION"), newer + "\n")
+        self.assertEqual(update.update_core(core2), [f"updated core {current} → {newer}"])
+        self.assertEqual(read(os.path.join(self.s.root, "core", "VERSION")).strip(), newer)
+        self.assertEqual(json.loads(read(os.path.join(self.s.root, "registry.json")))["core_version"], newer)
         self.assertIn("All good.", self.s.aipb("doctor").stdout)
         self.assertIn("hello", self.s.aipb("list").stdout)
 
-        with self.assertRaises(AipbError):  # back to 0.1.0 is a downgrade
+        with self.assertRaises(AipbError):  # back to the repo version is a downgrade
             update.update_core(os.path.join(REPO, "core"))
         self.assertUninstallClean()
 
