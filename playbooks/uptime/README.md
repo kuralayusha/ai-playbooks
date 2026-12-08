@@ -21,6 +21,17 @@ Since: 2026-12-06 03:10 CET (3 min ago, 3 failed checks in a row)
 - Optional history (off by default): one line per check, for "how often was it down this month?".
 - Pause for maintenance; remove without a trace (`aipb uninstall uptime`).
 
+## What you can change
+
+Just tell your assistant, in your own words, for example:
+
+- "Alert me after 5 failed checks instead of 3."
+- "Add shop.example.com/health, and stop watching the old blog."
+- "Treat the answer 401 as working for my API", or "the page must contain the word Welcome".
+- "Pause all checks until Monday 08:00."
+- "Check every 5 minutes instead of every minute." (a small change to the script, marked as customized and
+  kept across updates)
+
 **Install:** open Claude Code on your server and say: *"Install the uptime playbook from
 `<release>/playbooks/uptime` (read its INSTALL.md)."*
 

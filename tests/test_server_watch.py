@@ -288,6 +288,59 @@ class Thresholds(Base):
         self.assertEqual(sorted(self.titles()), ["SERVICE: redis is failed", "SYSTEMD: 1 unit(s) failed"])
 
 
+class Language(Base):
+    def set_language(self, code):
+        core_env = os.path.join(self.s.root, "config", "core.env")
+        old = read(core_env) if os.path.exists(core_env) else ""
+        write(core_env, "".join(ln + "\n" for ln in old.splitlines() if not ln.startswith("LANGUAGE=")) + f"LANGUAGE={code}\n")
+
+    def test_catalogs_are_complete(self):
+        from aipb import i18n
+        self.assertEqual(i18n.check(SW), [])
+
+    def test_turkish_language_sends_turkish(self):
+        self.set_language("tr")
+        self.install(SUSTAIN_CHECKS="1")
+        self.m.set(disks={"/": (96.0, 10.0)})
+        self.runs(1)
+        msgs = self.sent()
+        self.assertEqual(self.titles(), ["DİSK: / %96 dolu"])
+        self.assertIn("Uyarı eşiği %85, kritik eşik %95.", msgs[0]["message"])
+        self.assertIn("\nSunucu: ", msgs[0]["message"])
+
+    def test_broken_translation_and_user_wording(self):
+        self.set_language("tr")
+        self.install(SUSTAIN_CHECKS="1")
+        path = os.path.join(self.pdir, "code", "messages", "tr.json")
+        cat = json.loads(read(path))
+        cat["disk.title"] = "DİSK: {yol} dolu"          # wrong placeholder -> English for this message
+        write(path, json.dumps(cat, ensure_ascii=False))
+        write(os.path.join(self.pdir, "messages.json"), json.dumps({"server.line": "\nHost: {host}"}))
+        self.m.set(disks={"/": (96.0, 10.0)})
+        self.runs(1)
+        self.assertEqual(self.titles(), ["DISK: / is 96% full"])
+        self.assertIn("\nHost: ", self.sent()[0]["message"])
+
+
+class IgnoreUnits(Base):
+    def test_already_failed_units_can_be_ignored(self):
+        self.install(SUSTAIN_CHECKS="1", IGNORE_UNITS="cloud-init.service, systemd-networkd-wait-online")
+        self.m.set(failed=("cloud-init.service", "systemd-networkd-wait-online.service"))
+        self.runs(2)
+        self.assertEqual(self.sent(), [])
+        self.m.set(failed=("cloud-init.service", "foo.service"))   # something new still alerts
+        self.runs(1, start=10)
+        self.assertEqual(self.titles(), ["SYSTEMD: 1 unit(s) failed"])
+        self.assertIn("foo.service", self.sent()[0]["message"])
+        self.assertNotIn("cloud-init", self.sent()[0]["message"])
+
+    def test_without_the_setting_every_failed_unit_alerts(self):
+        self.install(SUSTAIN_CHECKS="1")
+        self.m.set(failed=("cloud-init.service",))
+        self.runs(1)
+        self.assertEqual(self.titles(), ["SYSTEMD: 1 unit(s) failed"])
+
+
 class Lifecycle(Base):
     def test_reminder_then_recovery_with_duration(self):
         self.install()

@@ -11,9 +11,16 @@ Read and follow `core/INSTALL.md` from the same tag as this file: in the URL you
 This playbook's files are in `<rel>/playbooks/server-watch/`. It needs a core that includes `incidents.py`
 (`<root>/core/lib/aipb/incidents.py`); if that file is missing, update core first.
 
-## 1. Explain what will happen
+## 1. Explain what this is and what will happen
 
-Say this in your own words, short:
+First, in plain words (use `pitch` from `playbook.json`): a small script that looks at the server's health every
+5 minutes and messages the user when something stays wrong, and again when it is fixed. By default it only looks.
+Then show 3-4 of the `customize` examples, e.g. "warn me at 75% disk instead of 85%", "stop alerting about
+cloud-init", "restart nginx by itself if it crashes". Say: **anything here can be changed later by just asking.**
+Examples marked "custom code" are a small change to the script; it will be marked as customized and kept across
+updates.
+
+Then say this in your own words, short:
 
 > Every 5 minutes your server checks itself: processor load, memory, swap, every disk (space and file
 > slots), failed services, the services you name, stuck processes, and programs the system killed because
@@ -40,6 +47,18 @@ alert. Suggest the `uptime` playbook or an outside service watching a public add
 
 **Where alerts go (CHANNELS, required).** `<aipb> channel list`; if none, set one up first (manager skill,
 `references/channels.md`, ends with a test the user confirms). Recommend two (phone push + email).
+Tell the user in one sentence: every message goes to EVERY channel selected here (not just the first); choosing
+which channel gets which kind of message is not supported, so all selected channels get all of them.
+
+**Services that are already failed (IGNORE_UNITS, default: ignore them).** Run
+`systemctl --failed --no-legend --plain --no-pager`. If it lists units, explain in plain words: "These services
+were already broken before I started watching, e.g. `cloud-init.service` (a first-boot helper some providers
+leave failed) or `systemd-networkd-wait-online.service`. If I alerted about them now, your very first message
+would be about a problem you already had." Recommend ignoring them: write their names comma-separated into
+IGNORE_UNITS (e.g. `cloud-init.service,systemd-networkd-wait-online.service`). Offer to look at any of them
+first (`systemctl status <name>`) if the user would rather fix it. Ignored units never alert, even if they fail
+again, until removed from IGNORE_UNITS (ask me any time). Anything that fails later and is not on the list alerts
+as usual. Nothing failed = leave it empty.
 
 **How much may I do on my own? (AUTONOMY, default 1).** Ask like this:
 
@@ -111,6 +130,7 @@ Write the answers (KEY=VALUE per line, no quotes), e.g. `/tmp/server-watch-answe
 
 ```
 CHANNELS=telegram,email
+IGNORE_UNITS=cloud-init.service
 AUTONOMY=1
 SERVICES=nginx,postgresql
 RESTART_ALLOW=

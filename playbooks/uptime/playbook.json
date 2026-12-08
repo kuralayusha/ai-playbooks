@@ -4,6 +4,15 @@
   "version": "0.1.0",
   "core_min": "0.1.0",
   "description": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
+  "pitch": "A small script that checks your websites every minute and sends you a message when one stops answering, a reminder while it stays down, and a message when it is back. Nothing more: it only looks, it never changes anything on your server.",
+  "customize": [
+    "Alert me after 5 failed checks instead of 3 (or on the very first one).",
+    "Add shop.example.com/health to the list, and stop watching the old blog.",
+    "Treat the answer 401 as working for my API, or require that the page contains the word \"Welcome\".",
+    "Pause all checks until Monday 08:00 while I do maintenance.",
+    "Check every 5 minutes instead of every minute (custom code: a small change to the schedule; it will be marked as customized and kept across updates)",
+    "Collect everything except the shop into one morning summary instead of instant alerts (custom code: a small change to the script; it will be marked as customized and kept across updates)"
+  ],
   "entry": "run.py",
   "schedule": {
     "cron": "* * * * *"

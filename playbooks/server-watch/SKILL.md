@@ -27,6 +27,19 @@ channel accepted is retried every run (exit code 2). Disks that vanish or servic
 their incident. Skipped mounts: tmpfs, overlay, squashfs, proc/sys/dev/run, docker/snap folders, IGNORE_MOUNTS
 (prefix match), bind mounts counted once.
 
+## What you can change (offer it when asked)
+
+`playbook.json` has a `pitch` (what this really is) and `customize` (examples in the user's words). When the
+user asks what is possible, offer 3-4 of them. They are done by editing `config.env` (thresholds, SERVICES,
+RESTART_ALLOW, AUTONOMY, SUSTAIN_CHECKS, IGNORE_MOUNTS, IGNORE_UNITS) except the ones marked "custom code" (another
+interval, a daily summary): those are a small, honest change to `run.py` or the schedule; say so, make it, and
+it is marked as customized and kept across updates. Every message goes to every channel in CHANNELS; there is no
+per-severity routing (core quiet hours hold only non-critical messages).
+
+**IGNORE_UNITS** (comma list, e.g. `cloud-init.service`; `cloud-init` also matches) hides units that were already
+failed at install so the first alert is not about an old problem. They are left out of `failed-units` and of the
+unit count in the log; ask to remove one from the list and it alerts again.
+
 ## Files (`<root>/playbooks/server-watch/`)
 
 | File | What |
@@ -47,6 +60,7 @@ their incident. Skipped mounts: tmpfs, overlay, squashfs, proc/sys/dev/run, dock
 | LOAD_WARN | 2.0 | 5-min load average per core |
 | SERVICES | empty | must stay active; names `^[a-zA-Z0-9@._-]+$`, not starting with `-` (else rc=1) |
 | IGNORE_MOUNTS | empty | mount points (and everything below) to skip |
+| IGNORE_UNITS | empty | failed systemd units that must not alert (already broken before install) |
 | SUSTAIN_CHECKS | 3 | bad checks in a row before an incident opens |
 | AI_DIAGNOSIS | on | AI text under the alert, once per opened incident |
 | AUTONOMY | 1 | 0, 1 or 2 (playbook cap 2) |

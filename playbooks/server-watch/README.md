@@ -29,6 +29,17 @@ The log folder is the main growth. Suggestion (unverified): check which log keep
   checking everything else.
 - History is off by default (optional one line per check). Uninstall leaves no trace.
 
+## What you can change
+
+Just tell your assistant, in your own words, for example:
+
+- "Warn me earlier: at 75% full instead of 85% for disks."
+- "Stop alerting about cloud-init.service, it has been broken since before I installed this."
+- "Keep nginx and postgresql running, and restart nginx by itself if it crashes."
+- "Only tell me if a problem lasts an hour, not 15 minutes."
+- "Check every 10 minutes instead of every 5." (a small change to the script, marked as customized and kept
+  across updates)
+
 **Install:** open Claude Code on your server and say: *"Install the server-watch playbook from
 `<release>/playbooks/server-watch` (read its INSTALL.md)."*
 

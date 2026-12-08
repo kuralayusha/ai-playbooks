@@ -21,6 +21,15 @@ it is retried every minute until one does (run exit code 2 meanwhile).
 network goes away, no alert can be sent from here. For that, suggest an external check that pings one
 of their public addresses from outside (any hosted uptime service), or a heartbeat they trust.
 
+## What you can change (offer it when asked)
+
+`playbook.json` has a `pitch` (what this really is) and `customize` (examples in the user's words). When the
+user asks what is possible, or seems unsure, offer 3-4 of them; they are all done by editing `config.env`
+(threshold, addresses, EXPECT_STATUS, KEYWORD, reminders, pause) except the ones marked "custom code" (e.g.
+another check interval, a morning summary): those are a small, honest change to `run.py` or the schedule; say
+so, make it, and it is marked as customized and kept across updates. Every message goes to every channel in
+CHANNELS; there is no per-severity routing (core quiet hours hold only non-critical messages).
+
 ## Files
 
 `<root>` is `/opt/ai-playbooks` or `~/.ai-playbooks`; the playbook lives in `<root>/playbooks/uptime/`.

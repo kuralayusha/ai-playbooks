@@ -14,9 +14,15 @@ example per option, your recommendation and why, how to change it later.
 3. If core is not installed: `aipb init --scope system` when running as root, otherwise
    `aipb init --scope user`. It is idempotent; if it reports a half-finished install, just run it again.
 
-## 1. Explain what will happen
+## 1. Explain what this is and what will happen
 
-Say this in your own words, short:
+First, in plain words (use `pitch` from `playbook.json`): a small script that checks the user's websites
+every minute and messages them when one stops answering. Nothing more. Then show 3-4 of the `customize`
+examples, e.g. "alert after 5 failed checks instead of 3", "treat 401 as working for my API", "pause until
+Monday". Say: **anything here can be changed later by just asking.** Examples marked "custom code" are a
+small change to the script; it will be marked as customized and kept across updates.
+
+Then say this in your own words, short:
 
 > Every minute, your server will open each address you give me, like a visitor would. If one fails
 > several times in a row, you get a message: what failed, since when, and the error in plain words.
@@ -47,6 +53,9 @@ tell the user before installing, it would alert within minutes.
   first (it ends with a test message the user must confirm).
 - Recommend two channels for alerts if the user has them (phone push + email), so one broken channel
   does not hide an outage.
+- Tell the user in one sentence: every message goes to EVERY channel selected here (not just the first);
+  choosing which channel gets which kind of message is not supported, so all selected channels get all
+  of them.
 
 **When to alert (FAILURES_BEFORE_ALERT, default 3).** Ask like this:
 

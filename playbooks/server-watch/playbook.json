@@ -4,6 +4,15 @@
   "version": "0.1.0",
   "core_min": "0.1.0",
   "description": "Watches your server's health every 5 minutes: CPU, memory, swap, disks, inodes, failed services, stuck processes and out-of-memory kills. Tells you once when something stays wrong, reminds you at growing intervals, and tells you when it is fixed. Optionally looks around read-only and explains the likely cause, and can restart services you name.",
+  "pitch": "A small script that looks at your server's health every 5 minutes (processor, memory, disks, services) and messages you when something stays wrong, and again when it is fixed. By default it only looks; a service is restarted only if you allow that for that exact service.",
+  "customize": [
+    "Warn me earlier: at 75% full instead of 85% for disks.",
+    "Stop alerting about cloud-init.service, it has been broken since before I installed this.",
+    "Keep nginx and postgresql running, and restart nginx by itself if it crashes (only the services you name).",
+    "Only tell me if a problem lasts an hour, not 15 minutes.",
+    "Check every 10 minutes instead of every 5 (custom code: a small change to the schedule; it will be marked as customized and kept across updates)",
+    "Send one health summary every morning instead of instant alerts (custom code: a small change to the script; it will be marked as customized and kept across updates)"
+  ],
   "entry": "run.py",
   "schedule": {
     "cron": "*/5 * * * *"
@@ -44,6 +53,11 @@
       "key": "IGNORE_MOUNTS",
       "default": "",
       "prompt": "Optional: disks to leave out, comma-separated mount points, e.g. /mnt/backup-usb. Temporary and container filesystems are already skipped."
+    },
+    {
+      "key": "IGNORE_UNITS",
+      "default": "",
+      "prompt": "Optional: services that are already failed and should not alert, comma-separated, e.g. cloud-init.service,systemd-networkd-wait-online.service. They stay ignored until you take them off this list. Empty = every failed service alerts."
     },
     {
       "key": "SUSTAIN_CHECKS",
