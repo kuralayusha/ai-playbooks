@@ -172,6 +172,8 @@ This checks that Claude Code can answer without anyone at the keyboard, as it mu
 - `ok: false`: **not a blocker.** Follow `agent` (usually: the user logs in once with `claude`, or creates
   a long-lived token with `claude setup-token`), then run `ai-test` again. If it stays broken, say what
   `without` says: alerts still arrive, just as plain text without the AI's explanation. They can fix it later.
+- If `ok: true`, now read `references/ai-use.md` (in the skill folder) and tell the user about the daily AI
+  limit and the translation choice before going on.
 
 ## 8. Continue with the playbook
 

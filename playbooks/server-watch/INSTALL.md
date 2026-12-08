@@ -99,7 +99,7 @@ Why A: it turns raw numbers into "what to check first".   You can switch it any 
 ```
 
 If on, run `<aipb> ai-test`; if it fails, follow its hint, and keep `on` but say the explanation is missing
-until it works. The daily AI cap (20 calls) is shared with other playbooks; each opened incident uses one.
+until it works. The daily AI cap (200 calls by default, or unlimited) is shared with other playbooks; each opened incident uses one.
 
 **History (HISTORY, default none).** none = only current state (recommended); summary = one small line per
 check (time, load, memory, swap, disk percentages, failed units, zombies), 30 days, up to 20 MB, answers

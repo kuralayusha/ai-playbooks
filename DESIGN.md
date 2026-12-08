@@ -168,7 +168,7 @@ AI provider. If free disk falls below the threshold, history writing pauses and 
   - skips the call if `AI_ENABLED=0` in `config/core.env`;
   - masks every value from `secrets/*.env` (4+ chars) and token-like strings (keys, `password=`, bearer
     tokens, URL passwords, long hex/base64), then cuts the prompt to 12,000 chars (head + tail kept);
-  - counts against a daily cap (`AI_DAILY_CALLS`, default 20, in `state/ai-budget.json`, locked);
+  - counts against a daily cap (`AI_DAILY_CALLS`, default 200 or the word `unlimited`, in `state/ai-budget.json`, locked; the install explains it and the user picks);
   - runs `claude -p` with no tools (`--tools "" --strict-mcp-config --permission-mode dontAsk
     --max-turns 1`), stdin closed, a 90 s timeout that kills the whole process group;
   - logs one line to `logs/ai.log` (source, ok, duration, sizes, reason), never the prompt or answer.

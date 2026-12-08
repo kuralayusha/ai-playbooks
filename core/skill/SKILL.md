@@ -28,6 +28,7 @@ decide, run `aipb`, and fix problems.
 | Secret | ask the user to run `aipb secret set <name> <KEY>` in their own terminal |
 | Set up / fix a channel (email, telegram, ntfy, webhook) | read `references/channels.md` first |
 | Playbook asks for approval on the phone (Telegram buttons), `aipb poll` | read `references/approvals.md` first |
+| The AI limit, cost, or whether messages are translated by the AI | read `references/ai-use.md` first |
 | The user asks for help, what you can do, or to update | read `references/help.md` first |
 | What exists, installed or not | `aipb catalog [--json]` |
 | Your name (the user chose it) | `aipb name` shows it, `aipb name set <Name>` changes it |
