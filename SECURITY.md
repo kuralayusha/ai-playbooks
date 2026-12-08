@@ -17,7 +17,8 @@ You'll get an acknowledgement within 7 days.
   command execution, file writes outside the install root, or secret disclosure.
 - Prompt-injection paths that bypass the autonomy levels described in DESIGN.md §3.
 - Uninstall deleting anything it did not create.
-- Secrets appearing in logs, history, AI prompts or reports.
+- Secrets appearing in logs, history, AI prompts, reports or the `aipb export` support bundle (it is
+  anonymized twice and never includes `secrets/`; a leak there is a security bug, please report it privately).
 
 ## Supported versions
 

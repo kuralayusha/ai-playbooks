@@ -10,7 +10,7 @@ Cron runs `aipb run daily-brief` every 10 minutes (`4-59/10 * * * *`). `run.py` 
 | Part | When | Notes |
 |---|---|---|
 | Retry | every run, if the last brief was not delivered | state `pending`; same local day only, then dropped; rc=2 meanwhile |
-| Brief | once per local day after BRIEF_TIME (zone: TIMEZONE in `core.env`) | state `last_brief` (date); catch-up after downtime until 20:00 (or BRIEF_TIME+1h if later); the very first run sends at once |
+| Brief | at each time of the day (zone: TIMEZONE in `core.env`): BRIEF_TIME, or BRIEF_TIMES, or BRIEF_EVERY_HOURS in BRIEF_FROM..BRIEF_TO; only on BRIEF_DAYS | state `last_slot` + `last_brief` (date); a missed time is caught up until the next time, the last one until 20:00 (or +1h if later); the very first run sends at once |
 
 Level 0: it reads and reports, changes nothing. Severity `info` (core handles quiet hours).
 
@@ -35,6 +35,22 @@ Overnight: problems first (`PROBLEM`/`warning` lines from summaries; a row witho
 its last run failed), then open incidents (opened since the last brief, or older and still open) and
 "resolved since the last brief" (compared with the incident list saved at the last brief). Else "All quiet".
 
+## What you can change (offer these examples; the user just asks)
+
+| The user says | Set in `config.env` |
+|---|---|
+| "at 06:30" | `BRIEF_TIME=06:30` |
+| "morning and evening" | `BRIEF_TIMES=07:00,18:00` (replaces BRIEF_TIME) |
+| "every hour, 08 to 20" | `BRIEF_EVERY_HOURS=1` `BRIEF_FROM=08:00` `BRIEF_TO=20:00` (1-12 h; not with BRIEF_TIMES) |
+| "weekdays only" | `BRIEF_DAYS=weekdays` (`weekends`, `daily`, or `mon,wed,fri`) |
+| "just weather and calendar" | `SECTIONS=weather,calendar` |
+| "in Turkish" / own wording | `LANGUAGE=tr` in `core.env`; any line: `<root>/playbooks/daily-brief/messages.json` |
+
+Hourly briefs show the same day's parts each time; the OVERNIGHT part then covers the time since the last
+brief. A new kind of part (stock price, commute) is custom code in `run.py`: say so, and keep it small.
+Every message goes to EVERY channel in `CHANNELS`. Texts live in `code/messages/en.json`; `aipb`'s i18n check
+(`i18n.check`) finds a translation that does not fit.
+
 ## AI privacy
 
 `BRIEF_AI` off by default. On: facts = date, weather line, today's reminders, overnight lines, and the NUMBER
@@ -44,7 +60,8 @@ labelled "unverified" and shows only if the call succeeded.
 
 ## Files (`<root>/playbooks/daily-brief/`)
 
-`config.env` (CHANNELS, BRIEF_TIME, WEATHER_CITY, UNITS, BRIEF_AI, BRIEF_AI_INCLUDE_CALENDAR),
+`config.env` (CHANNELS, BRIEF_TIME, BRIEF_TIMES, BRIEF_EVERY_HOURS, BRIEF_FROM, BRIEF_TO, BRIEF_DAYS, SECTIONS,
+WEATHER_CITY, UNITS, BRIEF_AI, BRIEF_AI_INCLUDE_CALENDAR),
 `<root>/secrets/daily-brief.env` (CALENDAR_URLS: never print, never paste into chat), `state.json`
 (`last_brief`, `last_brief_at`, `pending`, `geo`, `open_incidents`), `logs/run.log` (only
 `brief built: sections ok=[..] failed=[..]`, never content or addresses).

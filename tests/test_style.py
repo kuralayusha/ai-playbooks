@@ -334,15 +334,15 @@ class I18nCheckAndDoctor(Base):
         self.s.aipb("install", HELLO)
         pid = sorted(json.loads(read(os.path.join(self.s.root, "registry.json")))["playbooks"])[0]
         self.put(os.path.join(self.s.root, "playbooks", pid, "code", "messages", "en.json"), {"a": "x", "b": "y"})
-        self.assertNotIn("note:", self.s.aipb("doctor").stdout)       # English: nothing to translate
+        self.assertNotIn("not translated", self.s.aipb("doctor").stdout)       # English: nothing to translate
         self.s.aipb("language", "set", "tr")
         r = self.s.aipb("doctor")                                      # exit code 0 although a note is printed
-        self.assertIn("note: 2 message(s) are not translated to 'tr' yet; English is used", r.stdout)
+        self.assertIn("info: 2 message(s) are not translated to 'tr' yet; English is used", r.stdout)
         self.assertIn("All good.", r.stdout)
         self.put(os.path.join(self.s.root, "playbooks", pid, "code", "messages", "tr.json"), {"a": "x", "b": "y"})
-        self.assertNotIn("note:", self.s.aipb("doctor").stdout)
-        notes = json.loads(self.s.aipb("doctor", "--json").stdout)["notes"]
-        self.assertEqual(notes, [])
+        self.assertNotIn("not translated", self.s.aipb("doctor").stdout)
+        info = json.loads(self.s.aipb("doctor", "--json").stdout)["info"]
+        self.assertFalse([i for i in info if "not translated" in i])
 
 
 FAKE = os.path.join(HERE, "helpers", "fake_claude")

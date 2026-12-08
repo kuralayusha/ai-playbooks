@@ -1,0 +1,105 @@
+{
+  "playbooks": [
+    {
+      "category": "other",
+      "customize": [
+        "Tell me how old each backup may be and how small is too small, in your words: \"the database dump may be 30 hours old, and under 20 MB is wrong\".",
+        "Add, rename or remove a backup to watch: any file, folder or pattern like /var/backups/site-*.tar.gz.",
+        "Move the weekly open test to another day, run it every day, or switch it off.",
+        "Turn the weekly \"all fine\" message on or off.",
+        "Change the wording of any message, or its language (messages.json / the LANGUAGE setting).",
+        "Check at another time of day, or for a kind of backup it does not know yet (custom code: a small change to the script)."
+      ],
+      "id": "backup-guard",
+      "name": "Backup guard",
+      "pitch": "A small script that looks at the backups you already have every morning and once a week opens the newest one to prove it is readable. It makes no backups and changes nothing.",
+      "summary": "Does a backup exist, is it fresh, and does it actually open? Every day it checks that the newest backup you name is recent and not suspiciously small; once a week it opens each one (read-only, nothing is extracted) to prove it is not corrupt. It never makes or changes backups.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Send it at 06:30 instead (or at 07:00 and again at 18:00).",
+        "Send a short summary every hour between 08:00 and 20:00.",
+        "Only on weekdays, or only on the days I name.",
+        "Only the weather and my calendar, nothing else.",
+        "Put it in my language, or rename the headings (CALENDAR, WEATHER ...) in my own words.",
+        "Add a part that is not there yet, for example a stock price or my commute time (custom code)."
+      ],
+      "id": "daily-brief",
+      "name": "Daily brief",
+      "pitch": "One automatic message at a time you choose, built from your calendar, the weather, your reminders and what happened on the server. It is just a scheduled notification.",
+      "summary": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day by default (or at times, hours and days you choose), every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Change when it speaks up, or which disks it watches: \"tell me at 70%\", \"watch / and /var\".",
+        "Choose which cleanups may ever be offered (journal, apt cache, Docker images, old logs, temp files, npm/pip cache); what you leave out is never offered.",
+        "Tune the details: keep the journal at 500 MB, delete logs older than 30 days, ignore anything under 200 MB.",
+        "Choose how much it may do: only a text plan, plan plus a read-only look around, or plan plus Approve buttons.",
+        "Change the wording of any message, or its language (messages.json / the LANGUAGE setting).",
+        "Add a new kind of cleanup, e.g. one build-cache folder (custom code: it joins the fixed list and still needs your Approve)."
+      ],
+      "id": "disk-janitor",
+      "name": "Disk janitor",
+      "pitch": "A small script that checks your disks every 15 minutes. When one gets fuller than you set, it works out what is big and sends you a plan of safe cleanups from a fixed list. It deletes something only after you tap Approve on Telegram, and it cannot run anything that is not on that list.",
+      "summary": "When a disk gets fuller than you set (default 80%), finds what is big, proposes a cleanup from a fixed list of safe actions with the size it would free, the risk in plain words and the exact command, and applies one ONLY after you tap Approve on your phone. Then tells you how much space was freed. Without a phone approval channel it only sends the plan and the command for you to run yourself.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "expiry-watch",
+      "name": "Expiry watch",
+      "pitch": "",
+      "summary": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Change which channels get reminders (each reminder goes to every channel you list).",
+        "Turn the \"how to snooze\" line off.",
+        "Remind me every weekday at 7, or on the 1st of each month.",
+        "Snooze a reminder by an hour, or move it to another day.",
+        "Show the times and the text in my language (and reword the lines in my own words).",
+        "Only remind me inside working hours, or add a checklist to a reminder (custom code)."
+      ],
+      "id": "reminders",
+      "name": "Reminders (say it in a session, get it on time)",
+      "pitch": "You tell the assistant \"remind me ...\" and the server sends that text to your phone or inbox at the exact time. It is a small list plus a check every minute; no AI runs at that moment.",
+      "summary": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "self-check",
+      "name": "Self-check (watches the watchers)",
+      "pitch": "",
+      "summary": "Once a day checks that AI Playbooks itself still works: schedules, notification channels, Claude login, disk, logs and that every playbook still runs on time. Tells you only when something is wrong, plus a short monthly all-good note. Optional heartbeat so you learn when the whole server dies.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "server-watch",
+      "name": "Server watch",
+      "pitch": "",
+      "summary": "Watches your server's health every 5 minutes: CPU, memory, swap, disks, inodes, failed services, stuck processes and out-of-memory kills. Tells you once when something stays wrong, reminds you at growing intervals, and tells you when it is fixed. Optionally looks around read-only and explains the likely cause, and can restart services you name.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "uptime",
+      "name": "Uptime alerts",
+      "pitch": "",
+      "summary": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
+      "version": "0.1.0"
+    }
+  ],
+  "schema": 1
+}

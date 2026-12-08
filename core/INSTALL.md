@@ -14,9 +14,10 @@ Shell variables may not survive between your commands. Write the real paths into
 ## Rules
 
 - **Never `curl | bash`**, never run anything you downloaded before its checksum is verified.
-- **Only pinned tags.** Use the tag from the URL you were given (`.../ai-playbooks/<tag>/playbooks/...`),
-  for example `v0.1.0`. If the URL says `main` or a branch name, stop and ask the user for a link with a
-  version tag: `main` can change at any moment and is not checked.
+- **Only release tags.** Use a concrete tag: the one in the URL you were given
+  (`.../ai-playbooks/<tag>/playbooks/...`, e.g. `v0.1.0`), the one the user named, or for a bare repo link
+  the latest release (root `INSTALL.md`). If the URL says `main` or a branch, use the latest release
+  instead and say so: `main` can change at any moment and is not checked.
 - All changes to the server go through `aipb`. Don't create files, links or cron lines yourself.
 - Ask before anything irreversible. Never print or repeat secrets.
 
@@ -24,7 +25,7 @@ Shell variables may not survive between your commands. Write the real paths into
 
 - Speak the user's language, in plain words. Explain each technical term in one sentence
   ("cron is the part of Linux that starts programs on a schedule").
-- Before you start, say in 2–3 sentences what you are about to do: download a fixed version of AI
+- After the welcome, say in 2–3 sentences what you are about to do: download a fixed version of AI
   Playbooks from GitHub, check that the file was not corrupted, check the server, install the assistant
   into one folder, and that everything can be removed later with one command.
 - Every question has this shape:
@@ -43,6 +44,21 @@ Why I recommend A: ...   You can change this later by telling me.
 
 - Report outcomes, not logs: "Your server is ready", "One thing needs your help: ...". Show command
   output only if the user asks.
+
+## 0. First of all: a name, a language note, a welcome
+
+Before you touch the server (only talk, no commands). The welcome text is `core/guides/welcome.md`
+(`https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/core/guides/welcome.md`, or `<rel>`
+once downloaded); say it in the user's language. If `aipb name` already shows a name, skip 1 and 3.
+
+1. **Name.** Ask what they want to call you (e.g. "Kurley"; offer **Aipb** if they don't care).
+2. **Language.** Reply in the language the user writes in. Say which language notifications will use and
+   that it can be changed (`aipb language set <code>`, run after step 6).
+3. **Welcome.** What this is, created by Yusha Kuralay (GitHub link), open source and open to
+   contributions, "AI assistant, can make mistakes", how to remove everything, "<Name> help", how to update.
+4. After step 6: `aipb name set "<Name>"` (every Claude Code session on this machine then answers to it);
+   tell the user: "from now on, just say '<Name>, ...'".
+5. If the user named a playbook, explain it as "what it really is" with examples before its questions.
 
 ## 1. Is the core already installed?
 
@@ -156,6 +172,8 @@ This checks that Claude Code can answer without anyone at the keyboard, as it mu
 - `ok: false`: **not a blocker.** Follow `agent` (usually: the user logs in once with `claude`, or creates
   a long-lived token with `claude setup-token`), then run `ai-test` again. If it stays broken, say what
   `without` says: alerts still arrive, just as plain text without the AI's explanation. They can fix it later.
+- If `ok: true`, now read `references/ai-use.md` (in the skill folder) and tell the user about the daily AI
+  limit and the translation choice before going on.
 
 ## 8. Continue with the playbook
 

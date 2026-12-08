@@ -24,7 +24,7 @@ import os
 import re
 import secrets
 
-from . import layout
+from . import i18n, layout
 from .layout import Layout
 from .util import AipbError, atomic_write, file_lock, read_env
 
@@ -369,28 +369,85 @@ def mark_sent(rid: str, root: str | None = None, _now: dt.datetime | None = None
 
 
 # --- wording ---------------------------------------------------------------------------------------
+# The words come from the reminders playbook's catalog (messages/<lang>.json, in the language of core.env,
+# plus the user's own messages.json) when it is installed. Without it, or for a missing key, English.
 
-def human_duration(seconds: float) -> str:
+_EN = {
+    "dur.days": "{n} days", "dur.hours": "{n} h", "dur.minutes": "{n} min",
+    "time.format": "{weekday} {day} {month} {year}, {clock}",
+    "repeat.minute": "every minute", "repeat.minutes": "every {n} minutes", "repeat.hour": "every hour",
+    "repeat.hours": "every {n} hours", "repeat.day": "every day", "repeat.days": "every {n} days",
+    "repeat.daily": "every day", "repeat.weekly": "every week", "repeat.monthly": "every month",
+    "repeat.weekdays": "Monday to Friday",
+    "msg.due": "Due {time}.", "msg.overdue": "It was due {time} (overdue by {late}).",
+    "msg.repeats": "Repeats {repeat}.", "msg.repeats_next": "Repeats {repeat}; next: {next}.",
+    "summary.cannot_run": "reminders cannot run (see logs/run.log)",
+    "summary.undelivered": "{n} reminder(s) could not be delivered yet, retrying every minute",
+    "summary.none": "no reminders pending", "summary.pending": "{n} pending",
+    "summary.pending_next": "{n} pending, next {next}",
+    "msg.snooze": "To snooze: tell the assistant in a session, or run `aipb remind snooze {id} 60`.",
+}
+_EN_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+_EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+for _i, _n in enumerate(_EN_DAYS):
+    _EN[f"weekday_short.{_i}"] = _n
+for _i, _n in enumerate(_EN_MONTHS, 1):
+    _EN[f"month_short.{_i}"] = _n
+
+
+def _catalog(root: str | None = None):
+    """The installed reminders playbook's messages, or None (then English is used)."""
+    try:
+        root = root or layout.find_root()
+        if not root:
+            return None
+        L = Layout(root)
+        pdir = L.pb("reminders")
+        if not os.path.isdir(os.path.join(pdir, "code", "messages")):
+            return None
+        m = i18n.load(os.path.join(pdir, "code"), i18n.language(L.core_env))
+        m.custom = i18n._read_json(os.path.join(pdir, "messages.json"))  # the user's own wording lives outside code/
+        return m
+    except Exception:
+        return None
+
+
+def word(key: str, cat=None, **values) -> str:
+    """One piece of wording. `cat`: a catalog from _catalog() (pass it when formatting many pieces)."""
+    cat = cat if cat is not None else _catalog()
+    out = cat(key, **values) if cat is not None else key
+    if out != key:
+        return out
+    try:
+        return _EN[key].format(**values)
+    except (KeyError, IndexError):
+        return key
+
+
+def human_duration(seconds: float, cat=None) -> str:
     s = max(0, int(seconds))
     if s >= 2 * 86400:
-        return f"{s // 86400} days"
+        return word("dur.days", cat, n=s // 86400)
     if s >= 3600:
-        return f"{s // 3600} h"
-    return f"{max(1, s // 60)} min"
+        return word("dur.hours", cat, n=s // 3600)
+    return word("dur.minutes", cat, n=max(1, s // 60))
 
 
-def describe_time(t: dt.datetime, zone: dt.tzinfo) -> str:
+def describe_time(t: dt.datetime, zone: dt.tzinfo, cat=None) -> str:
     local = t.astimezone(zone)
-    return f"{local.strftime('%a')} {local.day} {local.strftime('%b %Y, %H:%M %Z')}".strip()
+    cat = cat if cat is not None else _catalog()
+    return word("time.format", cat, weekday=word(f"weekday_short.{local.weekday()}", cat), day=local.day,
+                month=word(f"month_short.{local.month}", cat), year=local.strftime("%Y"),
+                clock=local.strftime("%H:%M %Z")).strip()
 
 
-def describe_repeat(rep) -> str:
+def describe_repeat(rep, cat=None) -> str:
     if not rep:
         return ""
+    cat = cat if cat is not None else _catalog()
     m = _EVERY.match(rep)
     if m:
         unit = {"m": "minute", "h": "hour", "d": "day"}[m.group(2)]
         n = int(m.group(1))
-        return f"every {n} {unit}{'s' if n != 1 else ''}" if n != 1 else f"every {unit}"
-    return {"daily": "every day", "weekly": "every week", "monthly": "every month",
-            "weekdays": "Monday to Friday"}.get(rep, rep)
+        return word(f"repeat.{unit}s", cat, n=n) if n != 1 else word(f"repeat.{unit}", cat)
+    return word(f"repeat.{rep}", cat) if rep in REPEATS else rep

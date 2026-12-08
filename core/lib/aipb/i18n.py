@@ -5,6 +5,8 @@ A playbook keeps its user-facing text in catalogs next to its code:
     messages/en.json    required, the source of truth: {"key": "text with {placeholders}"}
     messages/<lang>.json   optional translations (the assistant writes one at install time)
     messages.json       optional, the user's own wording; wins over everything (flat key -> text)
+                        (installed playbooks keep the code, and so the catalogs, in <playbook>/code/messages/;
+                        messages.json stays in <playbook>/)
 
     from aipb import i18n
     t = i18n.load()                      # reads AIPB_PLAYBOOK_DIR and LANGUAGE from core.env
@@ -44,15 +46,25 @@ def fields(text: str) -> set:
     return set(_FIELD.findall(text))
 
 
+def catalog_dir(pdir: str) -> str:
+    """Where the catalogs live: an installed playbook keeps its code in <pdir>/code/, a repo checkout or the
+    core folder has messages/ directly under it."""
+    for cand in (os.path.join(pdir, "code", "messages"), os.path.join(pdir, "messages")):
+        if os.path.isfile(os.path.join(cand, "en.json")):
+            return cand
+    return os.path.join(pdir, "messages")
+
+
 class Messages:
     def __init__(self, pdir: str, lang: str = "en"):
         self.lang = lang
-        self.custom = _read_json(os.path.join(pdir, "messages.json"))
-        self.en = _read_json(os.path.join(pdir, "messages", "en.json"))
+        mdir = catalog_dir(pdir)
+        self.custom = _read_json(os.path.join(pdir, "messages.json"))  # the user's wording, in the playbook folder
+        self.en = _read_json(os.path.join(mdir, "en.json"))
         self.tr = {}
         for code in dict.fromkeys([lang, lang.split("-")[0]]):
             if code != "en":
-                self.tr.update({k: v for k, v in _read_json(os.path.join(pdir, "messages", f"{code}.json")).items()
+                self.tr.update({k: v for k, v in _read_json(os.path.join(mdir, f"{code}.json")).items()
                                 if k not in self.tr})
 
     def _fill(self, text: str, values: dict):
@@ -84,10 +96,10 @@ def load(pdir: str = None, lang: str = None) -> Messages:
 def check(pdir: str) -> list:
     """Problems in a playbook's catalogs, as plain sentences. Empty list = fine."""
     problems = []
-    en = _read_json(os.path.join(pdir, "messages", "en.json"))
+    mdir = catalog_dir(pdir)
+    en = _read_json(os.path.join(mdir, "en.json"))
     if not en:
         return ["messages/en.json is missing or empty."]
-    mdir = os.path.join(pdir, "messages")
     files = sorted(f for f in os.listdir(mdir) if f.endswith(".json") and f != "en.json")
     files.append("../messages.json") if os.path.exists(os.path.join(pdir, "messages.json")) else None
     for f in files:

@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from . import ai, approvals, channels, kb, manager, notify, preflight, reminders, update
+from . import ai, approvals, catalog, channels, kb, manager, naming, notify, preflight, reminders, support, update
 from .util import AipbError, read_env
 
 
@@ -111,6 +111,9 @@ def build() -> argparse.ArgumentParser:
     p = sub.add_parser("ai-test", help="can Claude Code run headless from here?")
     p.add_argument("--json", action="store_true")
     _remind_parser(sub)
+    _name_parser(sub)
+    _catalog_parser(sub)
+    _export_parser(sub)
     _style_parser(sub)
     return ap
 
@@ -184,6 +187,8 @@ def main(argv=None) -> int:
                             print(f"      {k}: {f[k]}")
                 _lines(f"  {k}: {v}" for k, v in sorted(res["facts"].items()))
             return 0 if res["ok"] else 2
+        if a.cmd == "export":
+            return _export(a)
         if a.cmd == "init":
             print(manager.init(a.scope, a.claude))
         elif a.cmd == "install":
@@ -201,7 +206,8 @@ def main(argv=None) -> int:
             else:
                 for r in rows:
                     last = f"last run {r['last_run']} (exit {r['last_rc']})" if r["last_run"] else "not run yet"
-                    print(f"{r['id']:<24} {r['version']:<8} history={r['history']:<8} {last}")
+                    tag = f"  - {'customized' if r['custom'] else 'tuned'}" if r["custom"] or r["tuned"] else ""
+                    print(f"{r['id']:<24} {r['version']:<8} history={r['history']:<8} {last}{tag}")
                     sm = r.get("summary")
                     if sm and a.cmd == "status":
                         print(f"  [{sm['status']}] {sm['line']}" + (" (stale)" if sm["stale"] else ""))
@@ -227,6 +233,10 @@ def main(argv=None) -> int:
             return _style_cmd(a)
         elif a.cmd == "remind":
             return _remind(a)
+        elif a.cmd == "name":
+            return _name(a)
+        elif a.cmd == "catalog":
+            return _catalog(a)
         elif a.cmd == "kb":
             return _kb(a)
         elif a.cmd == "update":
@@ -239,12 +249,12 @@ def main(argv=None) -> int:
             _lines(manager.gc() or ["Nothing to clean."])
         elif a.cmd == "doctor":
             issues = manager.doctor(a.verify_clean, a.fix_orphans)
-            notes = [] if a.verify_clean else manager.i18n_notes(manager.require_root())  # never blocking
+            info = [] if a.verify_clean else manager.doctor_info() + manager.i18n_notes(manager.require_root())
             if a.json:
-                _print_json({"ok": not issues, "issues": issues, "notes": notes})
+                _print_json({"ok": not issues, "issues": issues, "info": info})
             else:
                 _lines(issues or ["All good."])
-                _lines(f"note: {n}" for n in notes)
+                _lines(f"info: {i}" for i in info)
             return 0 if not issues or a.fix_orphans else 3
         elif a.cmd == "ai-test":
             res = ai.ai_cli_test()
@@ -363,4 +373,56 @@ def _style_cmd(a) -> int:
             print(style.set_icon(L, *a.args))
         else:
             print(style.set_style(L, a.args[0] if a.action == "style" else "reset"))
+    return 0
+
+
+# --- assistant name and catalog (`aipb name`, `aipb catalog`; logic in naming.py, catalog.py) ---------
+
+def _name_parser(sub) -> None:
+    p = sub.add_parser("name", help="the name the user gave the assistant (any Claude Code session answers to it)")
+    p.add_argument("action", nargs="?", choices=("show", "set", "clear"), default="show")
+    p.add_argument("value", nargs="*", metavar="NAME", help="for set: the name (1-30 letters, digits, spaces, hyphens)")
+
+
+def _name(a) -> int:
+    if a.action == "set":
+        if not a.value:
+            raise AipbError("Give a name.", 'Example: aipb name set "Kurley"')
+        print(naming.set_name(" ".join(a.value)))
+    elif a.value:
+        raise AipbError(f"`aipb name {a.action}` takes no name.")
+    elif a.action == "clear":
+        print(naming.clear())
+    else:
+        print(naming.show())
+    return 0
+
+
+def _catalog_parser(sub) -> None:
+    p = sub.add_parser("catalog", help="what the assistant can do: playbooks, installed or not, with examples")
+    p.add_argument("--json", action="store_true")
+
+
+def _catalog(a) -> int:
+    items = catalog.rows()
+    if a.json:
+        _print_json(items)
+    else:
+        _lines(catalog.render(items))
+# --- support export (`aipb export`; logic in support.py) --------------------------------------------
+
+def _export_parser(sub) -> None:
+    p = sub.add_parser("export", help="anonymized support bundle for a GitHub issue; made locally, sent nowhere")
+    p.add_argument("--out", help="write to this file (mode 0600) instead of the screen")
+    p.add_argument("--playbook", help="only this playbook")
+    p.add_argument("--json", action="store_true")
+
+
+def _export(a) -> int:
+    text = support.make(a.playbook, a.json)
+    if a.out:
+        support.write_out(text, a.out)
+        print(f"Wrote {a.out} (only you can read it). Read it before you paste it into a GitHub issue.")
+    else:
+        sys.stdout.write(text)
     return 0

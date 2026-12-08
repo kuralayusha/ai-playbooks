@@ -162,6 +162,18 @@ class AskTests(unittest.TestCase):
               json.dumps({"date": (datetime.date.today() - datetime.timedelta(days=1)).isoformat(), "calls": 99}))
         self.assertTrue(self.ask()["ok"])
 
+    def test_budget_default_and_unlimited(self):
+        self.assertEqual(ai.daily_limit({}), 200)
+        self.assertEqual(ai.daily_limit({"AI_DAILY_CALLS": "garbage"}), 200)
+        self.assertEqual(ai.daily_limit({"AI_DAILY_CALLS": "0"}), 0)
+        for word in ("unlimited", "UNLIMITED", "none"):
+            self.assertIsNone(ai.daily_limit({"AI_DAILY_CALLS": word}))
+        self.set_core(AI_DAILY_CALLS="unlimited")
+        os.makedirs(os.path.join(self.s.root, "state"), exist_ok=True)
+        write(os.path.join(self.s.root, "state", "ai-budget.json"),
+              json.dumps({"date": datetime.date.today().isoformat(), "calls": 100000}))
+        self.assertTrue(self.ask()["ok"], "unlimited never refuses, however many calls were made")
+
     def test_masking_before_sending(self):
         write(os.path.join(self.s.root, "secrets", "hello.env"), "TOKEN=zebra-horse-42\n")
         write(os.path.join(self.s.root, "secrets", "channel-x.env"), "PASS=\"quoted-pass\"\nSHORT=ab\n")

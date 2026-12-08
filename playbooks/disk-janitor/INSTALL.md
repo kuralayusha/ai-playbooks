@@ -23,6 +23,13 @@ Say this in your own words, short:
 > Example: `/` reaches 91%. You get "Shrink the system journal: about 1.2 GB. Risk: oldest log entries are gone
 > for good", tap Approve, and a minute later read "/: 91% -> 82% full, 1.2 GB freed".
 
+Then say what it really is, in plain words (its `pitch` in `playbook.json`): "A small script that checks your disks
+every 15 minutes. When one gets fuller than you set, it works out what is big and sends you a plan of safe cleanups
+from a fixed list. It deletes something only after you tap Approve on Telegram, and it cannot run anything that is
+not on that list." Give 3-4 examples from its `customize` list, e.g. "tell me at 70% instead of 80%", "never offer
+Docker cleanup", "change the wording or language of the messages". Add: "Anything here can be changed later by just
+asking me." Say which examples are small code changes (marked "custom code") rather than settings.
+
 Honest limits: a disk that fills within minutes can be full before the 15-minute check; cleanup only frees what
 is on the fixed list, the real cause (a growing database, backups) is shown to you but not touched.
 
@@ -37,6 +44,18 @@ is on the fixed list, the real cause (a growing database, backups) is shown to y
 
 **Where messages go (CHANNELS, required).** `<aipb> channel list`; if none, set one up first (manager skill,
 `references/channels.md`). Recommend telegram (needed for buttons) plus email.
+Say it plainly: every message goes to EVERY channel the user selects, but the Approve and Later buttons exist only in
+Telegram. What happens in each case:
+
+```
+Telegram is selected (with or without other channels)
+  What happens: each proposal arrives in Telegram with [Approve] [Later] buttons; tapping Approve runs exactly that
+  cleanup. The other channels get the same plan as text.
+Only other channels (email, ntfy, ...) and no Telegram
+  What happens: no buttons exist, so nothing is ever run for you. You get the plan as text with the exact command
+  per cleanup (marked "To do it yourself"); you copy the one you want into your terminal. It repeats at most once a day.
+Why Telegram: one tap from anywhere, nothing runs without it.   Telegram can be added later by just asking me.
+```
 
 **Which disks (WATCH_MOUNTS, default `/`) and when to start (DISK_START, default 80).** "80 means: on a 100 GB disk
 you hear from me when 20 GB are left." Higher = fewer messages, less time to react.

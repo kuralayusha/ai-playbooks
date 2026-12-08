@@ -1,25 +1,59 @@
 # AI Playbooks
 
-**Prompt-installed automations and a self-healing personal assistant for your Linux server.**
+**An assistant for your server that you set up by talking to it.**
 Built and tested with [Claude Code](https://claude.com/claude-code).
 
-> Status: early development (v0). Core installer is being built; no playbooks are released yet.
-
-## The idea
-
-You don't copy-paste scripts. You give one line to the AI agent running on your server:
+Open Claude Code on your server and say:
 
 ```
-Follow https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<version>/playbooks/<name>/INSTALL.md
+Install https://github.com/kuralayusha/ai-playbooks
 ```
 
-The agent checks your server, explains in plain words what it will do, asks a few questions,
-installs the playbook, sends you a test notification, and tells you how to change or remove it.
+That's all. To start with one specific playbook, say for example:
+`Install the uptime playbook from https://github.com/kuralayusha/ai-playbooks`
+
+## What it is
+
+A small helper that lives on your server, watches things for you and sends you a message when something
+needs your attention. First it asks what you'd like to call it. Then it checks your server, explains each
+thing in plain words, asks a few questions, installs it, sends a test message, and tells you how to change or
+remove it. Anything it sets up can be changed later by just telling it: "only message me after 5 failed
+checks", "send the morning summary at 7", "make it quieter at night".
+
+Most of what it does is simple: **an automated notification.** A check runs on a schedule; if something is
+off, you get a message (email, Telegram, ...). The AI adds a plain-language explanation. It never decides
+whether an alert is sent.
+
+Examples of what it can do for you:
+
+- Tell you when your website or API goes down, and again when it is back.
+- Tell you when the disk is filling up, before the server stops.
+- Warn you before a certificate or domain expires.
+- Send a short summary of your day each morning, and remind you about things you tell it.
+
+## What it is not
+
+- Not a service and not an account: it runs on your own server; nothing is sent to us.
+- Not a magic box. It is an AI assistant and **can make mistakes**: check anything important.
+- Not hard to remove: one command, and nothing is left behind (see below).
+
+Created by Yusha Kuralay. Free and open source ([MIT](LICENSE)); ideas, feedback and contributions are
+welcome through GitHub issues, discussions and pull requests.
+
+## Commands you may want
+
+- Update: tell the assistant "check for updates", or in a fresh session:
+  `Update AI Playbooks from https://github.com/kuralayusha/ai-playbooks`
+- What can it do: "*Name*, what can you do" (or `aipb catalog`).
+- Remove everything: `aipb uninstall --all --data archive` (keeps a copy of your saved data in your home
+  folder) or `--data delete` (removes it too).
+- Pin a version instead of "latest": `Follow https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/playbooks/<name>/INSTALL.md`
+
+## How it is built
 
 - **Core = the assistant.** It keeps track of everything installed, fixes problems, and remembers
   what it learned about *your* server.
-- **Playbooks = its abilities.** Each one does one job (e.g. "watch my API and tell me when it's down",
-  "summarize yesterday's email every morning").
+- **Playbooks = its abilities.** Each one does one job (e.g. "watch my API and tell me when it's down").
 - **Channels = how it reaches you.** Email, Telegram, ... set up once, used by every playbook.
 
 ## Principles
@@ -44,28 +78,22 @@ installs the playbook, sends you a test notification, and tells you how to chang
 **Other agents:** playbooks use the open [Agent Skills](https://agentskills.io) format, so Codex CLI or
 Gemini CLI will probably work, but only Claude Code is tested.
 
-## Install
+## How the install works
 
-Open Claude Code on your server and paste one line, with the playbook name and a released version tag
-(see [Releases](https://github.com/kuralayusha/ai-playbooks/releases)):
+You say "Install https://github.com/kuralayusha/ai-playbooks" (see [INSTALL.md](INSTALL.md), which is
+written for the agent). The agent then:
 
-```
-Follow https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/playbooks/<name>/INSTALL.md
-```
-
-for example `.../ai-playbooks/v0.1.0/playbooks/uptime/INSTALL.md`. What the agent then does:
-
-1. Reads the shared first step, [core/INSTALL.md](core/INSTALL.md), from the same tag.
-2. Downloads that release (`ai-playbooks-<tag>.tar.gz`) into a temporary folder and checks it against
+1. Finds the latest release (or the tag you named); never `main`.
+2. Asks you to name it, and says a short welcome, before anything is done on the server.
+3. Downloads that release (`ai-playbooks-<tag>.tar.gz`) into a temporary folder and checks it against
    the release's `SHA256SUMS`. Nothing is piped into a shell; nothing runs before the check passes.
-3. Checks your server (`aipb preflight`), fixes what it can, and tells you plainly what needs you.
-4. Installs the core once (`/opt/ai-playbooks` as root, `~/.ai-playbooks` otherwise) and tests whether
-   Claude Code can run on its own from cron.
-5. Asks the playbook's questions, installs it, sends a test notification, and deletes the download.
+4. Checks your server (`aipb preflight`), fixes what it can, and tells you plainly what needs you.
+5. Installs the core once (`/opt/ai-playbooks` as root, `~/.ai-playbooks` otherwise) and tests whether
+   Claude Code can run on its own from cron. Details: [core/INSTALL.md](core/INSTALL.md).
+6. Asks the playbook's questions, installs it, sends a test notification, and deletes the download.
 
-Always use a version tag, never `main`. There are no automatic updates: the agent tells you when a newer
-version exists and updates only if you agree. To remove everything: ask the agent, or run
-`aipb uninstall --all --data archive`.
+There are no automatic updates: the assistant tells you when a newer version exists and updates only
+if you agree.
 
 ## Repository layout
 

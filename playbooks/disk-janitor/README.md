@@ -33,6 +33,21 @@ Tap Approve on your phone for the ones you want.
 - Optional AI explanation of what grew (text only, marked unverified). If it fails, the message goes out without it.
 - Keeps no history. Uninstall leaves no trace.
 
+## What you can change
+
+Just ask your assistant, in your own words. For example:
+
+- "Tell me at 70% instead of 80%", or "watch / and /var".
+- "Never offer Docker cleanup", or "also allow the npm cache".
+- "Keep the journal at 500 MB", "delete logs older than 30 days", "ignore anything under 200 MB".
+- "Only send me the text plan, no buttons."
+- "Send the messages in Turkish" or "say it shorter" (every message is in a text file you can reword).
+- A new kind of cleanup, for example one specific build-cache folder: a small change to the script (custom code);
+  it joins the fixed list with its own risk text and still needs your Approve.
+
+Every message goes to every channel you selected. The Approve and Later buttons exist only in Telegram; with other
+channels only, you get the plan as text with the command to run yourself.
+
 **Install:** open Claude Code on your server and say: *"Install the disk-janitor playbook from
 `<release>/playbooks/disk-janitor` (read its INSTALL.md)."*
 

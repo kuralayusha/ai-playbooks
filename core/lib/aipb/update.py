@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import shutil
 
-from . import manager, schedule
+from . import custom, manager, naming, schedule
 from .journal import Journal
 from .layout import Layout
 from .util import AipbError, file_lock, now_iso, parse_version, read_env, read_json, write_env, write_json
@@ -129,15 +129,20 @@ def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
                 shutil.copy2(os.path.join(pdir, f), os.path.join(bdir, f))
         notes.append(f"backed up settings to {bdir}")
 
+        shipped_before = custom.read_record(pdir)
         old_cron, new_cron = _cron(old_m), _cron(m)
         schedule_touched = False
         try:
             # 2. Replace code: copy next to it first, then swap with two renames.
             shutil.copytree(src, code_new, ignore=manager.COPY_IGNORE)
+            new_record = custom.build_record(code_new, m)  # the pristine release, before edits are carried over
+            carry_notes = custom.carry_over(code, code_new, shipped_before, bdir)
             _maybe_fail("code")
             os.rename(code, code_old)
             os.rename(code_new, code)
             notes.append(f"replaced code {old} → {new}")
+            notes += carry_notes
+            custom.write_record(pdir, new_record)
 
             # 3. Migrate config.env.
             cfg_path = os.path.join(pdir, "config.env")
@@ -172,7 +177,7 @@ def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
             _maybe_fail("registry")
             write_json(L.registry, reg)
         except BaseException as e:
-            _restore_playbook(L, pid, bdir, old_cron, schedule_touched)
+            _restore_playbook(L, pid, bdir, old_cron, schedule_touched, shipped_before)
             msg = e.message if isinstance(e, AipbError) else f"{e.__class__.__name__}: {e}"
             raise AipbError(f"Update of {pid} to {new} failed: {msg}. Restored {old}.",
                             f"Settings backup: {bdir}.")
@@ -181,7 +186,8 @@ def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
     return notes
 
 
-def _restore_playbook(L: Layout, pid: str, bdir: str, old_cron: str | None, schedule_touched: bool) -> None:
+def _restore_playbook(L: Layout, pid: str, bdir: str, old_cron: str | None, schedule_touched: bool,
+                      shipped_before: dict | None = None) -> None:
     pdir = L.pb(pid)
     code, code_new, code_old = (os.path.join(pdir, n) for n in ("code", ".code-new", ".code-old"))
     if os.path.isdir(code_old):
@@ -192,6 +198,12 @@ def _restore_playbook(L: Layout, pid: str, bdir: str, old_cron: str | None, sche
         b = os.path.join(bdir, f)
         if os.path.exists(b):
             shutil.copy2(b, os.path.join(pdir, f))
+    sp = os.path.join(pdir, custom.SHIPPED)
+    if shipped_before is None:
+        if os.path.exists(sp):
+            os.unlink(sp)  # it did not exist before this update
+    else:
+        write_json(sp, shipped_before)
     if schedule_touched:
         if old_cron:
             schedule.backend().add(pid, old_cron, manager.cron_command(L, f"run {pid}"))
@@ -234,6 +246,7 @@ def update_core(src_core_dir: str, allow_downgrade: bool = False) -> list:
             _maybe_fail("core")
             os.rename(core, core_old)
             os.rename(core_new, core)
+            naming.reapply(L)  # the user's assistant name lives in the skill description
             reg["core_version"] = new
             reg["core_previous_version"] = old
             _maybe_fail("core-registry")
