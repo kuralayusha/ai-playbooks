@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tarfile
 
-from . import approvals, catalog, layout, preflight, quiet, schedule, summary
+from . import approvals, catalog, custom, layout, preflight, quiet, schedule, summary
 from .journal import Journal
 from .layout import Layout
 from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, is_within, now_iso, parse_version,
@@ -213,6 +213,7 @@ def install(src: str, answers_path: str | None) -> str:
         os.makedirs(os.path.join(pdir, "data"), exist_ok=True)
         os.makedirs(os.path.join(pdir, "logs"), exist_ok=True)
         write_env(os.path.join(pdir, "config.env"), config)
+        custom.write_record(pdir, custom.build_record(os.path.join(pdir, "code"), m))  # inside the owned dir
         if secrets:
             J.file(L.secret(pid), "", 0o600)
             write_env(L.secret(pid), secrets, 0o600)
@@ -491,10 +492,27 @@ def status(pid: str | None = None) -> list:
         last = read_json(L.pb(p, "last_run.json")) or {}
         rows.append({"id": p, "name": info["name"], "version": info["version"], "history": info.get("history"),
                      "last_run": last.get("finished"), "last_rc": last.get("rc"),
-                     "summary": summary.read(L.pb(p))})  # C4: None when the playbook wrote none
+                     "summary": summary.read(L.pb(p))}  # C4: None when the playbook wrote none
+                    | _custom_fields(L, p))
     if pid and not rows:
         raise AipbError(f"{pid} is not installed.")
     return rows
+
+
+def _custom_fields(L: Layout, pid: str) -> dict:
+    st = custom.state(L, pid)
+    return {"custom": st["custom"], "tuned": st["tuned"], "customization": st}
+
+
+def doctor_info(L: Layout | None = None) -> list:
+    """Informational lines for `aipb doctor`; never errors. A customized playbook is the user's choice."""
+    L = L or require_root()
+    out = []
+    for pid in sorted(read_json(L.registry)["playbooks"]):
+        st = custom.state(L, pid, show_values=False)
+        if st["custom"] or st["pending_merge"]:
+            out.append(f"{pid}: customized ({custom.describe(st)}); updates keep your edits")
+    return out
 
 
 def quiet_cmd(action: str, start: str = "", end: str = "") -> str:

@@ -5,6 +5,8 @@ labels: bug
 ---
 
 <!-- Remove hostnames, IPs, email addresses and tokens before posting. -->
+<!-- Tip: run `aipb export` and paste its output below. It is made locally, anonymized, and shows what you
+     changed in a playbook. Read it first. -->
 
 **Version / tag:**
 **Playbook:**
