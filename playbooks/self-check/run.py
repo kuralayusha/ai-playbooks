@@ -41,8 +41,49 @@ MIN_STALE_SECONDS = 15 * 60
 HEARTBEAT_TIMEOUT = 10
 DEFAULTS = {"CHANNELS": "", "CHECK_TIME": "06:23", "MONTHLY_OK": "on", "HEARTBEAT_URL": "",
             "DISK_WARN_PERCENT": "90", "AI_TEST": "on"}
-FIX_HINT = ('Open Claude Code on this server and say: "Fix the self-check problems" '
-            "(it will run `aipb doctor` and the checks below).")
+_T = None
+
+
+def t(key: str, **values) -> str:
+    """User-facing text in the user's language (messages/en.json, messages/<lang>.json, messages.json)."""
+    global _T
+    if _T is None:
+        try:
+            from aipb import i18n
+            _T = i18n.load() if os.environ.get("AIPB_PLAYBOOK_DIR") else i18n.load(os.path.dirname(os.path.abspath(__file__)))
+        except Exception:  # run outside aipb: English text from the catalog, with the user's own wording on top
+            _T = _Catalog(os.path.dirname(os.path.abspath(__file__)))
+    return _T(key, **values)
+
+
+def _user_catalog() -> dict:
+    """The user's own wording: messages.json in the playbook folder (it survives updates)."""
+    root = os.environ.get("AIPB_PLAYBOOK_DIR") or os.path.dirname(os.path.abspath(__file__))
+    try:
+        with open(os.path.join(root, "messages.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        return {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+class _Catalog:
+    """Minimal stand-in for aipb.i18n when the core library cannot be imported."""
+
+    def __init__(self, here: str):
+        self.data = {}
+        try:
+            with open(os.path.join(here, "messages", "en.json"), encoding="utf-8") as f:
+                self.data.update(json.load(f))
+        except (OSError, ValueError, AttributeError):
+            pass
+        self.data.update(_user_catalog())
+
+    def __call__(self, key: str, **values) -> str:
+        try:
+            return self.data[key].format(**values)
+        except (KeyError, IndexError, ValueError):
+            return self.data.get(key, key)
 
 
 class ConfigError(Exception):
@@ -126,9 +167,9 @@ def clock(ts: float) -> str:
 def human(seconds: float) -> str:
     d = int(seconds // DAY)
     if d >= 1:
-        return f"{d} day{'s' if d != 1 else ''}"
+        return t("human.day.one" if d == 1 else "human.day.many", n=d)
     h = int(seconds // 3600)
-    return f"{h} h" if h >= 1 else f"{int(seconds // 60)} min"
+    return t("human.hour", n=h) if h >= 1 else t("human.minute", n=int(seconds // 60))
 
 
 def problem(key: str, text: str, fix: str, sev: str = "warning") -> dict:
@@ -217,9 +258,8 @@ def check_doctor() -> list:
     try:
         issues = manager.doctor()
     except util.AipbError as e:
-        return [problem("doctor:error", f"`aipb doctor` could not run: {e.message}", e.hint or "Run `aipb doctor`.")]
-    return [problem(f"doctor:{i}", f"Consistency check (aipb doctor): {i}",
-                    "Ask the assistant to fix it; `aipb doctor` explains each item.") for i in issues]
+        return [problem("doctor:error", t("doctor.error.text", error=e.message), e.hint or t("doctor.error.fix"))]
+    return [problem(f"doctor:{i}", t("doctor.item.text", issue=i), t("doctor.item.fix")) for i in issues]
 
 
 def cron_running() -> bool:
@@ -245,22 +285,17 @@ def cron_running() -> bool:
 def check_cron() -> list:
     if cron_running():
         return []
-    return [problem("cron", "The cron service is not running, so no playbook can start by itself.",
-                    "On the server: `sudo systemctl start cron` (or `crond` on RHEL), then "
-                    "`sudo systemctl enable cron`. The assistant can do this for you.", "critical")]
+    return [problem("cron", t("cron.text"), t("cron.fix"), "critical")]
 
 
 def check_disk(L, conf: dict, notes: list) -> list:
     u = shutil.disk_usage(L.root)
     used = round((u.total - u.free) * 100 / u.total) if u.total else 0
     gb = u.free / 1024 ** 3
-    notes.append(f"disk {used}% used, {gb:.1f} GB free")
+    notes.append(t("disk.note", used=used, gb=f"{gb:.1f}"))
     if used >= conf["disk_warn"] or u.free < 200 * 1024 * 1024:
         sev = "critical" if used >= 97 or u.free < 100 * 1024 * 1024 else "warning"
-        return [problem("disk", f"The disk is {used}% full ({gb:.1f} GB free). "
-                        "When it is full, logs and history stop and playbooks can fail.",
-                        "Free space (old logs, caches, unused files). The assistant can look for what is "
-                        "big and suggest what to delete; it will ask before deleting anything.", sev)]
+        return [problem("disk", t("disk.text", used=used, gb=f"{gb:.1f}"), t("disk.fix"), sev)]
     return []
 
 
@@ -282,10 +317,9 @@ def check_logs(L, reg: dict, notes: list) -> list:
         size = folder_bytes(path)
         total += size
         if size > LOG_WARN_BYTES:
-            out.append(problem(f"logs:{name}", f"Logs of {name} are {size / 1024 / 1024:.1f} MB; they should stay "
-                               "around 1 MB. The daily cleanup (`aipb gc`) may not be running.",
-                               "Check `aipb doctor`, run `aipb gc`, and look at what fills the log."))
-    notes.append(f"logs {total / 1024:.0f} KB in total")
+            out.append(problem(f"logs:{name}", t("logs.text", name=name, mb=f"{size / 1024 / 1024:.1f}"),
+                               t("logs.fix")))
+    notes.append(t("logs.note", kb=f"{total / 1024:.0f}"))
     core_log = L.p("logs", "core.log")
     created = parse_iso((util.read_json(L.registry) or {}).get("created", ""))
     if os.path.exists(core_log):
@@ -299,9 +333,7 @@ def check_gc(last_gc: float, created: float, now: float) -> list:
     if created and now - created < 3 * DAY:
         return []
     if now - last_gc > 3 * DAY:
-        return [problem("gc", "The daily cleanup (`aipb gc`) has not run for over 3 days, so old data and "
-                        "logs are not being removed.", "Check that cron runs and `aipb doctor` is clean; "
-                        "then run `aipb gc` once.")]
+        return [problem("gc", t("gc.text"), t("gc.fix"))]
     return []
 
 
@@ -327,21 +359,18 @@ def check_stale(L, reg: dict, now: float, notes: list) -> list:
         if not finished:
             since = parse_iso(info.get("installed", ""))
             if since and now - since > allowed:
-                out.append(problem(f"stale:{pid}", f"{pid} has never run, although it was installed "
-                                   f"{human(now - since)} ago. It is silently broken.",
-                                   f"Run `aipb run {pid}` and read its log; check `aipb doctor` for the schedule."))
+                out.append(problem(f"stale:{pid}", t("stale.never.text", pid=pid, ago=human(now - since)),
+                                   t("stale.never.fix", pid=pid)))
             continue
         if now - finished > allowed:
-            out.append(problem(f"stale:{pid}", f"{pid} last ran {human(now - finished)} ago, but it should run "
-                               f"at least every {human(gap)}. It is silently broken.",
-                               f"Check `aipb doctor` (schedule missing?), then `aipb run {pid}` and its log.",
-                               "critical"))
+            out.append(problem(f"stale:{pid}", t("stale.late.text", pid=pid, ago=human(now - finished),
+                                                 gap=human(gap)), t("stale.late.fix", pid=pid), "critical"))
         elif last.get("rc") not in (0, None):
-            why = "timed out" if last.get("timed_out") else f"ended with error code {last.get('rc')}"
-            out.append(problem(f"rc:{pid}", f"The last run of {pid} {why}.",
-                               f"Read `{L.pb(pid, 'logs', 'run.log')}`; the assistant can explain it."))
-    notes.append(f"{checked} playbook schedule{'s' if checked != 1 else ''} on time" if not out else
-                 f"{checked} playbook schedules checked")
+            text = t("rc.timeout.text", pid=pid) if last.get("timed_out") else \
+                t("rc.error.text", pid=pid, rc=last.get("rc"))
+            out.append(problem(f"rc:{pid}", text, t("rc.fix", log=L.pb(pid, "logs", "run.log"))))
+    notes.append(t("stale.note.ok.one" if checked == 1 else "stale.note.ok.many", n=checked) if not out else
+                 t("stale.note.checked", n=checked))
     return out
 
 
@@ -376,74 +405,62 @@ def check_channels(L, conf: dict, st: dict, now: float, notes: list) -> list:
     configured = notify.configured(L)
     for cid in conf["channels"]:
         if cid not in configured:
-            out.append(problem(f"channel-missing:{cid}", f"Channel {cid} (used by self-check) is not set up.",
-                               "See `aipb channel list`; set it up again or change CHANNELS in config.env."))
+            out.append(problem(f"channel-missing:{cid}", t("channel.missing.text", cid=cid),
+                               t("channel.missing.fix")))
     verified = []
     for cid in configured:
         try:
             notify.load(cid, L).validate()
         except util.AipbError as e:
-            out.append(problem(f"channel:{cid}", f"Channel {cid} is misconfigured: {e.message}",
-                               e.hint or f"Fix it with `aipb channel add {cid}`, then `aipb channel test {cid}`."))
+            out.append(problem(f"channel:{cid}", t("channel.bad.text", cid=cid, error=e.message),
+                               e.hint or t("channel.bad.fix", cid=cid)))
             continue
         h = hist.get(cid, {"ok": 0, "fail": 0, "why": ""})
         if h["fail"] > h["ok"] and now - h["fail"] < 14 * DAY:
-            out.append(problem(f"channel:{cid}", f"The last message on channel {cid} failed "
-                               f"({clock(h['fail'])}): {h['why'][:200]}",
-                               f"Check the credentials/guide, then `aipb channel test {cid}`."))
+            out.append(problem(f"channel:{cid}", t("channel.failed.text", cid=cid, when=clock(h["fail"]),
+                                                   why=h["why"][:200]), t("channel.failed.fix", cid=cid)))
             continue
         last_ok = max(h["ok"], float(st["verified"].get(cid, 0)))
         if last_ok and now - last_ok <= CHANNEL_VERIFY_AFTER:
             verified.append(cid)
             continue
-        res = notify.send([cid], "Self-check: channel test",
-                          "This is a real test message. Self-check sends one only when a channel has not "
-                          "been used successfully for 30 days. If you can read it, the channel works.",
-                          "info", source="self-check").get(cid, "no result")
+        res = notify.send([cid], t("channel.test.title"), t("channel.test.body"),
+                          "info", source="self-check").get(cid, t("channel.no_result"))
         if res == "ok":
             st["verified"][cid] = now
             verified.append(cid)
-            notes.append(f"sent a real test message on {cid} (not verified for 30 days)")
+            notes.append(t("channel.note.sent", cid=cid))
         else:
-            out.append(problem(f"channel:{cid}", f"The test message on channel {cid} failed: {res[:200]}",
-                               f"Fix the channel, then `aipb channel test {cid}`."))
-    notes.append(f"channels verified: {', '.join(verified) or 'none'}")
+            out.append(problem(f"channel:{cid}", t("channel.test_failed.text", cid=cid, result=res[:200]),
+                               t("channel.test_failed.fix", cid=cid)))
+    notes.append(t("channel.note.verified", list=", ".join(verified) or t("channel.none")))
     return out
 
 
 def check_ai(conf: dict, notes: list) -> list:
     if not conf["ai_test"]:
-        notes.append("Claude login: not tested (AI_TEST=off)")
+        notes.append(t("ai.note.off"))
         return []
     res = ai.ai_cli_test()
     reason = ai.mask(str(res.get("reason", "")))[:200]
     if res.get("ok"):
-        notes.append("Claude login works")
+        notes.append(t("ai.note.ok"))
         return []
     if res.get("enabled") is False:
-        notes.append("Claude login: not tested (AI is turned off in core.env)")
+        notes.append(t("ai.note.disabled"))
         return []
     if "budget" in reason:
-        notes.append("Claude login: not tested today (daily AI budget used up)")
+        notes.append(t("ai.note.budget"))
         return []
     if "not found" in reason.lower():
-        return [problem("ai", "Claude Code was not found on this server, so playbooks send plain alerts "
-                        "without the AI explanation.", "Ask the assistant to find or reinstall Claude Code, "
-                        "then run `aipb ai-test`.")]
-    return [problem("ai", "Claude Code can no longer answer by itself (the login has probably expired). "
-                    "Alerts still arrive, but without the AI explanation. "
-                    f"Detail: {reason or 'no answer'}",
-                    "Please open a terminal on the server as the user who owns AI Playbooks and run `claude` "
-                    "once to log in again (or run `claude setup-token` for a long-lived token). "
-                    "Then ask the assistant to run `aipb ai-test`.")]
+        return [problem("ai", t("ai.notfound.text"), t("ai.notfound.fix"))]
+    return [problem("ai", t("ai.login.text", detail=reason or t("ai.no_answer")), t("ai.login.fix"))]
 
 
 def check_heartbeat(conf: dict, st: dict, now: float) -> list:
     hb = st["heartbeat"]
     if conf["heartbeat"] and hb["last_fail"] > hb["last_ok"] and now - max(hb["last_ok"], 1) > DAY:
-        return [problem("heartbeat", "The heartbeat ping has failed for over a day "
-                        f"({hb['last_error']}). The outside service may now report this server as dead.",
-                        "Check that HEARTBEAT_URL is still correct and that the server can reach the internet.")]
+        return [problem("heartbeat", t("heartbeat.text", error=hb["last_error"]), t("heartbeat.fix"))]
     return []
 
 
@@ -460,11 +477,11 @@ def run_checks(L, conf: dict, st: dict, now: float) -> tuple:
     problems += check_ai(conf, notes)
     problems += check_heartbeat(conf, st, now)
     try:
-        notes.append(f"knowledge base: {len(kbmod.entries(L.root))} entries (pruned by the daily cleanup)")
+        notes.append(t("kb.note", n=len(kbmod.entries(L.root))))
     except Exception:
         pass
     if conf["heartbeat"]:
-        notes.append("heartbeat on")
+        notes.append(t("heartbeat.note"))
     return problems, notes
 
 
@@ -476,28 +493,23 @@ def fingerprint(problems: list) -> str:
 
 def problem_message(problems: list, now: float) -> dict:
     n = len(problems)
-    lines = []
-    for i, p in enumerate(problems, 1):
-        lines.append(f"{i}. {p['text']}\n   What to do: {p['fix']}")
-    body = "\n\n".join(lines) + f"\n\n{FIX_HINT}\nChecked {clock(now)}. I will not repeat this unchanged " \
-                                "list for 3 days."
+    lines = [t("problems.item", i=i, text=p["text"], fix=p["fix"]) for i, p in enumerate(problems, 1)]
+    body = "\n\n".join(lines) + "\n\n" + t("problems.footer", when=clock(now))
     sev = "critical" if any(p["sev"] == "critical" for p in problems) else "warning"
-    return {"title": f"SELF-CHECK: {n} problem{'s' if n != 1 else ''} with your assistant", "body": body,
+    return {"title": t("problems.title.one" if n == 1 else "problems.title.many", n=n), "body": body,
             "severity": sev, "kind": "problems"}
 
 
 def ok_message(notes: list, first: bool, now: float) -> dict:
-    head = ("Self-check is installed and working." if first else "All good this month.")
-    body = (f"{head} Nothing needs your attention.\n\n" + "\n".join(f"- {n}" for n in notes) +
-            f"\n\nChecked {clock(now)}. You get this note about once a month; silence otherwise means no problems.")
-    return {"title": "SELF-CHECK: installed and working" if first else "SELF-CHECK: all good",
+    head = t("ok.head.first" if first else "ok.head.monthly")
+    body = t("ok.body", head=head, notes="\n".join(f"- {n}" for n in notes), when=clock(now))
+    return {"title": t("ok.title.first" if first else "ok.title.monthly"),
             "body": body, "severity": "info", "kind": "ok"}
 
 
 def resolved_message(notes: list, now: float) -> dict:
-    return {"title": "SELF-CHECK: problems resolved",
-            "body": "Everything the self-check found earlier is fixed.\n\n" + "\n".join(f"- {n}" for n in notes) +
-                    f"\n\nChecked {clock(now)}.",
+    return {"title": t("resolved.title"),
+            "body": t("resolved.body", notes="\n".join(f"- {n}" for n in notes), when=clock(now)),
             "severity": "resolved", "kind": "resolved"}
 
 

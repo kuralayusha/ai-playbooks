@@ -20,6 +20,22 @@ only when it does not.
 - Optional heartbeat: pings an outside service every 10 minutes (free healthchecks.io works), so you hear
   when the **whole server** dies, the one thing nothing on the server can report. Guide: `core/guides/heartbeat.md`.
 
+## What you can change
+
+Just tell your assistant, in your own words. Examples:
+
+- "Run the daily check at 8 in the morning instead."
+- "Warn me when the disk is 80% full instead of 90%."
+- "Send problems to Telegram and email." (every message goes to every channel you select)
+- "Stop the monthly all-good note." / "Add an outside heartbeat, so I hear when the whole server dies."
+- "Use my own wording in the messages." (kept across updates)
+
+Anything that needs new behaviour is a small change to the script ("custom code"); it is marked as
+customized and kept across updates.
+
+Why it matters: part of the recommended starter set. It notices when the Claude login expires or a channel
+stops working, and its optional outside heartbeat tells you when the whole server died.
+
 **Install:** open Claude Code on your server and say: *"Install the self-check playbook from
 `<release>/playbooks/self-check` (read its INSTALL.md)."*
 

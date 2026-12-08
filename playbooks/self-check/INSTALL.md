@@ -27,6 +27,18 @@ Say this in your own words, short:
 > explanation and nobody notices. With it, the next morning you get: "Claude can no longer answer by
 > itself. Run `claude` once to log in again."
 
+Then say plainly what it really is (the `pitch` in `playbook.json`: a small script that checks once a day
+and tells you only when something is wrong, nothing more) and show 3-4 examples of what they can ask for
+(`customize` in `playbook.json`), for example: "check at 8 in the morning", "warn me at 80% disk instead of
+90%", "no monthly all-good note", "add an outside heartbeat". Say: **anything here can be changed later by
+just asking.** Settings are changed in config. A wish that needs new behaviour is a small change to the
+script ("custom code"): say it will be marked as customized and kept across updates.
+Say in one plain sentence: every message goes to EVERY channel they select, so pick channels they will
+actually see.
+Why it matters (say it, it is the reason to recommend this one first): it is part of the recommended
+starter set, because it notices when the Claude login expires or a channel stops working, and its optional
+outside heartbeat tells you when the whole server died. Without it, those failures stay silent.
+
 Be honest about three things:
 - **It uses no AI to write its messages.** The only AI contact is one fixed "reply OK" call per day to
   prove the login works (it counts as 1 of the daily AI calls). No data of yours is sent.

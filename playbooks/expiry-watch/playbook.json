@@ -4,6 +4,15 @@
   "version": "0.1.0",
   "core_min": "0.1.0",
   "description": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
+  "pitch": "A small script that looks at your website certificates, domain registrations and any dates you list by hand once a day, and reminds you before they run out. Nothing more: it does not renew domains or check that a site works.",
+  "customize": [
+    "Warn me 60, 30 and 7 days before instead.",
+    "Also watch mail.example.com on port 993 (or another domain).",
+    "Add my passport, which ends on 2029-08-15, and my API token that ends 2027-03-01.",
+    "Try to renew my Let's Encrypt certificates by itself when they get close (certbot, off by default).",
+    "Check at 18:00 instead of the morning (custom code: a small change to the schedule).",
+    "Send one weekly list of everything ending within 90 days instead of single warnings (custom code)."
+  ],
   "entry": "run.py",
   "schedule": {
     "cron": "23 7 * * *"

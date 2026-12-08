@@ -91,3 +91,11 @@ the real reason (port 80 closed, DNS changed, web server config). Reload the web
 date in the log is right and that the step was not already announced (`alerted` in state.json).
 
 Record any new problem and its fix in the knowledge base (manager skill).
+
+## Customizing
+
+When the user asks what can be changed, or wants something different, offer it: read `pitch` and `customize`
+in `playbook.json` and answer in their own words. Settings (HOSTS, DOMAINS, MANUAL, WARN_DAYS, CHANNELS,
+CERTBOT_RENEW) are changed in `config.env`; wording through `messages.json` in the playbook folder (keys from
+`messages/en.json`). A different check time or a weekly summary is "custom code": a small, marked change that is
+kept across updates; tell the user so before doing it. Every message goes to every channel in CHANNELS.

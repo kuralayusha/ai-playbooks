@@ -50,10 +50,17 @@
     },
     {
       "category": "other",
-      "customize": [],
+      "customize": [
+        "Warn me 60, 30 and 7 days before instead.",
+        "Also watch mail.example.com on port 993 (or another domain).",
+        "Add my passport, which ends on 2029-08-15, and my API token that ends 2027-03-01.",
+        "Try to renew my Let's Encrypt certificates by itself when they get close (certbot, off by default).",
+        "Check at 18:00 instead of the morning (custom code: a small change to the schedule).",
+        "Send one weekly list of everything ending within 90 days instead of single warnings (custom code)."
+      ],
       "id": "expiry-watch",
       "name": "Expiry watch",
-      "pitch": "",
+      "pitch": "A small script that looks at your website certificates, domain registrations and any dates you list by hand once a day, and reminds you before they run out. Nothing more: it does not renew domains or check that a site works.",
       "summary": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
       "version": "0.1.0"
     },
@@ -75,10 +82,17 @@
     },
     {
       "category": "other",
-      "customize": [],
+      "customize": [
+        "Run the daily check at 8 in the morning instead.",
+        "Warn me when the disk is 80% full instead of 90%.",
+        "Send problems to Telegram and email, or only to email.",
+        "Stop the monthly 'all good' note (or keep it).",
+        "Add an outside heartbeat so I hear when the whole server goes down.",
+        "Use my own wording in the messages (custom wording file, kept across updates)."
+      ],
       "id": "self-check",
       "name": "Self-check (watches the watchers)",
-      "pitch": "",
+      "pitch": "A small script that checks once a day that your assistant itself still works: that messages still reach you, that the server's scheduler is running, that Claude is still logged in, and that every playbook ran on time. It tells you only when something is wrong. Nothing more.",
       "summary": "Once a day checks that AI Playbooks itself still works: schedules, notification channels, Claude login, disk, logs and that every playbook still runs on time. Tells you only when something is wrong, plus a short monthly all-good note. Optional heartbeat so you learn when the whole server dies.",
       "version": "0.1.0"
     },

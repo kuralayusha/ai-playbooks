@@ -28,6 +28,15 @@ Say this in your own words, short:
 > Example: "HTTPS certificate shop.example.com: 14 days left. Automatic renewal seems set up on this
 > server, check that it really ran: sudo certbot certificates".
 
+Then say plainly what it really is (the `pitch` in `playbook.json`: a small script that looks at your
+certificates and domain dates once a day and reminds you before they run out, nothing more) and show 3-4
+examples of what they can ask for (`customize` in `playbook.json`), for example: "warn me 60, 30 and 7 days
+before", "also watch mail.example.com:993", "add my passport, ends 2029-08-15", "renew certbot certificates
+yourself". Say: **anything here can be changed later by just asking.** Settings are changed in config. A
+wish that needs new behaviour (a different check time, a weekly summary) is a small change to the script
+("custom code"): say it will be marked as customized and kept across updates.
+Say in one plain sentence: every message goes to EVERY channel they select.
+
 Be honest about the limits:
 - **No AI is used at all.** Messages are fixed text, so this works even if Claude Code is down, and
   nothing about your sites is sent to an AI provider.

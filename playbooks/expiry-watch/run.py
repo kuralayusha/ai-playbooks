@@ -41,6 +41,51 @@ DIAGNOSTICS = (("systemctl", "list-timers", "--no-pager", "--all"), ("certbot", 
 REMEDIATIONS = (("certbot", "renew", "--quiet"),)
 
 
+_T = None
+
+
+def t(key: str, **values) -> str:
+    """User-facing text in the user's language (messages/en.json, messages/<lang>.json, messages.json)."""
+    global _T
+    if _T is None:
+        try:
+            from aipb import i18n
+            _T = i18n.load() if os.environ.get("AIPB_PLAYBOOK_DIR") else i18n.load(os.path.dirname(os.path.abspath(__file__)))
+        except Exception:  # run outside aipb: English text from the catalog, with the user's own wording on top
+            _T = _Catalog(os.path.dirname(os.path.abspath(__file__)))
+    return _T(key, **values)
+
+
+def _user_catalog() -> dict:
+    """The user's own wording: messages.json in the playbook folder (it survives updates)."""
+    root = os.environ.get("AIPB_PLAYBOOK_DIR") or os.path.dirname(os.path.abspath(__file__))
+    try:
+        with open(os.path.join(root, "messages.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        return {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+class _Catalog:
+    """Minimal stand-in for aipb.i18n when the core library cannot be imported."""
+
+    def __init__(self, here: str):
+        self.data = {}
+        try:
+            with open(os.path.join(here, "messages", "en.json"), encoding="utf-8") as f:
+                self.data.update(json.load(f))
+        except (OSError, ValueError, AttributeError):
+            pass
+        self.data.update(_user_catalog())
+
+    def __call__(self, key: str, **values) -> str:
+        try:
+            return self.data[key].format(**values)
+        except (KeyError, IndexError, ValueError):
+            return self.data.get(key, key)
+
+
 class ConfigError(Exception):
     pass
 
@@ -171,15 +216,15 @@ def days_from_ts(expiry: float, now: float) -> int:
 
 
 def plural_days(n: int) -> str:
-    return "1 day" if n == 1 else f"{n} days"
+    return t("days.one" if n == 1 else "days.many", n=n)
 
 
 def when_text(days: int) -> str:
     if days < 0:
-        return f"expired {plural_days(-days)} ago"
+        return t("when.expired", days=plural_days(-days))
     if days == 0:
-        return "expires within the next 24 hours"
-    return f"expires in {plural_days(days)}"
+        return t("when.today")
+    return t("when.future", days=plural_days(days))
 
 
 # --- TLS -----------------------------------------------------------------------------------------
@@ -225,45 +270,43 @@ def _handshake(host: str, port: int, ctx: ssl.SSLContext, want_der: bool):
 
 
 def explain_verify_error(e: ssl.SSLCertVerificationError, host: str) -> tuple:
-    """-> (expired, problem sentence or ''). Expiry itself is reported through the date, not as a problem."""
+    """-> (expired, problem sentence or '', fix hint wanted). Expiry itself is reported through the date."""
     code, detail = getattr(e, "verify_code", 0), (getattr(e, "verify_message", "") or str(e)).rstrip(".")
     if code == 10 or "expired" in detail.lower():
-        return True, ""
+        return True, "", False
     if code in (18, 19) or "self-signed" in detail.lower() or "self signed" in detail.lower():
-        return False, (f"The certificate of {host} is self-signed, so it is not trusted by browsers and apps "
-                       "(they show a security warning).")
+        return False, t("tls.self_signed", host=host), True
     if code in (20, 21) or "issuer" in detail.lower():
-        return False, (f"The certificate chain of {host} is incomplete or its issuer is unknown (not trusted): the server "
-                       "probably does not send the intermediate certificate. Some browsers and many apps will refuse it.")
+        return False, t("tls.chain", host=host), True
     if code in (62, 64) or "hostname" in detail.lower() or "ip address mismatch" in detail.lower():
-        return False, f"The certificate does not belong to the name {host} ({detail}). Visitors get a warning."
+        return False, t("tls.name_mismatch", host=host, detail=detail), False
     if code == 9:
-        return False, f"The certificate of {host} is not valid yet ({detail}). Check the server clock and the certificate."
-    return False, f"The certificate of {host} is not trusted ({detail})."
+        return False, t("tls.not_yet", host=host, detail=detail), False
+    return False, t("tls.untrusted", host=host, detail=detail), False
 
 
 def describe_net_error(exc: BaseException, host: str, port: int) -> str:
     if isinstance(exc, socket.gaierror):
-        return f"Could not find the address of {host} (DNS lookup failed)."
+        return t("net.dns", host=host)
     if isinstance(exc, (socket.timeout, TimeoutError)):
-        return f"No answer from {host}:{port} within {TIMEOUT} seconds."
+        return t("net.timeout", host=host, port=port, seconds=TIMEOUT)
     if isinstance(exc, ConnectionRefusedError):
-        return f"{host}:{port} refused the connection: nothing is listening there."
+        return t("net.refused", host=host, port=port)
     if isinstance(exc, ssl.SSLError):
-        return f"The secure connection to {host}:{port} failed ({getattr(exc, 'reason', None) or exc}); it may not be a TLS port."
-    return f"Could not connect to {host}:{port}: {exc}."
+        return t("net.ssl", host=host, port=port, reason=getattr(exc, "reason", None) or exc)
+    return t("net.other", host=host, port=port, error=exc)
 
 
 def check_tls(host: str, port: int) -> dict:
     """-> {ok, expiry (epoch)|None, problem, error}."""
-    res = {"ok": False, "expiry": None, "problem": "", "error": ""}
+    res = {"ok": False, "expiry": None, "problem": "", "problem_hint": False, "error": ""}
     try:
         res["expiry"] = _handshake(host, port, ssl.create_default_context(), False)
         res["ok"] = True
         return res
     except ssl.SSLCertVerificationError as e:
-        expired, problem = explain_verify_error(e, host)
-        res["problem"] = problem
+        expired, problem, hint = explain_verify_error(e, host)
+        res["problem"], res["problem_hint"] = problem, hint
     except (OSError, ssl.SSLError) as e:
         res["error"] = describe_net_error(e, host, port)
         return res
@@ -276,7 +319,7 @@ def check_tls(host: str, port: int) -> dict:
         res["ok"] = True
     except Exception as e:
         res["error"] = describe_net_error(e, host, port) if isinstance(e, (OSError, ssl.SSLError)) \
-            else f"The certificate of {host} could not be read ({e})."
+            else t("tls.unreadable", host=host, error=e)
     return res
 
 
@@ -286,9 +329,7 @@ def check_rdap(domain: str, base: str) -> dict:
     """-> {ok, expiry, registrar, notice, error}. notice = 'nothing to look up' (not a failure)."""
     res = {"ok": False, "expiry": None, "registrar": "", "notice": "", "error": ""}
     if domain.endswith(".tr"):
-        res["notice"] = (f"No automatic date is available for .tr domains ({domain}): the Turkish registry has no "
-                         "public RDAP service. Add it as a manual date instead, e.g. in MANUAL: "
-                         f"{domain}=YYYY-MM-DD (the date shown in your registrar's panel).")
+        res["notice"] = t("rdap.tr", domain=domain)
         return res
     url = f"{base.rstrip('/')}/domain/{urllib.parse.quote(domain)}"
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/rdap+json, application/json"})
@@ -298,21 +339,19 @@ def check_rdap(domain: str, base: str) -> dict:
     except urllib.error.HTTPError as e:
         if e.code == 404:
             tld = domain.rsplit(".", 1)[-1]
-            res["notice"] = (f"No registration data found for {domain} through RDAP. Either the name is not "
-                             f"registered, or the registry for .{tld} does not offer RDAP. If the domain is yours, "
-                             f"add it as a manual date in MANUAL: {domain}=YYYY-MM-DD.")
+            res["notice"] = t("rdap.not_found", domain=domain, tld=tld)
         else:
-            res["error"] = f"The RDAP lookup for {domain} answered HTTP {e.code}; this is usually temporary."
+            res["error"] = t("rdap.http", domain=domain, code=e.code)
         return res
     except Exception as e:
-        res["error"] = f"The RDAP lookup for {domain} failed ({getattr(e, 'reason', e)}); this is usually temporary."
+        res["error"] = t("rdap.failed", domain=domain, error=getattr(e, "reason", e))
         return res
     for ev in data.get("events", []) if isinstance(data, dict) else []:
         if str(ev.get("eventAction", "")).lower() == "expiration" and ev.get("eventDate"):
             try:
                 res["expiry"] = parse_iso_time(ev["eventDate"])
             except ValueError as e:
-                res["error"] = f"The registry's expiry date for {domain} could not be read ({e})."
+                res["error"] = t("rdap.bad_date", domain=domain, error=e)
                 return res
     for ent in data.get("entities", []) if isinstance(data, dict) else []:
         if "registrar" in ent.get("roles", []):
@@ -323,8 +362,7 @@ def check_rdap(domain: str, base: str) -> dict:
             except (KeyError, IndexError, TypeError):
                 pass
     if res["expiry"] is None:
-        res["notice"] = (f"The registry answered for {domain} but publishes no expiry date (some registries hide it). "
-                         f"Add it as a manual date: {domain}=YYYY-MM-DD, from your registrar's panel.")
+        res["notice"] = t("rdap.no_expiry", domain=domain)
         return res
     res["ok"] = True
     return res
@@ -343,13 +381,13 @@ def run_allowed(argv: tuple, repair: bool = False, timeout: int = 120):
     if argv not in (REMEDIATIONS if repair else DIAGNOSTICS):
         raise ValueError(f"command not allowed: {argv}")
     if shutil.which(argv[0]) is None:
-        return None, f"{argv[0]} is not installed"
+        return None, t("run.not_installed", cmd=argv[0])
     cmd = (sudo_prefix() if argv[0] == "certbot" else []) + list(argv)
     env = dict(os.environ, PATH=os.environ.get("PATH", "") + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)
     except (OSError, subprocess.TimeoutExpired) as e:
-        return None, f"{argv[0]} could not run ({e.__class__.__name__})"
+        return None, t("run.failed", cmd=argv[0], error=e.__class__.__name__)
     return r.returncode, (r.stdout + r.stderr)
 
 
@@ -366,10 +404,10 @@ class Server:
             found = ""
             rc, out = run_allowed(DIAGNOSTICS[0])
             if rc == 0 and re.search(r"certbot|acme|lego|renew", out, re.I):
-                found = "a renewal timer (systemd)"
+                found = t("auto.timer")
             elif any(os.path.exists(p) for p in ("/etc/cron.d/certbot", "/etc/letsencrypt/renewal-hooks")) \
                     and shutil.which("certbot"):
-                found = "certbot with its cron job"
+                found = t("auto.cron")
             self._auto = found
         return self._auto
 
@@ -410,53 +448,40 @@ def severity_for(days: int) -> str:
 
 def tls_todo(host: str, local: bool, auto: str, days: int) -> str:
     if not local:
-        return (f"What to do: {host} is not this server, so it renews where it runs (your hosting provider, a CDN "
-                "such as Cloudflare, or another server of yours). Open that service's dashboard, renew or re-issue "
-                "the certificate, and check the site again afterwards.")
+        return t("todo.tls.remote", host=host)
     if auto:
-        extra = " With this little time left, it is probably failing." if days <= 14 else ""
-        return (f"What to do: automatic renewal seems set up on this server (found: {auto}), so this may fix itself. "
-                f"Check that it really ran: `sudo certbot certificates` shows the dates, "
-                f"`sudo certbot renew --dry-run` tests it.{extra} After a renewal the web server must reload "
-                "(e.g. `sudo systemctl reload nginx`).")
-    return (f"What to do: I found no automatic renewal on this server. If you use Let's Encrypt: `sudo certbot renew`, "
-            "then reload the web server (e.g. `sudo systemctl reload nginx`), and set up the automatic timer so "
-            "this does not repeat (ask me, I can do it with you). If the certificate came from a provider, "
-            "renew it in their dashboard and install the new files.")
+        return t("todo.tls.auto_late" if days <= 14 else "todo.tls.auto", auto=auto)
+    return t("todo.tls.none")
+
+
+def what_text(item: dict) -> str:
+    return t({"tls": "what.tls", "domain": "what.domain", "manual": "what.manual"}[item["kind"]], name=item["name"])
 
 
 def band_message(item: dict, days: int, expiry_text: str, todo: str, extra: str = "") -> tuple:
     """-> (severity, title, body)."""
     sev = severity_for(days)
-    label = {"tls": "HTTPS certificate", "domain": "Domain", "manual": ""}[item["kind"]]
-    name = item["name"]
-    what = f"{label} {name}".strip()
+    kind = item["kind"]
+    what = what_text(item)
     if days < 0:
-        title = f"EXPIRED: {what}"
-        consequence = {"tls": "Browsers show a security warning and many visitors cannot open the site.",
-                       "domain": "The website and email on it may already be down, and anyone can register the name "
-                                 "after the grace period.",
-                       "manual": "Whatever it is for may have stopped working."}[item["kind"]]
-        head = f"{what} {when_text(days)} (end date {expiry_text})."
+        title = t("band.title.expired", what=what)
+        consequence = t(f"band.consequence.expired.{kind}")
     else:
-        title = f"{what}: {plural_days(days) if days else 'less than 1 day'} left"
-        consequence = {"tls": "After that, browsers show a security warning and many visitors cannot open the site.",
-                       "domain": "After that, the website and email on it stop working and the name can be lost.",
-                       "manual": "After that it stops working."}[item["kind"]]
-        head = f"{what} {when_text(days)} (end date {expiry_text})."
+        title = t("band.title.left", what=what, left=plural_days(days) if days else t("days.less"))
+        consequence = t(f"band.consequence.{kind}")
+    head = t("band.head", what=what, when=when_text(days), date=expiry_text)
     body = "\n\n".join(p for p in (head + " " + consequence, extra, todo) if p)
     return sev, title, body
 
 
 def domain_todo(domain: str, registrar: str) -> str:
-    who = f"Your registrar seems to be {registrar}." if registrar else \
-        f"Not sure who your registrar is? Look it up: {ICANN_LOOKUP}{domain}"
-    return (f"What to do: log in to the company where you registered the name (your registrar), renew it for another "
-            f"year or more, and turn on auto-renew there. {who} Also check that the payment card saved there has not expired.")
+    who = t("todo.domain.who_known", registrar=registrar) if registrar else \
+        t("todo.domain.who_unknown", url=ICANN_LOOKUP + domain)
+    return t("todo.domain", who=who)
 
 
-MANUAL_TODO = ("What to do: renew or replace it before the date. Afterwards change the date here (edit MANUAL in the "
-               "settings, or ask me) so I keep watching the new one.")
+def manual_todo() -> str:
+    return t("todo.manual")
 
 
 # --- state ---------------------------------------------------------------------------------------
@@ -504,14 +529,13 @@ def decide(item: dict, s: dict, res: dict, conf: dict, now: float, server: Serve
     if res.get("notice"):                                            # nothing to look up: say so once
         s["fail_days"] = 0
         if s["notice_sent"] != res["notice"]:
-            out.append(("notice", "warning", f"Cannot check {name} automatically", res["notice"], ""))
+            out.append(("notice", "warning", t("notice.title", name=name), res["notice"], ""))
         return out
     if not res["ok"]:                                                # a failed check is only news after a few days
         s["fail_days"] += 1
         if s["fail_days"] >= FAILS_BEFORE_ALERT and not s["fail_sent"]:
-            out.append(("unreachable", "warning", f"Cannot check {name}",
-                        f"{res['error']}\nThis has failed {s['fail_days']} days in a row, so I cannot warn you about "
-                        "its end date. If it is gone for good, remove it from the settings.", ""))
+            out.append(("unreachable", "warning", t("unreachable.title", name=name),
+                        t("unreachable.body", error=res["error"], n=s["fail_days"]), ""))
         return out
     s["fail_days"], s["fail_sent"] = 0, False
 
@@ -524,20 +548,18 @@ def decide(item: dict, s: dict, res: dict, conf: dict, now: float, server: Serve
     s["expiry_id"] = expiry_id
 
     if s["renewed_pending"]:
-        out.append(("renewed", "resolved", f"RENEWED: {kind_label(item)}",
-                    f"{kind_label(item)} now ends on {expiry_text} ({plural_days(max(days, 0))} from now). "
-                    "The earlier warning no longer applies." + (f"\n{attempt_note}" if attempt_note else ""), ""))
+        out.append(("renewed", "resolved", t("renewed.title", what=what_text(item)),
+                    t("renewed.body", what=what_text(item), date=expiry_text, days=plural_days(max(days, 0)))
+                    + (f"\n{attempt_note}" if attempt_note else ""), ""))
         attempt_note = ""
 
     problem = res.get("problem", "")
     if problem and problem != s["problem_sent"]:
-        out.append(("problem", "critical", f"Certificate problem: {name}",
-                    problem + (" Fixing it usually means installing the full chain file (fullchain.pem) or a "
-                               "certificate from a recognised authority." if "chain" in problem or "self-signed" in problem
-                               else ""), ""))
+        out.append(("problem", "critical", t("problem.title", name=name),
+                    problem + (" " + t("problem.hint") if res.get("problem_hint") else ""), ""))
     elif not problem and s["problem_sent"]:
-        out.append(("problem_gone", "resolved", f"Certificate problem solved: {name}",
-                    f"The certificate of {name} is trusted again.", ""))
+        out.append(("problem_gone", "resolved", t("problem_gone.title", name=name),
+                    t("problem_gone.body", name=name), ""))
 
     band = due_band(days, conf["warn"])
     if band is not None and (s["alerted"] is None or band < s["alerted"]):
@@ -546,19 +568,14 @@ def decide(item: dict, s: dict, res: dict, conf: dict, now: float, server: Serve
         elif kind == "domain":
             todo = domain_todo(item["name"], res.get("registrar", ""))
         else:
-            todo = MANUAL_TODO
+            todo = manual_todo()
         sev, title, body = band_message(item, days, expiry_text, todo, attempt_note)
         link = ICANN_LOOKUP + item["name"] if kind == "domain" else ""
         out.append((f"band:{band}", sev, title, body, link))
     elif attempt_note and not any(k == "renewed" for k, *_ in out):
         sev = "resolved" if attempt_ok else severity_for(days)
-        out.append(("attempt", sev, f"Renewal attempt: {name}", attempt_note, ""))
+        out.append(("attempt", sev, t("attempt.title", name=name), attempt_note, ""))
     return out
-
-
-def kind_label(item: dict) -> str:
-    return {"tls": f"HTTPS certificate {item['name']}", "domain": f"Domain {item['name']}",
-            "manual": item["name"]}[item["kind"]]
 
 
 def ack(s: dict, kind: str, res: dict, message: str = "") -> None:
@@ -635,17 +652,11 @@ def try_renew(conf: dict, items: list, results: dict, state: dict, server: Serve
         again = run_check(it, now, server, "")
         if again["ok"] and again["expiry_id"] != before["expiry_id"]:
             results[it["key"]] = {**again, "local": True, "auto": before.get("auto", "")}
-            notes[it["key"]] = (True, "I ran `certbot renew --quiet` and the certificate was renewed: "
-                                f"it now ends on {again['text']}. Make sure the web server reloaded it "
-                                "(e.g. `sudo systemctl reload nginx`).")
+            notes[it["key"]] = (True, t("renew.ok", date=again["text"]))
         else:
-            why = f"it exited with an error ({tail})" if rc not in (0, None) else \
-                (f"it could not be started ({out})" if rc is None else
-                 "it finished without error but the certificate did not change (certbot only renews when a "
-                 "certificate is near its end and its settings are valid)")
-            notes[it["key"]] = (False, f"I tried `certbot renew --quiet` and it did not help: {why}. Next steps: run "
-                                "`sudo certbot renew` yourself and read the error; common causes are port 80 closed "
-                                "or a changed web server config. Ask me and I will go through it with you.")
+            why = t("renew.why.error", tail=tail) if rc not in (0, None) else \
+                (t("renew.why.nostart", output=out) if rc is None else t("renew.why.nochange"))
+            notes[it["key"]] = (False, t("renew.fail", why=why))
     return notes
 
 

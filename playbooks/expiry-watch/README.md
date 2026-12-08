@@ -24,6 +24,19 @@ itself. Check that it really ran: `sudo certbot certificates` shows the dates.
   command, at most once a day, always reported).
 - **No AI at all.** Fixed texts, deterministic, works without Claude Code. Optional history, off by default.
 
+## What you can change
+
+Just tell your assistant, in your own words. Examples:
+
+- "Warn me 60, 30 and 7 days before instead."
+- "Also watch mail.example.com on port 993." / "Add my passport, it ends on 2029-08-15."
+- "Renew my Let's Encrypt certificates yourself when they get close."
+- "Check at 18:00 instead of the morning." (custom code)
+- "Send me one weekly list instead of single warnings." (custom code)
+
+Every message goes to every channel you selected. Custom code is a small change to the script; it is marked as
+customized and kept across updates. Wording can be changed too (kept across updates).
+
 **Install:** open Claude Code on your server and say: *"Install the expiry-watch playbook from
 `<release>/playbooks/expiry-watch` (read its INSTALL.md)."*
 
