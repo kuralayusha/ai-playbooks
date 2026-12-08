@@ -176,6 +176,7 @@ def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
             reg["playbooks"][pid].update(version=new, previous_version=old, updated=now_iso())
             _maybe_fail("registry")
             write_json(L.registry, reg)
+            manager.sync_poll_schedule(L)  # the new version may have turned approvals on or off
         except BaseException as e:
             _restore_playbook(L, pid, bdir, old_cron, schedule_touched, shipped_before)
             msg = e.message if isinstance(e, AipbError) else f"{e.__class__.__name__}: {e}"

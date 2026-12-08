@@ -39,8 +39,11 @@ Just ask your assistant, in your own words. For example:
 - "Send the messages in Turkish" or "say it shorter" (every message is in a text file you can reword).
 - Another check time, or a backup type it does not know yet: a small change to the script (custom code).
 
-**Install:** open Claude Code on your server and say: *"Install the backup-guard playbook from
-`<release>/playbooks/backup-guard` (read its INSTALL.md)."*
+**Install:** open Claude Code on your server and say:
+
+```
+Install the backup-guard playbook from https://github.com/kuralayusha/ai-playbooks
+```
 
 **Honest limits:** an open test proves a backup is readable and complete, not that a full restore works: do a
 restore drill now and then. borg and restic repositories are not opened (only the age and size of the newest file

@@ -48,8 +48,11 @@ Just ask your assistant, in your own words. For example:
 Every message goes to every channel you selected. The Approve and Later buttons exist only in Telegram; with other
 channels only, you get the plan as text with the command to run yourself.
 
-**Install:** open Claude Code on your server and say: *"Install the disk-janitor playbook from
-`<release>/playbooks/disk-janitor` (read its INSTALL.md)."*
+**Install:** open Claude Code on your server and say:
+
+```
+Install the disk-janitor playbook from https://github.com/kuralayusha/ai-playbooks
+```
 
 Requirements: Linux server, Python 3.9+, AI Playbooks core with `approvals` for the buttons (plain-text plan
 otherwise). Some actions need root, or a `sudo` rule for the exact command; it tells you which.

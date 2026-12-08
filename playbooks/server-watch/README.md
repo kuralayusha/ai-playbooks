@@ -40,8 +40,11 @@ Just tell your assistant, in your own words, for example:
 - "Check every 10 minutes instead of every 5." (a small change to the script, marked as customized and kept
   across updates)
 
-**Install:** open Claude Code on your server and say: *"Install the server-watch playbook from
-`<release>/playbooks/server-watch` (read its INSTALL.md)."*
+**Install:** open Claude Code on your server and say:
+
+```
+Install the server-watch playbook from https://github.com/kuralayusha/ai-playbooks
+```
 
 **Honest limit:** a server cannot report its own death. Pair it with an outside check (the `uptime` playbook
 watching a public address, or an external service) if you need to know when the whole machine is gone.

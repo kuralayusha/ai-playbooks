@@ -32,8 +32,11 @@ Just tell your assistant, in your own words, for example:
 - "Check every 5 minutes instead of every minute." (a small change to the script, marked as customized and
   kept across updates)
 
-**Install:** open Claude Code on your server and say: *"Install the uptime playbook from
-`<release>/playbooks/uptime` (read its INSTALL.md)."*
+**Install:** open Claude Code on your server and say:
+
+```
+Install the uptime playbook from https://github.com/kuralayusha/ai-playbooks
+```
 
 **Honest limit:** a server cannot report its own death. If the machine running this goes offline, no
 alert can come from it. Add an external check that watches this server from the outside if that matters.

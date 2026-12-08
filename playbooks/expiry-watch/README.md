@@ -37,8 +37,11 @@ Just tell your assistant, in your own words. Examples:
 Every message goes to every channel you selected. Custom code is a small change to the script; it is marked as
 customized and kept across updates. Wording can be changed too (kept across updates).
 
-**Install:** open Claude Code on your server and say: *"Install the expiry-watch playbook from
-`<release>/playbooks/expiry-watch` (read its INSTALL.md)."*
+**Install:** open Claude Code on your server and say:
+
+```
+Install the expiry-watch playbook from https://github.com/kuralayusha/ai-playbooks
+```
 
 **Honest limits:** it reads end dates, it does not renew domains or check that a site works (use `uptime`).
 Domain lookups go through `rdap.org`, which learns which names you watch.

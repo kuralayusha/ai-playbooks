@@ -36,8 +36,11 @@ customized and kept across updates.
 Why it matters: part of the recommended starter set. It notices when the Claude login expires or a channel
 stops working, and its optional outside heartbeat tells you when the whole server died.
 
-**Install:** open Claude Code on your server and say: *"Install the self-check playbook from
-`<release>/playbooks/self-check` (read its INSTALL.md)."*
+**Install:** open Claude Code on your server and say:
+
+```
+Install the self-check playbook from https://github.com/kuralayusha/ai-playbooks
+```
 
 **Honest limit:** without the heartbeat, a dead server stays silent.
 

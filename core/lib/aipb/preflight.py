@@ -75,6 +75,16 @@ def _process_running(*names) -> bool:
     return False
 
 
+def _zone_data_ok() -> bool:
+    """True when Python can load a named time zone (zoneinfo needs the system tzdata or the tzdata package)."""
+    try:
+        import zoneinfo
+        zoneinfo.ZoneInfo("Europe/Berlin")
+        return True
+    except Exception:
+        return False
+
+
 def _timezone() -> str:
     if os.environ.get("TZ"):
         return os.environ["TZ"]
@@ -229,6 +239,15 @@ def run(network: list | None = None) -> dict:
         fs.append(finding("python-old", "blocker", f"Python {facts['python']} is too old; 3.9+ is needed.",
                           agent="Ask the user, then install a newer python3 with the system package manager.",
                           without="Nothing can be installed until Python is updated."))
+
+    if is_linux and not _zone_data_ok():
+        fs.append(finding("tzdata-missing", "warning",
+                          "This server has no time zone database, so playbooks that work with local times "
+                          "(daily-brief, reminders) cannot run.",
+                          agent="Ask the user, then install it: Debian/Ubuntu `apt-get install -y tzdata`; RHEL "
+                                "`dnf install -y tzdata`. Needs root or sudo. Then run preflight again.",
+                          human="If you have no root access, ask your server provider to install the tzdata package.",
+                          without="Everything else works; only playbooks that need local times are unavailable."))
 
     euid = os.geteuid() if hasattr(os, "geteuid") else -1
     facts["user"] = os.environ.get("USER") or str(euid)

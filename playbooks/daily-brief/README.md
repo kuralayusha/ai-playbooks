@@ -47,8 +47,11 @@ Anything below is one sentence to the assistant ("send it at 06:30", "only on we
 - **Language and wording:** `LANGUAGE` in `core.env`; your own words for any line in `messages.json`.
 - **Something new** (a stock price, a commute time): a small code change, which the assistant can make.
 
-**Install:** open Claude Code on your server and say: *"Install the daily-brief playbook from
-`<release>/playbooks/daily-brief` (read its INSTALL.md)."*
+**Install:** open Claude Code on your server and say:
+
+```
+Install the daily-brief playbook from https://github.com/kuralayusha/ai-playbooks
+```
 
 **Honest limits:** the calendar link is a secret anyone holding it can read; the brief cannot see calendars that
 forbid publishing; it cannot tell you the server itself died (see `self-check` and its heartbeat).

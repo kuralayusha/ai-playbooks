@@ -38,8 +38,11 @@ Each of these is one sentence to the assistant:
   own words for any line in `messages.json`.
 - **Something new** (only inside working hours, a checklist inside a reminder): a small code change.
 
-**Install:** open Claude Code on your server and say: *"Install the reminders playbook from
-`<release>/playbooks/reminders` (read its INSTALL.md)."*
+**Install:** open Claude Code on your server and say:
+
+```
+Install the reminders playbook from https://github.com/kuralayusha/ai-playbooks
+```
 
 **Honest limits:** reminders are only as reliable as your server, your phone and its silent mode; use a
 proper alarm for anything that must not be missed. Reminders are stored unencrypted on the server.
