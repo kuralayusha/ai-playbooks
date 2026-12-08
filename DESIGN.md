@@ -68,6 +68,7 @@ aipb ai-test                                         can the agent run headless 
 aipb kb add|find|prune|report ...                    knowledge base (§10)
 aipb update <playbook-dir> [--allow-downgrade]       update a playbook, keep settings (§14)
 aipb update-core <core-dir> [--allow-downgrade]      update core (§14)
+aipb export [--out F] [--playbook ID] [--json]       anonymized support bundle for a GitHub issue (§20)
 aipb poll                                            fetch Telegram button presses once (§18; cron runs it)
 ```
 
@@ -369,3 +370,35 @@ with `summary.write(status, line)` (reads `AIPB_PLAYBOOK_DIR`, atomic). `aipb st
 `summary` to each row (`status`, `line`, `updated`, `stale`; `null` when absent); `stale` is true when `updated` is
 older than 3 days or unreadable. Text output shows `[status] line`. The file lives in the playbook folder, so
 uninstall removes it.
+
+## 20. Customization flags and the support export (`custom.py`, `support.py`)
+
+It is the user's server: editing a playbook's files, or even its code, is allowed and never an error. Core only
+makes it visible, so a bug report can say what differs from the release.
+
+- **What shipped.** Install and update write `playbooks/<id>/shipped.json` (inside the journaled playbook folder,
+  so uninstall removes it): sha256 of every file copied from the release, the defaults of every question
+  (`HISTORY` included, secrets excluded), the names of secret questions, and a compressed copy of each small text
+  file (for diffs and merges). Installs from before this have no record: they are reported as "not tracked".
+- **State, computed on demand** (`custom.state`): `files_modified`, `files_removed`, `files_added` (in `code/` and
+  unexpected files beside it; `state`, `logs`, `data`, `config.env`, `summary.json`, `incidents.json`,
+  `state.json`, `RULES.md` are expected to change), `translations` (`messages/<lang>.json` that did not ship),
+  `custom_wording` (`messages.json`), `pending_merge`, `config_changed` (keys whose value differs from a question
+  default; keys of questions with no default are required answers, not tuning). Values are shown only for keys
+  that are not secret, not address-like (names such as `*_MAIL`, `*_URL`, `*_HOST`, `*_TOKEN`) and unchanged by
+  `kb.redact`. `custom` = any file modified, removed or added ("customized"); config-only differences are
+  `tuned`. Shown as a tag in `aipb list|status`, as `custom`, `tuned` and `customization` in `--json`, and as an
+  `info:` line (never an issue, exit code unchanged) in `aipb doctor`.
+- **Update never overwrites an edit.** A shipped file the user changed keeps the user's version; if the release
+  changed it too, the release version is saved as `<file>.new` and the update notes say, in plain words, which
+  files need a manual merge (the assistant does it, using `shipped.json`'s copy as the base). `playbook.json`
+  always takes the release's version (it drives schedule and settings); the user's is saved as `.mine`. Files
+  the user added are carried over. A legacy install (no record) gets its old code copied to `backup-<old>/code`.
+- **`aipb export`** writes one Markdown (or `--json`) bundle to stdout or `--out FILE` (0600): versions, OS,
+  scope, whether `claude` is found and a login file exists, each playbook's customization (hashes, a diff capped
+  at 200 lines per edited shipped file, setting names), channel types only, tagged cron lines with paths
+  shortened, doctor output, the last 30 lines of each `run.log`, and `kb report` for the 5 latest entries.
+  Pipeline: collect, `kb.redact` (with every value in `secrets/` and `config/channel-*.env` and the value of
+  address- or secret-like settings), then `ai.mask` over the whole bundle. Our own sha256 digests are set aside
+  for that last pass, so any other long hex string is still masked. The first line says it was made locally,
+  nothing was sent, and to read it before pasting. aipb never posts it.

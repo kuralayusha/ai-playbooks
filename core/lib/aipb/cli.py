@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from . import ai, approvals, channels, kb, manager, notify, preflight, reminders, update
+from . import ai, approvals, channels, kb, manager, notify, preflight, reminders, support, update
 from .util import AipbError, read_env
 
 
@@ -111,6 +111,7 @@ def build() -> argparse.ArgumentParser:
     p = sub.add_parser("ai-test", help="can Claude Code run headless from here?")
     p.add_argument("--json", action="store_true")
     _remind_parser(sub)
+    _export_parser(sub)
     return ap
 
 
@@ -183,6 +184,8 @@ def main(argv=None) -> int:
                             print(f"      {k}: {f[k]}")
                 _lines(f"  {k}: {v}" for k, v in sorted(res["facts"].items()))
             return 0 if res["ok"] else 2
+        if a.cmd == "export":
+            return _export(a)
         if a.cmd == "init":
             print(manager.init(a.scope, a.claude))
         elif a.cmd == "install":
@@ -200,7 +203,8 @@ def main(argv=None) -> int:
             else:
                 for r in rows:
                     last = f"last run {r['last_run']} (exit {r['last_rc']})" if r["last_run"] else "not run yet"
-                    print(f"{r['id']:<24} {r['version']:<8} history={r['history']:<8} {last}")
+                    tag = f"  - {'customized' if r['custom'] else 'tuned'}" if r["custom"] or r["tuned"] else ""
+                    print(f"{r['id']:<24} {r['version']:<8} history={r['history']:<8} {last}{tag}")
                     sm = r.get("summary")
                     if sm and a.cmd == "status":
                         print(f"  [{sm['status']}] {sm['line']}" + (" (stale)" if sm["stale"] else ""))
@@ -236,10 +240,12 @@ def main(argv=None) -> int:
             _lines(manager.gc() or ["Nothing to clean."])
         elif a.cmd == "doctor":
             issues = manager.doctor(a.verify_clean, a.fix_orphans)
+            info = [] if a.verify_clean else manager.doctor_info()
             if a.json:
-                _print_json({"ok": not issues, "issues": issues})
+                _print_json({"ok": not issues, "issues": issues, "info": info})
             else:
                 _lines(issues or ["All good."])
+                _lines(f"info: {i}" for i in info)
             return 0 if not issues or a.fix_orphans else 3
         elif a.cmd == "ai-test":
             res = ai.ai_cli_test()
@@ -304,4 +310,23 @@ def _remind(a) -> int:
     elif a.remind_cmd == "snooze":
         rec = reminders.snooze(a.id, a.minutes)
         print(f"Snoozed {a.id} until {reminders.describe_time(reminders.effective(rec), zone)}.")
+    return 0
+
+
+# --- support export (`aipb export`; logic in support.py) --------------------------------------------
+
+def _export_parser(sub) -> None:
+    p = sub.add_parser("export", help="anonymized support bundle for a GitHub issue; made locally, sent nowhere")
+    p.add_argument("--out", help="write to this file (mode 0600) instead of the screen")
+    p.add_argument("--playbook", help="only this playbook")
+    p.add_argument("--json", action="store_true")
+
+
+def _export(a) -> int:
+    text = support.make(a.playbook, a.json)
+    if a.out:
+        support.write_out(text, a.out)
+        print(f"Wrote {a.out} (only you can read it). Read it before you paste it into a GitHub issue.")
+    else:
+        sys.stdout.write(text)
     return 0

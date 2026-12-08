@@ -28,6 +28,7 @@ decide, run `aipb`, and fix problems.
 | Secret | ask the user to run `aipb secret set <name> <KEY>` in their own terminal |
 | Set up / fix a channel (email, telegram, ntfy, webhook) | read `references/channels.md` first |
 | Playbook asks for approval on the phone (Telegram buttons), `aipb poll` | read `references/approvals.md` first |
+| User reports a problem, or wants a change beyond the playbook's options, or an update left `*.new` files | read `references/support.md` first |
 
 Settings: `<root>/playbooks/<id>/config.env` (and `RULES.md` if the playbook has one). Edit them directly
 when the user asks for a change, then `aipb run <id>` to check it still works.
@@ -87,3 +88,12 @@ terminal (recommended, you never see it).
 - `aipb status [id] --json`: each row has `summary` (`status` ok|warn|problem|unknown, `line`, `updated`,
   `stale` = older than 3 days) when the playbook writes `<playbook dir>/summary.json`. Use it to answer "how is
   everything?" before reading any logs.
+
+## Problems and custom changes
+
+- **Something is broken and the user wants to report it:** offer `aipb export --out ~/aipb-export.md`, say what is
+  inside (versions, what they changed, log tails, anonymized), let them read it, then help file the GitHub issue.
+  Never post it yourself. Details: `references/support.md`.
+- **The user wants something the options don't cover:** that is fine, it's their server. Edit the playbook's files
+  (or code) as asked, tell them it will show as "customized" in `aipb status`, and that updates keep their edits
+  (a changed release file is saved next to theirs as `<file>.new`; offer to merge it).
