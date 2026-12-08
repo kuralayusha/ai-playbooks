@@ -1,4 +1,4 @@
-"""Language and look of the core's own messages: core text catalogs and notification icons. DESIGN.md §20.
+"""Language and look of the core's own messages: core text catalogs and notification icons. DESIGN.md §22.
 
     from aipb import style
     t = style.messages(L)                  # core texts in the user's language; L may be None

@@ -427,7 +427,7 @@ makes it visible, so a bug report can say what differs from the release.
   for that last pass, so any other long hex string is still masked. The first line says it was made locally,
   nothing was sent, and to read it before pasting. aipb never posts it.
 
-## 21. Language and look of notifications (`style.py`, `core/messages/`)
+## 22. Language and look of notifications (`style.py`, `core/messages/`)
 
 Scripts have no AI at run time, so texts must already exist in the user's language. `LANGUAGE` in
 `config/core.env` (`auto` = English; `aipb language show|set <code>|auto`, code checked by the `i18n.language`

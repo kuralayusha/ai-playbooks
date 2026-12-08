@@ -1,7 +1,7 @@
 # Language and look of notifications
 
 Scripts run without an AI, so every alert text must already exist in the user's language when it is sent.
-You provide that at install time. Design: DESIGN.md §20.
+You provide that at install time. Design: DESIGN.md §22.
 
 ## 1. Pick the language
 

@@ -1,4 +1,4 @@
-"""Optional runtime translation of outgoing messages (AI_TRANSLATE=on in core.env). DESIGN.md §20.
+"""Optional runtime translation of outgoing messages (AI_TRANSLATE=on in core.env). DESIGN.md §22.
 
 Catalogs cover the texts a playbook knows in advance. Texts with changing details (raw error output, names the
 playbook only learns at run time) stay in English unless the user turned this on. Then `notify.send` asks Claude
