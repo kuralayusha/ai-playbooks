@@ -98,19 +98,33 @@
     },
     {
       "category": "other",
-      "customize": [],
+      "customize": [
+        "Warn me earlier: at 75% full instead of 85% for disks.",
+        "Stop alerting about cloud-init.service, it has been broken since before I installed this.",
+        "Keep nginx and postgresql running, and restart nginx by itself if it crashes (only the services you name).",
+        "Only tell me if a problem lasts an hour, not 15 minutes.",
+        "Check every 10 minutes instead of every 5 (custom code)",
+        "Send one health summary every morning instead of instant alerts (custom code)"
+      ],
       "id": "server-watch",
       "name": "Server watch",
-      "pitch": "",
+      "pitch": "A small script that looks at your server's health every 5 minutes (processor, memory, disks, services) and messages you when something stays wrong, and again when it is fixed. By default it only looks; a service is restarted only if you allow that for that exact service.",
       "summary": "Watches your server's health every 5 minutes: CPU, memory, swap, disks, inodes, failed services, stuck processes and out-of-memory kills. Tells you once when something stays wrong, reminds you at growing intervals, and tells you when it is fixed. Optionally looks around read-only and explains the likely cause, and can restart services you name.",
       "version": "0.1.0"
     },
     {
       "category": "other",
-      "customize": [],
+      "customize": [
+        "Alert me after 5 failed checks instead of 3 (or on the very first one).",
+        "Add shop.example.com/health to the list, and stop watching the old blog.",
+        "Treat the answer 401 as working for my API, or require that the page contains the word \"Welcome\".",
+        "Pause all checks until Monday 08:00 while I do maintenance.",
+        "Check every 5 minutes instead of every minute (custom code)",
+        "Send everything but the shop as one morning summary, not instant alerts (custom code)"
+      ],
       "id": "uptime",
       "name": "Uptime alerts",
-      "pitch": "",
+      "pitch": "A small script that checks your websites every minute and sends you a message when one stops answering, a reminder while it stays down, and a message when it is back. Nothing more: it only looks, it never changes anything on your server.",
       "summary": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
       "version": "0.1.0"
     }
