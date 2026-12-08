@@ -41,6 +41,18 @@ class I18nTests(unittest.TestCase):
         self.assertEqual(t("down", name="a"), "🚨 a DOWN")
         self.assertEqual(t("plain"), "Hello")                       # broken custom text never breaks an alert
 
+    def test_installed_layout_catalogs_live_under_code(self):
+        d = tempfile.mkdtemp(prefix="i18n-inst-")
+        try:
+            put(os.path.join(d, "code", "messages", "en.json"), {"hi": "Hello {x}"})
+            put(os.path.join(d, "code", "messages", "tr.json"), {"hi": "Merhaba {x}"})
+            self.assertEqual(i18n.load(d, "tr")("hi", x="a"), "Merhaba a")
+            put(os.path.join(d, "messages.json"), {"hi": "Hey {x}"})
+            self.assertEqual(i18n.load(d, "tr")("hi", x="a"), "Hey a")
+            self.assertEqual(i18n.check(d), [])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_language_setting(self):
         env = os.path.join(self.d, "core.env")
         for raw, want in (("LANGUAGE=tr\n", "tr"), ("LANGUAGE=auto\n", "en"), ("", "en"), ("LANGUAGE=TR-tr\n", "tr-tr"),
