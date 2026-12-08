@@ -163,6 +163,60 @@ class UptimeTests(unittest.TestCase):
         write(os.path.join(self.s.root, "core", "lib", "aipb", "ai.py"), FAKE_AI)
         self.s.env["FAKE_AI_MODE"] = mode
 
+    # --- language ---------------------------------------------------------------------------------
+
+    def set_language(self, code):
+        core_env = os.path.join(self.s.root, "config", "core.env")
+        old = read(core_env) if os.path.exists(core_env) else ""
+        write(core_env, "".join(ln + "\n" for ln in old.splitlines() if not ln.startswith("LANGUAGE=")) + f"LANGUAGE={code}\n")
+
+    def go_down(self):
+        self.install(FAILURES_BEFORE_ALERT="1")
+        self.site.set("/", 503)
+        self.run_at(T0)
+        return self.sent()
+
+    def test_catalogs_are_complete(self):
+        from aipb import i18n
+        self.assertEqual(i18n.check(UPTIME), [])
+
+    def test_turkish_language_sends_turkish(self):
+        self.set_language("tr")
+        msgs = self.go_down()
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("KAPALI: 127.0.0.1", msgs[0]["title"])
+        self.assertIn("çalışmıyor", msgs[0]["message"])
+        self.assertIn("HTTP 503 (Service Unavailable) yanıtı verdi", msgs[0]["message"])
+        self.site.set("/", 200, "ok")
+        self.run_at(T0 + 5 * MIN)
+        self.assertIn("DÜZELDİ", self.sent()[1]["title"])
+        self.assertIn("5 dk kapalıydı", self.sent()[1]["title"])
+
+    def test_broken_translation_falls_back_to_english(self):
+        self.set_language("tr")
+        self.install(FAILURES_BEFORE_ALERT="1")
+        path = os.path.join(self.pdir, "code", "messages", "tr.json")
+        cat = json.loads(read(path))
+        cat["down.title"] = "KAPALI: {isim}"          # wrong placeholder
+        write(path, json.dumps(cat, ensure_ascii=False))
+        self.site.set("/", 503)
+        self.run_at(T0)
+        msg = self.sent()[0]
+        self.assertIn("DOWN: 127.0.0.1", msg["title"])    # this one message is English
+        self.assertIn("çalışmıyor", msg["message"])       # the rest stays Turkish
+
+    def test_user_wording_wins_over_every_language(self):
+        self.set_language("tr")
+        self.install(FAILURES_BEFORE_ALERT="1")
+        write(os.path.join(self.pdir, "messages.json"), json.dumps({"down.title": "The shop is dead: {name}"}))
+        self.site.set("/", 503)
+        self.run_at(T0)
+        self.assertIn("The shop is dead: 127.0.0.1", self.sent()[0]["title"])
+
+    def test_english_is_the_default(self):
+        msgs = self.go_down()
+        self.assertIn("DOWN: 127.0.0.1", msgs[0]["title"])
+
     # --- alerting ------------------------------------------------------------------------------
 
     def test_alert_only_at_threshold_and_only_once(self):
