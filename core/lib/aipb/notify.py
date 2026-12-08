@@ -9,7 +9,12 @@ import json
 import os
 import uuid
 
-from . import channels, layout, quiet, style, translate
+from . import channels, layout, quiet, style
+
+try:  # optional: a missing or broken AI module must never stop an alert
+    from . import translate
+except Exception:  # noqa: BLE001
+    translate = None
 from .layout import Layout
 from .util import AipbError, LockBusy, atomic_write, file_lock, now_iso, read_env, write_env
 
@@ -113,7 +118,11 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
                 return {cid: "held" for cid in channel_ids}
         else:
             _flush_quietly(L)  # first send after quiet hours ended
-    title2, body2 = translate.apply(L, msg.title, msg.body, source, severity)  # AI_TRANSLATE=on only; else unchanged
+    try:
+        # AI_TRANSLATE=on only; otherwise unchanged. Any failure sends the original text.
+        title2, body2 = translate.apply(L, msg.title, msg.body, source, severity) if translate else (msg.title, msg.body)
+    except Exception:  # noqa: BLE001
+        title2, body2 = msg.title, msg.body
     if (title2, body2) != (msg.title, msg.body):
         msg = channels.Message(title2, body2, severity, link, host=msg.host)
     results = {}
