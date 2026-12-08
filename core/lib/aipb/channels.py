@@ -15,10 +15,11 @@ import urllib.error
 import urllib.request
 from email.message import EmailMessage
 
+from . import style
 from .util import AipbError
 
 SEVERITIES = ("info", "warning", "critical", "resolved")
-ICON = {"info": "ℹ️", "warning": "🟠", "critical": "🔴", "resolved": "🟢"}
+ICON = style.DEFAULT_ICON  # the default map; the live symbol comes from style.icon() (ICONS / ICON_* in core.env)
 
 
 class ChannelError(AipbError):
@@ -35,7 +36,7 @@ class Message:
     def text(self, limit: int = 4000) -> str:
         """Plain text for chat-like channels, cut to the channel's limit."""
         foot = f"\n\n— {self.host} · ai-playbooks"
-        head = f"{ICON[self.severity]} {self.title}"
+        head = style.with_icon(self.severity, self.title)
         body = f"\n\n{self.body}" if self.body else ""
         link = f"\n\n{self.link}" if self.link else ""
         full = head + body + link + foot
@@ -103,7 +104,7 @@ class Email(Channel):
     def send(self, msg: Message) -> None:
         c = self.cfg
         m = EmailMessage()
-        m["Subject"] = f"{ICON[msg.severity]} [{msg.host}] {msg.title}"
+        m["Subject"] = style.with_icon(msg.severity, f"[{msg.host}] {msg.title}")
         m["From"] = c.get("MAIL_FROM") or c["SMTP_USER"]
         m["To"] = c["MAIL_TO"]
         m.set_content(msg.text(limit=100_000))

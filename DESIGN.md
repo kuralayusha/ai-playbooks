@@ -426,3 +426,22 @@ makes it visible, so a bug report can say what differs from the release.
   address- or secret-like settings), then `ai.mask` over the whole bundle. Our own sha256 digests are set aside
   for that last pass, so any other long hex string is still masked. The first line says it was made locally,
   nothing was sent, and to read it before pasting. aipb never posts it.
+
+## 21. Language and look of notifications (`style.py`, `core/messages/`)
+
+Scripts have no AI at run time, so texts must already exist in the user's language. `LANGUAGE` in
+`config/core.env` (`auto` = English; `aipb language show|set <code>|auto`, code checked by the `i18n.language`
+pattern) selects it. The core's own texts (incident lifecycle, quiet-hours digest, approval buttons and results,
+test message, quiet-hours and legend wording, duration units) live in `core/messages/en.json` plus shipped
+`tr`, `de`, `es`; `style.messages(L)` loads them with `i18n.load(<core dir>)`, which is `<root>/core` once
+installed. English output is the catalog text itself, so it stays identical. Missing keys or broken translations
+fall back to English (`i18n.py`). Playbooks keep their own catalogs in `<playbook>/code/messages/`; the assistant
+translates them at install time (`core/skill/references/language-and-style.md`). `aipb i18n check [id|--all]`
+prints plain-language problems (exit 1 if any); `aipb doctor` adds a non-blocking note with the number of
+untranslated messages.
+
+Severity symbols come from `style.icon()`: `ICONS=default|plain|off` plus `ICON_INFO|WARNING|CRITICAL|RESOLVED`
+overrides in `core.env` (a non-empty override wins in every style; `plain` = translated tags such as `[WARNING]`).
+Chat text and email subjects use the same function. `aipb icons show|set|style|reset` edits them,
+`aipb legend` prints one plain line per severity from the CURRENT settings, in the user's language, and
+`aipb channel test` points the assistant to it so the user learns the symbols at welcome time.

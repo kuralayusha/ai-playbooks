@@ -12,6 +12,7 @@ import os
 import re
 import time
 
+from . import style
 from .layout import Layout
 from .util import AipbError, read_env, write_env
 
@@ -88,19 +89,20 @@ def set_hours(L: Layout, start: str, end: str) -> str:
     env = read_env(L.core_env)
     env["QUIET_START"], env["QUIET_END"] = fmt(a), fmt(b)
     write_env(L.core_env, env)
-    return f"Quiet hours {fmt(a)}-{fmt(b)}: only critical messages go out; the rest arrives as one digest after."
+    return style.messages(L)("quiet.set", start=fmt(a), end=fmt(b))
 
 
 def off(L: Layout) -> str:
     env = read_env(L.core_env)
     env["QUIET_START"] = env["QUIET_END"] = ""
     write_env(L.core_env, env)
-    return "Quiet hours are off."
+    return style.messages(L)("quiet.off")
 
 
 def show(L: Layout) -> str:
     s = settings(L)
+    t = style.messages(L)
     if not s["on"]:
-        return "Quiet hours are off."
-    tz = s["tz"] or "server local time"
-    return f"Quiet hours {fmt(s['start'])}-{fmt(s['end'])} ({tz}); {'quiet now' if is_quiet(L) else 'not quiet now'}."
+        return t("quiet.off")
+    return t("quiet.show", start=fmt(s["start"]), end=fmt(s["end"]), tz=s["tz"] or t("quiet.tz_local"),
+             state=t("quiet.state_now" if is_quiet(L) else "quiet.state_not"))

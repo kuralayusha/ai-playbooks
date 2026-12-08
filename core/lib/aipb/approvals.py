@@ -19,7 +19,7 @@ import re
 import secrets
 
 from . import channels as _channels
-from . import layout, notify
+from . import layout, notify, style
 from .layout import Layout
 from .util import AipbError, LockBusy, file_lock, read_json, write_json
 
@@ -28,7 +28,6 @@ MAX_TTL_MINUTES = 24 * 60
 KEEP_DECIDED_DAYS = 7
 MAX_ENTRIES = 500
 ACTION_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-TOAST_EXPIRED = "Expired or already used"
 DECISIONS = ("approved", "dismissed", "expired")
 VERB = {"a": "approved", "d": "dismissed"}
 
@@ -126,7 +125,7 @@ def _expire(state: dict, t: datetime.datetime) -> None:
 
 
 def _text(r: dict, result: str) -> str:
-    return f"{_channels.ICON['warning']} {r['title']}\n\n{result}"
+    return f"{style.with_icon('warning', r['title'])}\n\n{result}"
 
 
 # --- public contract --------------------------------------------------------------------------
@@ -149,6 +148,7 @@ def request(playbook_id: str, action_id: str, title: str, detail: str = "", *,
         ch = _telegram(L)
         if not ch:
             return ""
+        msgs = style.messages(L)
         t = _now(now)
         with _State(L) as s:
             _prune(s.state, t)
@@ -158,9 +158,9 @@ def request(playbook_id: str, action_id: str, title: str, detail: str = "", *,
             expires = t + datetime.timedelta(minutes=ttl)
             r = {"playbook": playbook_id, "action_id": action_id, "title": str(title)[:200].strip(),
                  "status": "pending", "created": _iso(t), "expires": _iso(expires), "consumed": False}
-            body = (f"{str(detail).strip()}\n\n" if str(detail).strip() else "") + f"Valid until {_clock(expires)}."
+            body = (f"{str(detail).strip()}\n\n" if str(detail).strip() else "") + msgs("approval.valid_until", time=_clock(expires))
             res = ch.send_with_buttons(_channels.Message(r["title"], body, "warning"),
-                                       [[("✅ Approve", f"{token}.a"), ("⏳ Later", f"{token}.d")]])
+                                       [[("✅ " + msgs("approval.approve"), f"{token}.a"), ("⏳ " + msgs("approval.later"), f"{token}.d")]])
             r["message_id"] = (res or {}).get("message_id")
             s.state["requests"][token] = r
             s.save()
@@ -221,7 +221,7 @@ def _poll(L: Layout, ch, s: _State, t: datetime.datetime) -> int:
         _expire(state, t)
         for r in state["requests"].values():
             if r.pop("edit", False):
-                _best_effort(ch.edit_message, r.get("message_id"), _text(r, "⌛ Expired"))
+                _best_effort(ch.edit_message, r.get("message_id"), _text(r, "⌛ " + style.messages(L)("approval.expired")))
         for u in ch.get_updates(int(state["offset"])):
             state["offset"] = max(int(state["offset"]), int(u.get("update_id", 0)) + 1)
             cq = u.get("callback_query")
@@ -246,14 +246,15 @@ def _callback(L: Layout, ch, state: dict, cq: dict, t: datetime.datetime) -> int
     r = state["requests"].get(token) if verb in VERB else None
     if r is None or r["status"] != "pending" or r.get("message_id") not in (None, msg.get("message_id")):
         _log(L, "ignored: unknown, used, expired or mismatched token")
-        _best_effort(ch.answer_callback, cid, TOAST_EXPIRED)
+        _best_effort(ch.answer_callback, cid, style.messages(L)("approval.toast_expired"))
         return 0
     decision = VERB[verb]
     r.update(status=decision, decided_at=_iso(t), closed=_iso(t))
     _log(L, f"{decision} {r['playbook']}/{r['action_id']}")
-    shown = f"✅ Approved at {_clock(t)}" if decision == "approved" else "⏳ Dismissed"
-    _best_effort(ch.answer_callback, cid, shown[2:])
-    _best_effort(ch.edit_message, r.get("message_id"), _text(r, shown))
+    msgs = style.messages(L)
+    shown = msgs("approval.approved_at", time=_clock(t)) if decision == "approved" else msgs("approval.dismissed")
+    _best_effort(ch.answer_callback, cid, shown)
+    _best_effort(ch.edit_message, r.get("message_id"), _text(r, ("✅ " if decision == "approved" else "⏳ ") + shown))
     return 1
 
 

@@ -114,6 +114,7 @@ def build() -> argparse.ArgumentParser:
     _name_parser(sub)
     _catalog_parser(sub)
     _export_parser(sub)
+    _style_parser(sub)
     return ap
 
 
@@ -228,6 +229,8 @@ def main(argv=None) -> int:
             res = notify.flush_held()
             print(f"{res['status']}: {res.get('count', 0)} held message(s)")
             return 0 if res["status"] != "failed" else 5
+        elif a.cmd in STYLE_CMDS:
+            return _style_cmd(a)
         elif a.cmd == "remind":
             return _remind(a)
         elif a.cmd == "name":
@@ -246,7 +249,7 @@ def main(argv=None) -> int:
             _lines(manager.gc() or ["Nothing to clean."])
         elif a.cmd == "doctor":
             issues = manager.doctor(a.verify_clean, a.fix_orphans)
-            info = [] if a.verify_clean else manager.doctor_info()
+            info = [] if a.verify_clean else manager.doctor_info() + manager.i18n_notes(manager.require_root())
             if a.json:
                 _print_json({"ok": not issues, "issues": issues, "info": info})
             else:
@@ -316,6 +319,60 @@ def _remind(a) -> int:
     elif a.remind_cmd == "snooze":
         rec = reminders.snooze(a.id, a.minutes)
         print(f"Snoozed {a.id} until {reminders.describe_time(reminders.effective(rec), zone)}.")
+    return 0
+
+
+# --- language, icons, legend, translations (`aipb language|icons|legend|i18n`; logic in style.py) --
+
+STYLE_CMDS = ("language", "icons", "legend", "i18n")
+
+
+def _style_parser(sub) -> None:
+    p = sub.add_parser("language", help="the language of notifications: show | set <code> | auto")
+    p.add_argument("action", nargs="?", default="show", choices=("show", "set", "auto", "translate"))
+    p.add_argument("code", nargs="?", help="for set: e.g. tr, de, es, fr, pt-br; for translate: on | off "
+                                           "(Claude translates messages with changing details each time)")
+    p = sub.add_parser("icons", help="symbols in front of notifications: show | set <severity> <icon> | "
+                                     "style default|plain|off|reset | reset")
+    p.add_argument("action", nargs="?", default="show", choices=("show", "set", "style", "reset"))
+    p.add_argument("args", nargs="*", help="set: <info|warning|critical|resolved> <icon>; style: <name>")
+    sub.add_parser("legend", help="what each notification symbol means, in the user's language")
+    p = sub.add_parser("i18n", help="translation checks")
+    p.add_argument("action", choices=("check",))
+    p.add_argument("id", nargs="?", help="playbook id; without it the core is checked")
+    p.add_argument("--all", action="store_true", help="the core and every installed playbook")
+
+
+def _style_cmd(a) -> int:
+    from . import style
+    if a.cmd == "i18n":
+        problems = manager.i18n_check(a.id, a.all)
+        _lines(problems or ["All messages are translated and consistent."])
+        return 1 if problems else 0
+    L = manager.require_root()
+    if a.cmd == "legend":
+        _lines(style.legend_lines(L))
+    elif a.cmd == "language" and a.action == "translate":
+        if a.code not in ("on", "off"):
+            raise AipbError("Usage: aipb language translate on|off")
+        from . import translate
+        print(translate.set_enabled(L, a.code == "on"))
+    elif a.cmd == "language":
+        if a.action == "set" and not a.code or a.action != "set" and a.code:
+            raise AipbError("Usage: aipb language show | set <code> | auto", "Example: aipb language set tr")
+        print(style.language_set(L, "auto" if a.action == "auto" else a.code) if a.action != "show"
+              else style.language_show(L))
+    else:
+        want = {"show": 0, "set": 2, "style": 1, "reset": 0}[a.action]
+        if len(a.args) != want:
+            raise AipbError("Usage: aipb icons show | set <severity> <icon> | style default|plain|off|reset | reset",
+                            "Example: aipb icons set critical 🚨")
+        if a.action == "show":
+            _lines(style.show_lines(L))
+        elif a.action == "set":
+            print(style.set_icon(L, *a.args))
+        else:
+            print(style.set_style(L, a.args[0] if a.action == "style" else "reset"))
     return 0
 
 

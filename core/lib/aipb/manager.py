@@ -571,3 +571,48 @@ def ai_test() -> dict:
                         "token. Then run `aipb ai-test` again.")
         res["without"] = "Alerts are sent as plain text, without the AI's diagnosis or summary."
     return res
+
+
+# --- language, icons, translations (A2; logic in style.py and i18n.py) -----------------------------
+
+def catalog_dir(L: Layout, pid: str) -> str:
+    """Folder whose messages/ holds a playbook's catalogs: its code folder (where install puts them)."""
+    for d in (L.pb(pid, "code"), L.pb(pid)):
+        if os.path.isfile(os.path.join(d, "messages", "en.json")):
+            return d
+    return L.pb(pid, "code")
+
+
+def i18n_check(target: str | None, every: bool = False) -> list:
+    """Plain-language catalog problems: `target` = playbook id, None = the core; every = core + all playbooks."""
+    from . import i18n, style
+    L = require_root()
+    reg = read_json(L.registry)
+    if target and target not in reg["playbooks"]:
+        raise AipbError(f"{target} is not installed.", "See `aipb list`.")
+    out = []
+    if every or not target:
+        out += [f"core: {p}" for p in style.check_core()]
+    for pid in sorted(reg["playbooks"] if every else ([target] if target else [])):
+        out += [f"{pid}: {p}" for p in i18n.check(catalog_dir(L, pid))]
+    return out
+
+
+def i18n_notes(L: Layout) -> list:
+    """Non-blocking notes for `aipb doctor`: messages missing in the chosen language (English is used)."""
+    from . import i18n
+    lang = i18n.language(L.core_env)
+    if lang == "en":
+        return []
+    dirs = [layout.SOURCE_CORE] + [catalog_dir(L, pid) for pid in read_json(L.registry)["playbooks"]]
+    total = 0
+    for d in dirs:
+        en = i18n._read_json(os.path.join(d, "messages", "en.json"))
+        have = {}
+        for code in dict.fromkeys([lang.split("-")[0], lang]):
+            have.update(i18n._read_json(os.path.join(d, "messages", f"{code}.json")))
+        total += len(set(en) - set(have))
+    if not total:
+        return []
+    return [f"{total} message(s) are not translated to '{lang}' yet; English is used for them. "
+            "Ask the assistant to translate them (references/language-and-style.md)."]
