@@ -23,6 +23,12 @@ Say this in your own words, short:
 > Example: your nightly database dump silently stops after a disk fills up. Two mornings later you read
 > "Backup too old: db (newest is 49 h old, limit 26 h)". Without this you would find out on restore day.
 
+Then say what it really is, in plain words (its `pitch` in `playbook.json`): "A small script that looks at the
+backups you already have every morning and once a week opens the newest one to prove it is readable. It makes no
+backups and changes nothing." Give 3-4 examples from its `customize` list, e.g. "you can tell me the dump may be 30
+hours old", "move the test to another day", "change the wording or language of the messages". Add: "Anything here can be
+changed later by just asking me." Say which examples are small code changes (marked "custom code") rather than settings.
+
 Be honest about the limits:
 - **Files are only read.** Nothing is extracted, moved, repaired or deleted; backups are never modified. The only
   places it touches are the paths you list (below) and its own folder in the assistant's data. Symlinks that lead
@@ -92,6 +98,7 @@ dry run of the open test on it (run step 6 once). Names must be unique; a path m
 
 **Where alerts go (CHANNELS, required).** `<aipb> channel list`; if none, set one up (manager skill,
 `references/channels.md`). Recommend a phone push channel.
+Every message goes to EVERY channel the user selects here, so choose only the ones they will actually read.
 
 **Open-test day (OPEN_TEST_DAY, default sunday).**
 

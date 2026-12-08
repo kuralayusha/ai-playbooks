@@ -4,6 +4,15 @@
   "version": "0.1.0",
   "core_min": "0.1.0",
   "description": "Does a backup exist, is it fresh, and does it actually open? Every day it checks that the newest backup you name is recent and not suspiciously small; once a week it opens each one (read-only, nothing is extracted) to prove it is not corrupt. It never makes or changes backups.",
+  "pitch": "A small script that looks at the backups you already have every morning and once a week opens the newest one to prove it is readable. It makes no backups and changes nothing.",
+  "customize": [
+    "Tell me how old each backup may be and how small is too small, in your words: \"the database dump may be 30 hours old, and under 20 MB is wrong\".",
+    "Add, rename or remove a backup to watch: any file, folder or pattern like /var/backups/site-*.tar.gz.",
+    "Move the weekly open test to another day, run it every day, or switch it off.",
+    "Turn the weekly \"all fine\" message on or off.",
+    "Change the wording of any message, or its language (messages.json / the LANGUAGE setting).",
+    "Check at another time of day, or for a kind of backup it does not know yet (custom code: a small change to the script)."
+  ],
   "entry": "run.py",
   "schedule": {
     "cron": "41 6 * * *"

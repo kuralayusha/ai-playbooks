@@ -28,6 +28,17 @@ RESOLVED: Backup too old: db (after 1 d 4 h)
   permissions); it is text only and never blocks the alert.
 - Your assistant helps you find the backups you already have (read-only look at the usual folders and cron jobs).
 
+## What you can change
+
+Just ask your assistant, in your own words. For example:
+
+- "The database dump may be 30 hours old, and under 20 MB is wrong." (age and size limits per backup)
+- "Also watch /srv/photos-backup/*.zip." (add, rename or remove a backup)
+- "Run the weekly open test on Saturday", or every day, or never.
+- "Don't send the weekly all-fine message."
+- "Send the messages in Turkish" or "say it shorter" (every message is in a text file you can reword).
+- Another check time, or a backup type it does not know yet: a small change to the script (custom code).
+
 **Install:** open Claude Code on your server and say: *"Install the backup-guard playbook from
 `<release>/playbooks/backup-guard` (read its INSTALL.md)."*
 
