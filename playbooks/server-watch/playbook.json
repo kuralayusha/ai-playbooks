@@ -10,8 +10,8 @@
     "Stop alerting about cloud-init.service, it has been broken since before I installed this.",
     "Keep nginx and postgresql running, and restart nginx by itself if it crashes (only the services you name).",
     "Only tell me if a problem lasts an hour, not 15 minutes.",
-    "Check every 10 minutes instead of every 5 (custom code: a small change to the schedule; it will be marked as customized and kept across updates)",
-    "Send one health summary every morning instead of instant alerts (custom code: a small change to the script; it will be marked as customized and kept across updates)"
+    "Check every 10 minutes instead of every 5 (custom code)",
+    "Send one health summary every morning instead of instant alerts (custom code)"
   ],
   "entry": "run.py",
   "schedule": {

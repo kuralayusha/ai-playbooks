@@ -10,8 +10,8 @@
     "Add shop.example.com/health to the list, and stop watching the old blog.",
     "Treat the answer 401 as working for my API, or require that the page contains the word \"Welcome\".",
     "Pause all checks until Monday 08:00 while I do maintenance.",
-    "Check every 5 minutes instead of every minute (custom code: a small change to the schedule; it will be marked as customized and kept across updates)",
-    "Collect everything except the shop into one morning summary instead of instant alerts (custom code: a small change to the script; it will be marked as customized and kept across updates)"
+    "Check every 5 minutes instead of every minute (custom code)",
+    "Send everything but the shop as one morning summary, not instant alerts (custom code)"
   ],
   "entry": "run.py",
   "schedule": {

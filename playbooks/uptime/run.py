@@ -58,18 +58,10 @@ class _Fallback:
 
 
 def _load_messages():
-    here = os.path.dirname(os.path.abspath(__file__))     # installed: <playbook>/code, the catalogs are here
-    pdir = os.environ.get("AIPB_PLAYBOOK_DIR") or here    # installed: <playbook>, the user's messages.json is here
+    here = os.path.dirname(os.path.abspath(__file__))
     try:
         from aipb import i18n
-        msgs = i18n.load(here)
-        if pdir != here:
-            try:
-                with open(os.path.join(pdir, "messages.json"), encoding="utf-8") as f:
-                    msgs.custom.update({k: v for k, v in json.load(f).items() if isinstance(v, str)})
-            except (OSError, ValueError, AttributeError):
-                pass
-        return msgs
+        return i18n.load(os.environ.get("AIPB_PLAYBOOK_DIR") or here)   # catalogs, language from core.env, the user's messages.json
     except Exception:
         return _Fallback(here)
 
