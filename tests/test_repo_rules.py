@@ -36,6 +36,20 @@ class RepoRules(unittest.TestCase):
             self.assertIn("name:", head[1], p)
             self.assertIn("description:", head[1], p)
 
+    def test_install_entry_and_welcome_exist(self):
+        root = _read(os.path.join(REPO, "INSTALL.md"))
+        self.assertIn("releases/latest", root)
+        self.assertIn("core/INSTALL.md", root)
+        welcome = _read(os.path.join(REPO, "core", "guides", "welcome.md"))
+        for needle in ("Yusha Kuralay", "https://github.com/kuralayusha/ai-playbooks",
+                       "aipb uninstall --all --data archive", "can make mistakes", "<Name>, check for updates",
+                       "Update AI Playbooks from https://github.com/kuralayusha/ai-playbooks"):
+            self.assertIn(needle, welcome)
+        core = _read(os.path.join(REPO, "core", "INSTALL.md"))
+        self.assertLess(core.index("aipb name"), core.index("## 4. Check the server"))
+        self.assertIn("aipb catalog", _read(os.path.join(REPO, "core", "skill", "references", "help.md")))
+        self.assertIn("revoking", _read(os.path.join(REPO, "core", "skill", "SKILL.md")))
+
     def test_playbook_manifests_are_valid(self):
         for p in glob.glob(os.path.join(REPO, "playbooks", "*", "playbook.json")):
             m = manager.load_manifest(os.path.dirname(p))

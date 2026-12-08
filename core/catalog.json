@@ -1,0 +1,77 @@
+{
+  "playbooks": [
+    {
+      "category": "other",
+      "customize": [],
+      "id": "backup-guard",
+      "name": "Backup guard",
+      "pitch": "",
+      "summary": "Does a backup exist, is it fresh, and does it actually open? Every day it checks that the newest backup you name is recent and not suspiciously small; once a week it opens each one (read-only, nothing is extracted) to prove it is not corrupt. It never makes or changes backups.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "daily-brief",
+      "name": "Daily brief",
+      "pitch": "",
+      "summary": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day, every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "disk-janitor",
+      "name": "Disk janitor",
+      "pitch": "",
+      "summary": "When a disk gets fuller than you set (default 80%), finds what is big, proposes a cleanup from a fixed list of safe actions with the size it would free, the risk in plain words and the exact command, and applies one ONLY after you tap Approve on your phone. Then tells you how much space was freed. Without a phone approval channel it only sends the plan and the command for you to run yourself.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "expiry-watch",
+      "name": "Expiry watch",
+      "pitch": "",
+      "summary": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "reminders",
+      "name": "Reminders (say it in a session, get it on time)",
+      "pitch": "",
+      "summary": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "self-check",
+      "name": "Self-check (watches the watchers)",
+      "pitch": "",
+      "summary": "Once a day checks that AI Playbooks itself still works: schedules, notification channels, Claude login, disk, logs and that every playbook still runs on time. Tells you only when something is wrong, plus a short monthly all-good note. Optional heartbeat so you learn when the whole server dies.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "server-watch",
+      "name": "Server watch",
+      "pitch": "",
+      "summary": "Watches your server's health every 5 minutes: CPU, memory, swap, disks, inodes, failed services, stuck processes and out-of-memory kills. Tells you once when something stays wrong, reminds you at growing intervals, and tells you when it is fixed. Optionally looks around read-only and explains the likely cause, and can restart services you name.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [],
+      "id": "uptime",
+      "name": "Uptime alerts",
+      "pitch": "",
+      "summary": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
+      "version": "0.1.0"
+    }
+  ],
+  "schema": 1
+}
