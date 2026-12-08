@@ -10,7 +10,7 @@ input, most risk), then radar/review playbooks.
 - `expiry-watch` — TLS certs, domains (RDAP, manual date fallback), tokens; certbot renew if present
 - Core **C1 incident lifecycle**: opened → reminders (growing interval) → resolved with duration (shared by uptime, server-watch, backup-guard)
 
-## v0.2 — Assistant feel
+## v0.2 — Assistant feel ✅ released
 - Core **C2 approve from phone**: Telegram buttons via polling (no open port); a button only triggers a pre-registered, single-use, expiring action id from the playbook's allowlist; sender chat id is checked
 - Core **C3 quiet hours**: outside hours only `critical` goes out; the rest is batched for the morning
 - Core **C4 shared status**: each playbook writes a one-line summary; `aipb status --json` returns all
