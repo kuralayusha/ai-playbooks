@@ -22,7 +22,13 @@ wrong, change `TIMEZONE=` in `<root>/config/core.env` (a name like `Europe/Berli
 
 Say this in your own words, short:
 
-> From now on you can tell me, in any Claude Code session on this server: "remind me to call the dentist
+> In plain words: you tell me "remind me ..." and your server sends that text to your phone or inbox at
+> the exact time. It is just a small list plus a check every minute; nothing smart runs on the server.
+> Examples: "remind me in 90 minutes to take the laundry out"; "every weekday at 7 take my pills"; "on
+> the 1st of every month, pay the rent"; "snooze that one by an hour". Anything here can be changed later by
+> just asking me. Every reminder goes to EVERY channel you select, so two channels means one copy on each.
+>
+> In detail: from now on you can tell me, in any Claude Code session on this server: "remind me to call the dentist
 > tomorrow at 9". I turn that into an exact time, say it back to you ("So: Tuesday 8 Dec, 09:00 Berlin
 > time, right?") and only then save it. Every minute the server checks the list, and at the time you
 > get a message on your phone. It can repeat (every day, every weekday, every month ...).
@@ -41,8 +47,9 @@ Be honest about three things:
 ## 2. Ask the questions
 
 **Where reminders go (CHANNELS, required).** Run `aipb channel list`; ask which to use. One channel is
-enough; a second one is a backup, not a duplicate (the first that accepts the message is enough, so you
-never get it twice by design). Recommend the channel the user reads fastest.
+enough. Every reminder is sent to EVERY channel listed (two channels = a copy on each, which suits "phone
+and email"); it counts as delivered when at least one accepted it, and a channel that was down at that moment
+does not get a late copy. Recommend the channel the user reads fastest.
 
 **Snooze line (SNOOZE_HINT, default on).**
 
