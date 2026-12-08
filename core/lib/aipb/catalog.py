@@ -1,0 +1,87 @@
+"""What can the assistant do? `aipb catalog`. See DESIGN.md §20.
+
+Source of truth: each playbooks/<id>/playbook.json. The release ships a generated copy, core/catalog.json
+(scripts/build_catalog.py; a test fails when it is stale), because an installed core has no playbooks/ folder
+of its own. When core runs from a repository or release folder, the live manifests are read instead.
+"""
+from __future__ import annotations
+
+import glob
+import os
+
+from . import layout
+from .util import read_json
+
+CATALOG_FILE = os.path.join(layout.SOURCE_CORE, "catalog.json")
+REPO_PLAYBOOKS = os.path.join(os.path.dirname(layout.SOURCE_CORE), "playbooks")
+
+
+def entry(m: dict) -> dict:
+    """The public, catalog-sized view of one manifest. Missing optional fields stay empty."""
+    return {"id": m["id"], "name": m.get("name", m["id"]), "version": m.get("version", ""),
+            "summary": m.get("summary") or m.get("description", ""), "category": m.get("category") or "other",
+            "pitch": m.get("pitch", ""), "customize": list(m.get("customize") or [])}
+
+
+def from_playbooks_dir(pdir: str) -> list:
+    rows = []
+    for p in glob.glob(os.path.join(pdir, "*", "playbook.json")):
+        m = read_json(p)
+        if isinstance(m, dict) and m.get("id"):
+            rows.append(entry(m))
+    return sorted(rows, key=lambda r: r["id"])
+
+
+def generated() -> dict:
+    """What core/catalog.json must contain, built from this repository's playbooks/ folder."""
+    return {"schema": 1, "playbooks": from_playbooks_dir(REPO_PLAYBOOKS)}
+
+
+def available() -> list:
+    return from_playbooks_dir(REPO_PLAYBOOKS) or (read_json(CATALOG_FILE) or {}).get("playbooks", [])
+
+
+def installed() -> dict:
+    root = layout.find_root()
+    reg = read_json(os.path.join(root, "registry.json")) if root else None
+    return {k: v.get("version", "") for k, v in (reg or {}).get("playbooks", {}).items()}
+
+
+def rows() -> list:
+    have = installed()
+    out = [dict(r, installed=r["id"] in have, installed_version=have.get(r["id"], "")) for r in available()]
+    known = {r["id"] for r in out}
+    out += [{"id": k, "name": k, "version": "", "summary": "(installed from a folder, not in this catalog)",
+             "category": "other", "pitch": "", "customize": [], "installed": True, "installed_version": v}
+            for k, v in sorted(have.items()) if k not in known]
+    return out
+
+
+def render(items: list) -> list:
+    lines = []
+    for r in items:
+        state = f"installed {r['installed_version']}" if r["installed"] else "not installed"
+        if r["installed"] and r["version"] and r["installed_version"] != r["version"]:
+            state += f", {r['version']} available"
+        lines.append(f"{r['id']}  [{state}]  {r['name']}")
+        lines.append(f"  {r['summary']}")
+        if r["pitch"]:
+            lines.append(f"  What it really is: {r['pitch']}")
+        if r["customize"]:
+            lines.append("  Examples of what you can ask for:")
+            lines += [f"    - {c}" for c in r["customize"][:3]]
+        lines.append("")
+    return lines[:-1] if lines else ["No playbooks found."]
+
+
+def check_manifest(m: dict, fail) -> None:
+    """Type checks for the optional catalog fields; `fail(msg)` raises."""
+    for k in ("summary", "category"):
+        if k in m and not isinstance(m[k], str):
+            fail(f"{k} must be a string.")
+    if "pitch" in m and (not isinstance(m["pitch"], str) or len(m["pitch"]) > 400):
+        fail("pitch must be a string of at most 400 characters.")
+    c = m.get("customize")
+    if "customize" in m and (not isinstance(c, list) or len(c) > 8
+                             or any(not isinstance(x, str) or not x.strip() or len(x) > 160 for x in c)):
+        fail("customize must be a list of at most 8 non-empty strings, each at most 160 characters.")

@@ -141,6 +141,8 @@ class Journal:
                 elif op == "schedule":
                     if schedule.backend().remove(s["marker"]):
                         notes.append(f"removed schedule {s['marker']}")
+                elif op == "skill_name":
+                    pass  # the name lives in core.env and the skill copy; both are removed with their folders
                 else:
                     notes.append(f"unknown step {op}, skipped")
             except OSError as e:

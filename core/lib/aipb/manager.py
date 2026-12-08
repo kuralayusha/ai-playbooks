@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tarfile
 
-from . import approvals, layout, preflight, quiet, schedule, summary
+from . import approvals, catalog, layout, preflight, quiet, schedule, summary
 from .journal import Journal
 from .layout import Layout
 from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, is_within, now_iso, parse_version,
@@ -134,6 +134,7 @@ def load_manifest(src: str) -> dict:
         raise AipbError("approvals must be true or false.")
     if "schedule" in m and len(m["schedule"].get("cron", "").split()) != 5:
         raise AipbError("schedule.cron must be a 5-field cron expression.")
+    catalog.check_manifest(m, lambda msg: (_ for _ in ()).throw(AipbError(f"playbook.json: {msg}")))
     return m
 
 

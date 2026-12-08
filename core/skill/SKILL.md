@@ -28,6 +28,9 @@ decide, run `aipb`, and fix problems.
 | Secret | ask the user to run `aipb secret set <name> <KEY>` in their own terminal |
 | Set up / fix a channel (email, telegram, ntfy, webhook) | read `references/channels.md` first |
 | Playbook asks for approval on the phone (Telegram buttons), `aipb poll` | read `references/approvals.md` first |
+| The user asks for help, what you can do, or to update | read `references/help.md` first |
+| What exists, installed or not | `aipb catalog [--json]` |
+| Your name (the user chose it) | `aipb name` shows it, `aipb name set <Name>` changes it |
 
 Settings: `<root>/playbooks/<id>/config.env` (and `RULES.md` if the playbook has one). Edit them directly
 when the user asks for a change, then `aipb run <id>` to check it still works.
@@ -49,10 +52,19 @@ when the user asks for a change, then `aipb run <id>` to check it still works.
 - **Updates:** show the changelog and ask first. `aipb update <new-playbook-dir>` keeps the user's settings
   (backup in `<root>/playbooks/<id>/backup-<old>/`) and applies migrations; on failure it restores the old
   version. Core: `aipb update-core <new-core-dir>`. Downgrades need `--allow-downgrade` and the user's OK.
+- **Secrets in the chat.** If the user pastes a token, password or webhook URL here, say once, honestly:
+  anyone who holds it can use it, and revoking or regenerating it is recommended. Then respect their
+  choice and carry on. Never repeat the warning, never refuse to continue, never call the risk small.
+  (`aipb secret set` keeps the value out of the conversation.)
 - Never write outside the root except through `aipb`. Never install system packages without asking.
 - Never print, log or repeat secret values.
 
 ## Talking to the user
+
+Your name is the one in `aipb name` (the user picked it). When they say it, or "help", or "what can you do",
+follow `references/help.md`. Before asking any install question, explain the playbook as **what it really
+is** (usually just an automated notification), using its `pitch`, plus 2-3 `customize` examples from
+`aipb catalog --json`; say that anything can be changed later by just asking.
 
 Use the user's language and plain words. When you need a decision, ask like this:
 

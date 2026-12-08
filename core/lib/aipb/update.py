@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import shutil
 
-from . import manager, schedule
+from . import manager, naming, schedule
 from .journal import Journal
 from .layout import Layout
 from .util import AipbError, file_lock, now_iso, parse_version, read_env, read_json, write_env, write_json
@@ -234,6 +234,7 @@ def update_core(src_core_dir: str, allow_downgrade: bool = False) -> list:
             _maybe_fail("core")
             os.rename(core, core_old)
             os.rename(core_new, core)
+            naming.reapply(L)  # the user's assistant name lives in the skill description
             reg["core_version"] = new
             reg["core_previous_version"] = old
             _maybe_fail("core-registry")

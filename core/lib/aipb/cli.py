@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from . import ai, approvals, channels, kb, manager, notify, preflight, reminders, update
+from . import ai, approvals, catalog, channels, kb, manager, naming, notify, preflight, reminders, update
 from .util import AipbError, read_env
 
 
@@ -111,6 +111,8 @@ def build() -> argparse.ArgumentParser:
     p = sub.add_parser("ai-test", help="can Claude Code run headless from here?")
     p.add_argument("--json", action="store_true")
     _remind_parser(sub)
+    _name_parser(sub)
+    _catalog_parser(sub)
     return ap
 
 
@@ -224,6 +226,10 @@ def main(argv=None) -> int:
             return 0 if res["status"] != "failed" else 5
         elif a.cmd == "remind":
             return _remind(a)
+        elif a.cmd == "name":
+            return _name(a)
+        elif a.cmd == "catalog":
+            return _catalog(a)
         elif a.cmd == "kb":
             return _kb(a)
         elif a.cmd == "update":
@@ -304,4 +310,40 @@ def _remind(a) -> int:
     elif a.remind_cmd == "snooze":
         rec = reminders.snooze(a.id, a.minutes)
         print(f"Snoozed {a.id} until {reminders.describe_time(reminders.effective(rec), zone)}.")
+    return 0
+
+
+# --- assistant name and catalog (`aipb name`, `aipb catalog`; logic in naming.py, catalog.py) ---------
+
+def _name_parser(sub) -> None:
+    p = sub.add_parser("name", help="the name the user gave the assistant (any Claude Code session answers to it)")
+    p.add_argument("action", nargs="?", choices=("show", "set", "clear"), default="show")
+    p.add_argument("value", nargs="*", metavar="NAME", help="for set: the name (1-30 letters, digits, spaces, hyphens)")
+
+
+def _name(a) -> int:
+    if a.action == "set":
+        if not a.value:
+            raise AipbError("Give a name.", 'Example: aipb name set "Kurley"')
+        print(naming.set_name(" ".join(a.value)))
+    elif a.value:
+        raise AipbError(f"`aipb name {a.action}` takes no name.")
+    elif a.action == "clear":
+        print(naming.clear())
+    else:
+        print(naming.show())
+    return 0
+
+
+def _catalog_parser(sub) -> None:
+    p = sub.add_parser("catalog", help="what the assistant can do: playbooks, installed or not, with examples")
+    p.add_argument("--json", action="store_true")
+
+
+def _catalog(a) -> int:
+    items = catalog.rows()
+    if a.json:
+        _print_json(items)
+    else:
+        _lines(catalog.render(items))
     return 0
