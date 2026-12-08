@@ -51,7 +51,10 @@ Before you touch the server (only talk, no commands). The welcome text is `core/
 (`https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/core/guides/welcome.md`, or `<rel>`
 once downloaded); say it in the user's language. If `aipb name` already shows a name, skip 1 and 3.
 
-1. **Name.** Ask what they want to call you (e.g. "Kurley"; offer **Aipb** if they don't care).
+1. **Name.** Ask what name they want to give YOU, the AI assistant (e.g. "Kurley"; offer **Aipb** if they
+   don't care). Make it unmistakable that it is the assistant's name, not theirs: "what name do you want to
+   give me, the assistant? (Not your own name, mine.)". Never ask for or store the user's own name, and
+   always say "my name" / "the assistant's name", never "your name".
 2. **Language.** Reply in the language the user writes in. Say which language notifications will use and
    that it can be changed (`aipb language set <code>`, run after step 6).
 3. **Welcome.** What this is, created by Yusha Kuralay (GitHub link), open source and open to
