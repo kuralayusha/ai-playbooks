@@ -1,4 +1,4 @@
-"""Customization flags, update keeping user edits, and the `aipb export` support bundle (DESIGN.md §20)."""
+"""Customization flags, update keeping user edits, and the `aipb export` support bundle (DESIGN.md §21)."""
 import json
 import os
 import shutil

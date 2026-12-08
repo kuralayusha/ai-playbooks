@@ -68,7 +68,7 @@ aipb ai-test                                         can the agent run headless 
 aipb kb add|find|prune|report ...                    knowledge base (§10)
 aipb update <playbook-dir> [--allow-downgrade]       update a playbook, keep settings (§14)
 aipb update-core <core-dir> [--allow-downgrade]      update core (§14)
-aipb export [--out F] [--playbook ID] [--json]       anonymized support bundle for a GitHub issue (§20)
+aipb export [--out F] [--playbook ID] [--json]       anonymized support bundle for a GitHub issue (§21)
 aipb poll                                            fetch Telegram button presses once (§18; cron runs it)
 aipb name [show|set <Name>|clear]                    the assistant's name (§20)
 aipb catalog [--json]                                playbooks: installed or not, with examples (§20)

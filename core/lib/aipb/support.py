@@ -1,4 +1,4 @@
-"""`aipb export`: one anonymized support bundle for a GitHub issue. DESIGN.md §20.
+"""`aipb export`: one anonymized support bundle for a GitHub issue. DESIGN.md §21.
 
 Made locally, sent nowhere. What goes in: versions, OS, channel TYPES, schedule lines, doctor output, what the
 user changed in each playbook (hashes, a diff of edited shipped files, setting NAMES), log tails, the knowledge

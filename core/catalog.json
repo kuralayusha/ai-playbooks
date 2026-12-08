@@ -11,11 +11,18 @@
     },
     {
       "category": "other",
-      "customize": [],
+      "customize": [
+        "Send it at 06:30 instead (or at 07:00 and again at 18:00).",
+        "Send a short summary every hour between 08:00 and 20:00.",
+        "Only on weekdays, or only on the days I name.",
+        "Only the weather and my calendar, nothing else.",
+        "Put it in my language, or rename the headings (CALENDAR, WEATHER ...) in my own words.",
+        "Add a part that is not there yet, for example a stock price or my commute time (custom code)."
+      ],
       "id": "daily-brief",
       "name": "Daily brief",
-      "pitch": "",
-      "summary": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day, every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
+      "pitch": "One automatic message at a time you choose, built from your calendar, the weather, your reminders and what happened on the server. It is just a scheduled notification.",
+      "summary": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day by default (or at times, hours and days you choose), every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
       "version": "0.1.0"
     },
     {
@@ -38,10 +45,17 @@
     },
     {
       "category": "other",
-      "customize": [],
+      "customize": [
+        "Change which channels get reminders (each reminder goes to every channel you list).",
+        "Turn the \"how to snooze\" line off.",
+        "Remind me every weekday at 7, or on the 1st of each month.",
+        "Snooze a reminder by an hour, or move it to another day.",
+        "Show the times and the text in my language (and reword the lines in my own words).",
+        "Only remind me inside working hours, or add a checklist to a reminder (custom code)."
+      ],
       "id": "reminders",
       "name": "Reminders (say it in a session, get it on time)",
-      "pitch": "",
+      "pitch": "You tell the assistant \"remind me ...\" and the server sends that text to your phone or inbox at the exact time. It is a small list plus a check every minute; no AI runs at that moment.",
       "summary": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
       "version": "0.1.0"
     },

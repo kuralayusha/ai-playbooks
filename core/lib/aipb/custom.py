@@ -1,4 +1,4 @@
-"""Customization tracking: what shipped with a playbook release and what the user changed since. DESIGN.md §20.
+"""Customization tracking: what shipped with a playbook release and what the user changed since. DESIGN.md §21.
 
 At install and update, `<playbook folder>/shipped.json` records the sha256 of every file copied from the
 release, the defaults of every question, and a compressed copy of each small text file (so a support export
