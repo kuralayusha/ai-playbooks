@@ -287,6 +287,18 @@ def _b64(m) -> str:
     return s
 
 
+_HOSTS = None
+
+
+def _host_names() -> set:
+    """This machine's names, computed once. Never socket.getfqdn(): it does a reverse-DNS lookup that can
+    block for a minute on machines with a slow or broken resolver (seen on macOS CI runners)."""
+    global _HOSTS
+    if _HOSTS is None:
+        _HOSTS = {n for n in (socket.gethostname(), platform.node(), os.environ.get("HOSTNAME", "")) if n}
+    return _HOSTS
+
+
 def redact(text: str, root: str | None = None, secrets: list | None = None) -> str:
     """Remove what could identify the server or its owner, or give access to it."""
     if secrets is None:
@@ -297,7 +309,7 @@ def redact(text: str, root: str | None = None, secrets: list | None = None) -> s
         text = r.sub("<token>", text)
     text = EMAIL_RE.sub("<email>", text)
     text = HOME_RE.sub("/home/USER", text)
-    for h in {socket.gethostname(), socket.getfqdn()}:
+    for h in _host_names():
         if h and h not in ("localhost", "localhost.localdomain") and len(h) >= 3:
             text = re.sub(rf"(?<![\w-]){re.escape(h)}(?![\w-])", "<host>", text, flags=re.I)
             short = h.split(".")[0]
