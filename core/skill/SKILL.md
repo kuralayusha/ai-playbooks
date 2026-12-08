@@ -28,6 +28,7 @@ decide, run `aipb`, and fix problems.
 | Secret | ask the user to run `aipb secret set <name> <KEY>` in their own terminal |
 | Set up / fix a channel (email, telegram, ntfy, webhook) | read `references/channels.md` first |
 | Playbook asks for approval on the phone (Telegram buttons), `aipb poll` | read `references/approvals.md` first |
+| Language of notifications, translating playbook texts, notification symbols (`aipb language`, `aipb icons`, `aipb legend`, `aipb i18n check`) | read `references/language-and-style.md` first |
 
 Settings: `<root>/playbooks/<id>/config.env` (and `RULES.md` if the playbook has one). Edit them directly
 when the user asks for a change, then `aipb run <id>` to check it still works.

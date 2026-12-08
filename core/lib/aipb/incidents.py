@@ -31,6 +31,7 @@ import os
 import time
 from dataclasses import dataclass
 
+from . import style
 from .util import atomic_write
 
 DEFAULT_REMIND_MINUTES = (30, 120, 360, 1440)
@@ -55,18 +56,20 @@ class Action:
 
 # --- helpers -------------------------------------------------------------------------------------
 
-def duration_text(seconds: float) -> str:
+def duration_text(seconds: float, t=None) -> str:
+    """"5 min", "2 h 10 min", "1 d 3 h"; units follow the user's language (core messages `dur.*`)."""
+    t = t or style.messages()
     s = max(0, int(round(seconds)))
     if s < 60:
-        return f"{s} s"
+        return t("dur.s", n=s)
     m = s // 60
     if m < 60:
-        return f"{m} min"
+        return t("dur.min", n=m)
     h, m = divmod(m, 60)
     if h < 24:
-        return f"{h} h {m} min" if m else f"{h} h"
+        return t("dur.hm", h=h, m=m) if m else t("dur.h", n=h)
     d, h = divmod(h, 24)
-    return f"{d} d {h} h" if h else f"{d} d"
+    return t("dur.dh", d=d, h=h) if h else t("dur.d", n=d)
 
 
 def _clock(ts: float) -> str:
@@ -176,6 +179,10 @@ def update(key: str, ok: bool, *, title: str, detail="", severity: str = "critic
 
 def _update(key, ok, title, detail, severity, channels, remind, source, now, resolved_detail, spath, send):
     now = float(now) if now is not None else time.time()
+    t = style.messages()
+
+    def dt(secs):
+        return duration_text(secs, t)
     if severity not in SEVERITIES:
         severity = "critical"
     chans = _channels(channels)
@@ -205,11 +212,11 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
             inc.update(status="resolving", resolved_at=now)
         dur = inc["resolved_at"] - inc["opened_at"]
         otitle = inc.get("title") or title
-        body = (f"{otitle} is back to normal.\n\nOpen for: {duration_text(dur)} (since {_clock(inc['opened_at'])})")
+        body = t("inc.resolved.body", title=otitle, duration=dt(dur), since=_clock(inc["opened_at"]))
         extra = resolved_detail or _text(detail, "resolved")
         if extra:
             body += f"\n{extra}"
-        delivered, res = _deliver(send, chans, f"RESOLVED: {otitle} (after {duration_text(dur)})", body,
+        delivered, res = _deliver(send, chans, t("inc.resolved.title", title=otitle, duration=dt(dur)), body,
                                   "resolved", source or inc.get("source", ""))
         if delivered:
             del incs[key]
@@ -233,9 +240,9 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
         retry = inc["attempts"] > 0
         inc["attempts"] += 1
         body = _text(detail, "open")
-        body = (body + "\n\n" if body else "") + f"Opened: {_clock(inc['opened_at'])}"
+        body = (body + "\n\n" if body else "") + t("inc.opened", when=_clock(inc["opened_at"]))
         if retry:
-            body += f" (delivered late: {duration_text(dur)} after it started)"
+            body += t("inc.opened.late", duration=dt(dur))
         delivered, res = _deliver(send, chans, title, body, severity, src)
         if delivered:
             inc.update(announced=True, last_message_at=now, severity=severity, title=title)
@@ -245,8 +252,9 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
 
     if _rank(severity) > _rank(inc.get("severity", "critical")):
         body = _text(detail, "escalated")
-        body = (body + "\n\n" if body else "") + f"Open for {duration_text(dur)} (since {_clock(inc['opened_at'])})."
-        delivered, res = _deliver(send, chans, f"WORSE: {title}", body, severity, src)
+        body = (body + "\n\n" if body else "") + t("inc.escalated.body", duration=dt(dur),
+                                                     since=_clock(inc["opened_at"]))
+        delivered, res = _deliver(send, chans, t("inc.escalated.title", title=title), body, severity, src)
         if delivered:
             inc.update(severity=severity, last_message_at=now)
         _save(path, st)
@@ -258,11 +266,11 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
         if now - float(inc["last_message_at"] or inc["opened_at"]) >= wait:
             nxt = steps[min(inc["reminders"] + 1, len(steps) - 1)]
             now_text = _text(detail, "reminder")
-            body = (f"Still open for {duration_text(dur)} (since {_clock(inc['opened_at'])}).\n"
+            body = (t("inc.reminder.head", duration=dt(dur), since=_clock(inc["opened_at"])) + "\n"
                     + (f"{now_text}\n" if now_text else "")
-                    + f"Next reminder in {duration_text(nxt * 60)} if it stays open.")
-            delivered, res = _deliver(send, chans, f"STILL OPEN: {inc.get('title') or title} "
-                                                   f"({duration_text(dur)})", body, "warning", src)
+                    + t("inc.reminder.next", next=dt(nxt * 60)))
+            delivered, res = _deliver(send, chans, t("inc.reminder.title", title=inc.get("title") or title,
+                                                     duration=dt(dur)), body, "warning", src)
             if delivered:
                 inc.update(reminders=inc["reminders"] + 1, last_message_at=now)
             _save(path, st)

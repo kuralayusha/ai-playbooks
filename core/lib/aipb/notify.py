@@ -9,7 +9,7 @@ import json
 import os
 import uuid
 
-from . import channels, layout, quiet
+from . import channels, layout, quiet, style, translate
 from .layout import Layout
 from .util import AipbError, LockBusy, atomic_write, file_lock, now_iso, read_env, write_env
 
@@ -113,6 +113,9 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
                 return {cid: "held" for cid in channel_ids}
         else:
             _flush_quietly(L)  # first send after quiet hours ended
+    title2, body2 = translate.apply(L, msg.title, msg.body, source, severity)  # AI_TRANSLATE=on only; else unchanged
+    if (title2, body2) != (msg.title, msg.body):
+        msg = channels.Message(title2, body2, severity, link, host=msg.host)
     results = {}
     for cid in channel_ids:
         secrets = []
@@ -130,11 +133,12 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
 
 
 def test(cid: str) -> str:
-    res = send([cid], "Test from AI Playbooks",
-               "If you can read this, this channel works. Nothing else to do.", "info", source="test")
+    t = style.messages()
+    res = send([cid], t("test.title"), t("test.body"), "info", source="test")
     if res[cid] != "ok":
         raise AipbError(f"Test message on {cid} failed: {res[cid]}")
-    return f"Test message sent on {cid}. Ask the user to confirm it arrived."
+    return (f"Test message sent on {cid}. Ask the user to confirm it arrived. "
+            "Then run `aipb legend` and show the user what the symbols mean (references/language-and-style.md).")
 
 
 def discover(cid: str) -> list:
@@ -219,15 +223,16 @@ def held_count(L: Layout | None = None) -> int:
 
 def _digest(L: Layout, entries: list, dropped: int) -> tuple:
     s = quiet.settings(L)
+    t = style.messages(L)
     by_source = {}
     for e in entries:
         by_source.setdefault(e["source"], []).append(e)
     total = len(entries) + dropped
-    plural = "s" if total != 1 else ""
+    form = "one" if total == 1 else "other"
     window = f" ({quiet.fmt(s['start'])}-{quiet.fmt(s['end'])})" if s["on"] else ""
-    out = [f"{total} message{plural} held during quiet hours{window}."]
+    out = [t(f"digest.head.{form}", count=total, window=window)]
     if dropped:
-        out.append(f"{dropped} older one(s) were dropped to keep the list small.")
+        out.append(t("digest.dropped", count=dropped))
     for src in sorted(by_source):
         out += ["", f"{src}: {len(by_source[src])}"]
         for e in by_source[src]:
@@ -237,8 +242,8 @@ def _digest(L: Layout, entries: list, dropped: int) -> tuple:
                 stamp = "--:--"
             lines = (e.get("body") or "").strip().splitlines()
             first = lines[0][:DIGEST_BODY_MAX] if lines else ""
-            out.append(f"- {stamp} {e['severity']}: {e['title']}" + (f" - {first}" if first else ""))
-    return f"Digest: {total} message{plural} while you were away", "\n".join(out)
+            out.append(f"- {stamp} {t('sev.' + e['severity'])}: {e['title']}" + (f" - {first}" if first else ""))
+    return t(f"digest.title.{form}", count=total), "\n".join(out)
 
 
 def flush_held(now=None) -> dict:

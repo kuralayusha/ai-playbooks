@@ -369,3 +369,22 @@ with `summary.write(status, line)` (reads `AIPB_PLAYBOOK_DIR`, atomic). `aipb st
 `summary` to each row (`status`, `line`, `updated`, `stale`; `null` when absent); `stale` is true when `updated` is
 older than 3 days or unreadable. Text output shows `[status] line`. The file lives in the playbook folder, so
 uninstall removes it.
+
+## 20. Language and look of notifications (`style.py`, `core/messages/`)
+
+Scripts have no AI at run time, so texts must already exist in the user's language. `LANGUAGE` in
+`config/core.env` (`auto` = English; `aipb language show|set <code>|auto`, code checked by the `i18n.language`
+pattern) selects it. The core's own texts (incident lifecycle, quiet-hours digest, approval buttons and results,
+test message, quiet-hours and legend wording, duration units) live in `core/messages/en.json` plus shipped
+`tr`, `de`, `es`; `style.messages(L)` loads them with `i18n.load(<core dir>)`, which is `<root>/core` once
+installed. English output is the catalog text itself, so it stays identical. Missing keys or broken translations
+fall back to English (`i18n.py`). Playbooks keep their own catalogs in `<playbook>/code/messages/`; the assistant
+translates them at install time (`core/skill/references/language-and-style.md`). `aipb i18n check [id|--all]`
+prints plain-language problems (exit 1 if any); `aipb doctor` adds a non-blocking note with the number of
+untranslated messages.
+
+Severity symbols come from `style.icon()`: `ICONS=default|plain|off` plus `ICON_INFO|WARNING|CRITICAL|RESOLVED`
+overrides in `core.env` (a non-empty override wins in every style; `plain` = translated tags such as `[WARNING]`).
+Chat text and email subjects use the same function. `aipb icons show|set|style|reset` edits them,
+`aipb legend` prints one plain line per severity from the CURRENT settings, in the user's language, and
+`aipb channel test` points the assistant to it so the user learns the symbols at welcome time.
