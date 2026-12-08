@@ -22,10 +22,21 @@ You:      Yes.
   or every N minutes/hours/days. Daylight saving changes never move a 09:00 reminder.
 - **Doesn't get lost:** if the server was off, or no channel worked, the reminder goes out as soon as it
   can, once, saying how late it is. It is retried every minute until a channel accepts it.
-- **Respects quiet hours** like every other message, and goes to the channels you already use.
+- **Respects quiet hours** like every other message. Every reminder goes to every channel you selected.
 - **No AI at run time**, nothing sent anywhere except your own channel. Autonomy 0.
 - Commands for you or the assistant: `aipb remind add|list|rm|snooze`.
 - Removing the playbook asks what to do with pending reminders (delete or keep a copy).
+
+## What you can change
+
+Each of these is one sentence to the assistant:
+
+- **Where it goes:** one or several channels (each reminder goes to all of them).
+- **When:** once, daily, weekdays, weekly, monthly, or every N minutes/hours/days; snooze or move any reminder.
+- **The snooze line:** on or off (`SNOOZE_HINT`).
+- **Language and wording:** `LANGUAGE` in `core.env` (times, repeat words and the lines in your language); your
+  own words for any line in `messages.json`.
+- **Something new** (only inside working hours, a checklist inside a reminder): a small code change.
 
 **Install:** open Claude Code on your server and say: *"Install the reminders playbook from
 `<release>/playbooks/reminders` (read its INSTALL.md)."*

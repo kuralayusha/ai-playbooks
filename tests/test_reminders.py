@@ -480,6 +480,94 @@ class EndToEnd(Base):
             http.close()
 
 
+class Language(Base):
+    """Wording follows LANGUAGE in core.env, through the installed playbook's catalog."""
+
+    def setUp(self):
+        super().setUp()
+        self.http = MockHTTP()
+        self.s.aipb("channel", "add", "ntfy", "--answers", self.s.answers(NTFY_SERVER=self.http.url, NTFY_TOPIC="t1"))
+        self.s.aipb("install", PB, "--answers", self.s.answers(CHANNELS="ntfy"))
+        self.pdir = os.path.join(self.s.root, "playbooks", "reminders")
+        self.later = {"REMINDERS_NOW": "2026-12-08T11:00:00+01:00"}
+
+    def tearDown(self):
+        self.http.close()
+        super().tearDown()
+
+    def language(self, code):
+        core_env = os.path.join(self.s.root, "config", "core.env")
+        write(core_env, "".join(ln for ln in read(core_env).splitlines(True) if not ln.startswith("LANGUAGE="))
+              + f"LANGUAGE={code}\n")
+
+    def body(self):
+        self.s.aipb("remind", "add", "Disleri fircala", "--at", "2026-12-08 09:00", "--repeat", "daily",
+                    env={"REMINDERS_NOW": self.now})
+        self.s.aipb("run", "reminders", env=self.later)
+        return [r["json"] for r in self.http.requests if r["method"] == "POST"][-1]["message"]
+
+    def test_english_is_unchanged(self):
+        b = self.body()
+        self.assertIn("It was due Tue 8 Dec 2026, 09:00 CET (overdue by 2 h).", b)
+        self.assertIn("Repeats every day; next: Wed 9 Dec 2026, 09:00 CET.", b)
+
+    def test_turkish(self):
+        self.language("tr")
+        b = self.body()
+        self.assertIn("Zamanı 8 Ara 2026 Sal, 09:00 CET idi (2 sa gecikti).", b)
+        self.assertIn("Tekrar: her gün; sıradaki: 9 Ara 2026 Çar, 09:00 CET.", b)
+        self.assertIn("aipb remind snooze", b)
+        out = self.s.aipb("remind", "list", env=self.later).stdout
+        self.assertIn("9 Ara 2026 Çar, 09:00 CET", out)
+        self.assertIn("her gün", out)
+        self.assertEqual(json.loads(read(os.path.join(self.pdir, "summary.json")))["line"],
+                         "1 bekliyor, sıradaki: 9 Ara 2026 Çar, 09:00 CET")
+
+    def test_broken_translation_falls_back_to_english(self):
+        self.language("tr")
+        path = os.path.join(self.pdir, "code", "messages", "tr.json")
+        cat = json.loads(read(path))
+        cat["msg.overdue"] = "{zaman} gecikti"                 # wrong placeholders
+        cat["repeat.day"] = "{x}"
+        write(path, json.dumps(cat, ensure_ascii=False))
+        b = self.body()
+        self.assertIn("It was due 8 Ara 2026 Sal, 09:00 CET (overdue by 2 sa).", b)   # English line, Turkish pieces
+        self.assertIn("Tekrar: her gün;", b)
+
+    def test_users_own_wording_wins(self):
+        self.language("tr")
+        write(os.path.join(self.pdir, "messages.json"), json.dumps({"msg.due": "NOW: {time}", "msg.overdue": "late {time}"}))
+        b = self.body()
+        self.assertIn("late 8 Ara 2026 Sal, 09:00 CET", b)
+        self.assertNotIn("Zamanı", b)
+
+    def test_unknown_language_is_english(self):
+        self.language("xx")
+        self.assertIn("It was due Tue 8 Dec 2026", self.body())
+
+    def test_catalogs_match_and_english_fallback_matches_the_catalog(self):
+        from aipb import i18n
+        self.assertEqual(i18n.check(PB), [])
+        en = json.loads(read(os.path.join(PB, "messages", "en.json")))
+        self.assertEqual(en, reminders._EN)
+
+    def test_every_listed_channel_gets_the_reminder(self):
+        sent = []
+
+        def fake(channels, title, body="", severity="info", link="", source=""):
+            sent.append(list(channels))
+            return {c: "ok" for c in channels}
+
+        reminders.add("Water the plants", "2026-12-07 09:00")
+        pdir = os.path.join(self.s.root, "playbooks", "reminders")
+        write(os.path.join(pdir, "config.env"), "CHANNELS=telegram, ntfy\nSNOOZE_HINT=on\n")
+        env = {"AIPB_CONFIG": os.path.join(pdir, "config.env"), "AIPB_PLAYBOOK_DIR": pdir, "REMINDERS_NOW": "2026-12-07T09:00:00+01:00"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(rr.notify, "send", side_effect=fake), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rr.main(), 0)
+        self.assertEqual(sent, [["telegram", "ntfy"]])
+
+
 class Uninstall(unittest.TestCase):
     def setUp(self):
         self.s = Sandbox()

@@ -15,7 +15,15 @@ says so. You need one working channel: `aipb channel list`. If none, set one up 
 
 ## 1. Explain what will happen
 
-Say this in your own words, short:
+First, in plain words, what it really is (no jargon, in the user's language):
+
+> This is one automatic message, sent at a time you choose, built from your calendar, the weather, your
+> reminders and what happened on your server. It is just a scheduled notification, nothing more.
+> Examples of what you can have: "every morning at 07:30"; "at 06:30 on weekdays only"; "a short summary
+> every hour from 08:00 to 20:00"; "only the weather and my calendar". Anything here can be changed later
+> by just asking me. Every message goes to EVERY channel you select, not just the first.
+
+Then the default, in your own words, short:
 
 > Once a morning you get ONE message: what is on your calendar today, the weather, the reminders due
 > today, and whether anything went wrong on the server overnight. Every part is optional. If a part can't
@@ -80,6 +88,12 @@ addresses: separated by a space (one line). Before saving, you may check one wit
 **Weather (WEATHER_CITY, optional) and UNITS (metric or imperial, default metric).** Ask for the city;
 the brief looks it up once. If the city is not found, try the English name or only the city.
 
+**More schedules: do NOT ask, offer them as examples** ("it can also come at several times, every N hours,
+or on some days only; tell me if you want that"). If the user wants them, set (in `config.env`):
+`BRIEF_TIMES=07:00,18:00`, or `BRIEF_EVERY_HOURS=1` with `BRIEF_FROM=08:00` `BRIEF_TO=20:00` (not both),
+`BRIEF_DAYS=weekdays` (or `weekends`, or `mon,wed,fri`), `SECTIONS=weather,calendar` (any of
+`calendar,weather,reminders,overnight`). A missed time is caught up until the next one, never in a pile.
+
 **Reminders** need no question: if another playbook keeps `<root>/state/reminders.json` (a list of
 `{"id","text","due"}`), the brief shows what is due today. If the file does not exist, that part is skipped.
 
@@ -143,7 +157,7 @@ Cron runs every 10 minutes (:04, :14 ...); the brief itself is once a day, the o
 
 ## 4. Tell the user how to change or remove it
 
-- Change time, city, units, channel, AI on/off, calendar address: just ask me (`config.env`; the calendar
+- Change time(s), days, parts, city, units, channel, AI on/off, calendar address: just ask me (`config.env`; the calendar
   address is in the secrets folder). Applies from the next brief.
 - Remove: `aipb uninstall daily-brief --data delete`. If they gave a secret calendar link, suggest resetting
   it in the calendar settings if they no longer trust this server with it.

@@ -3,7 +3,16 @@
   "name": "Daily brief",
   "version": "0.1.0",
   "core_min": "0.1.0",
-  "description": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day, every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
+  "description": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day by default (or at times, hours and days you choose), every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
+  "pitch": "One automatic message at a time you choose, built from your calendar, the weather, your reminders and what happened on the server. It is just a scheduled notification.",
+  "customize": [
+    "Send it at 06:30 instead (or at 07:00 and again at 18:00).",
+    "Send a short summary every hour between 08:00 and 20:00.",
+    "Only on weekdays, or only on the days I name.",
+    "Only the weather and my calendar, nothing else.",
+    "Put it in my language, or rename the headings (CALENDAR, WEATHER ...) in my own words.",
+    "Add a part that is not there yet, for example a stock price or my commute time (custom code)."
+  ],
   "entry": "run.py",
   "schedule": {
     "cron": "4-59/10 * * * *"
@@ -18,7 +27,37 @@
     {
       "key": "BRIEF_TIME",
       "default": "07:30",
-      "prompt": "Local time (HH:MM, 24-hour, in the server's timezone from core.env) after which the brief is sent, once per day. If the server was off then, it is sent when it is back (until 20:00)."
+      "prompt": "Local time (HH:MM, 24-hour, in the server's timezone from core.env) after which the brief is sent, once per day. If the server was off then, it is sent when it is back (until 20:00). BRIEF_TIMES or BRIEF_EVERY_HOURS replace this."
+    },
+    {
+      "key": "BRIEF_TIMES",
+      "default": "",
+      "prompt": "Optional. Several times a day instead of BRIEF_TIME, e.g. 07:00,18:00 (HH:MM, 24-hour). A missed time is caught up until the next one."
+    },
+    {
+      "key": "BRIEF_EVERY_HOURS",
+      "default": "",
+      "prompt": "Optional. A whole number 1-12: send every N hours between BRIEF_FROM and BRIEF_TO instead of at fixed times. Not together with BRIEF_TIMES."
+    },
+    {
+      "key": "BRIEF_FROM",
+      "default": "",
+      "prompt": "Optional, with BRIEF_EVERY_HOURS: first time of the day (HH:MM, default 07:00)."
+    },
+    {
+      "key": "BRIEF_TO",
+      "default": "",
+      "prompt": "Optional, with BRIEF_EVERY_HOURS: last time of the day (HH:MM, default 22:00)."
+    },
+    {
+      "key": "BRIEF_DAYS",
+      "default": "daily",
+      "prompt": "daily, weekdays, weekends, or a list like mon,wed,fri. The brief is only sent on these days."
+    },
+    {
+      "key": "SECTIONS",
+      "default": "",
+      "prompt": "Optional. Which parts to show, from calendar,weather,reminders,overnight, e.g. weather,calendar. Empty = all (a part that is not set up is skipped anyway)."
     },
     {
       "key": "CALENDAR_URLS",

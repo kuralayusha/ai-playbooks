@@ -74,17 +74,23 @@ def message(rec: dict, now, zone, snooze_hint: bool) -> tuple:
     """(title, body) for one due reminder."""
     when = reminders.effective(rec)
     late = now - when
+    cat = reminders._catalog()  # same wording source as the lines below (None = English)
+
+    def tx(key, **v):
+        return reminders.word(key, cat, **v)
+
+    time_text = reminders.describe_time(when, zone, cat)
     if late >= LATE_AFTER:
-        lines = [f"It was due {reminders.describe_time(when, zone)} (overdue by "
-                 f"{reminders.human_duration(late.total_seconds())})."]
+        lines = [tx("msg.overdue", time=time_text, late=reminders.human_duration(late.total_seconds(), cat))]
     else:
-        lines = [f"Due {reminders.describe_time(when, zone)}."]
+        lines = [tx("msg.due", time=time_text)]
     if rec.get("repeat"):
         nxt = reminders.next_after(rec, now, zone)
-        lines.append(f"Repeats {reminders.describe_repeat(rec['repeat'])}"
-                     + (f"; next: {reminders.describe_time(nxt, zone)}." if nxt else "."))
+        rep = reminders.describe_repeat(rec["repeat"], cat)
+        lines.append(tx("msg.repeats_next", repeat=rep, next=reminders.describe_time(nxt, zone, cat)) if nxt
+                     else tx("msg.repeats", repeat=rep))
     if snooze_hint:
-        lines.append(f"To snooze: tell the assistant in a session, or run `aipb remind snooze {rec['id']} 60`.")
+        lines.append(tx("msg.snooze", id=rec["id"]))
     return rec["text"], "\n".join(lines)
 
 
@@ -101,7 +107,7 @@ def main() -> int:
     except (ConfigError, AipbError) as e:
         text = getattr(e, "message", None) or str(e)
         print(f"error: {text}")
-        write_summary(pdir, "problem", "reminders cannot run (see logs/run.log)")
+        write_summary(pdir, "problem", reminders.word("summary.cannot_run"))
         return 1
 
     sent = failed = 0
@@ -129,11 +135,15 @@ def main() -> int:
         pending = []
     overdue = len(todo) - sent
     if overdue and failed:
-        write_summary(pdir, "warn", f"{overdue} reminder(s) could not be delivered yet, retrying every minute")
+        write_summary(pdir, "warn", reminders.word("summary.undelivered", n=overdue))
     else:
         future = [r for r in pending if reminders.effective(r) > now]
-        nxt = f", next {reminders.describe_time(reminders.effective(future[0]), zone)}" if future else ""
-        write_summary(pdir, "ok", f"{len(pending)} pending{nxt}" if pending else "no reminders pending")
+        line = reminders.word("summary.none")
+        if pending:
+            line = (reminders.word("summary.pending_next", n=len(pending),
+                                   next=reminders.describe_time(reminders.effective(future[0]), zone)) if future
+                    else reminders.word("summary.pending", n=len(pending)))
+        write_summary(pdir, "ok", line)
     return 2 if failed else 0
 
 

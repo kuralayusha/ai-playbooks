@@ -2,11 +2,14 @@
 
 Cron calls this every 10 minutes (`aipb run daily-brief`). Each run decides what is due:
   1. retries a brief that could not be delivered earlier (same local day only),
-  2. sends the brief once per local day after BRIEF_TIME (catches up after downtime until a cutoff).
-Sections, each optional and each degrading on its own: calendar (ICS), weather (open-meteo), reminders,
-overnight status. A failed section is named in the message, never silently dropped. Optional AI polish
+  2. sends the brief at each of today's times (default: once, after BRIEF_TIME; BRIEF_TIMES or
+     BRIEF_EVERY_HOURS give more; BRIEF_DAYS limits the days). A missed time is caught up until the next
+     time (or a cutoff in the evening).
+Sections (SECTIONS picks which), each optional and each degrading on its own: calendar (ICS), weather
+(open-meteo), reminders, overnight status. A failed section is named in the message, never silently dropped. Optional AI polish
 (BRIEF_AI) adds 3 priorities, labelled unverified; the brief goes out without it if the AI fails.
 
+All user-facing text comes from messages/en.json (+ <lang>.json, messages.json) through aipb.i18n.
 Standard library only. Environment from aipb: AIPB_CONFIG, AIPB_SECRETS, AIPB_STATE, AIPB_ROOT, AIPB_CORE_ENV.
 Test hooks: DAILY_BRIEF_NOW (epoch seconds), DAILY_BRIEF_WEATHER_BASE, DAILY_BRIEF_GEO_BASE.
 """
@@ -28,13 +31,17 @@ from datetime import timezone as _tz
 from zoneinfo import ZoneInfo
 
 try:
-    from aipb import ai, layout, manager, notify
+    from aipb import ai, i18n, layout, manager, notify
 except ImportError:  # run outside aipb: main() reports it
-    ai = layout = manager = notify = None
+    ai = i18n = layout = manager = notify = None
 
 UTC = _tz.utc
 DEFAULTS = {"CHANNELS": "", "BRIEF_TIME": "07:30", "WEATHER_CITY": "", "UNITS": "metric", "BRIEF_AI": "off",
-            "BRIEF_AI_INCLUDE_CALENDAR": "off", "CALENDAR_URLS": ""}
+            "BRIEF_AI_INCLUDE_CALENDAR": "off", "CALENDAR_URLS": "", "BRIEF_TIMES": "", "BRIEF_EVERY_HOURS": "",
+            "BRIEF_FROM": "", "BRIEF_TO": "", "BRIEF_DAYS": "daily", "SECTIONS": ""}
+ALL_SECTIONS = ("calendar", "weather", "reminders", "overnight")
+EVERY_HOURS_FROM, EVERY_HOURS_TO = "07:00", "22:00"
+DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 GEO_BASE = "https://geocoding-api.open-meteo.com"
 WEATHER_BASE = "https://api.open-meteo.com"
 FETCH_TIMEOUT = 15
@@ -43,9 +50,6 @@ MAX_EVENTS_SHOWN = 15
 LATEST_MINUTES = 20 * 60        # catch-up cutoff: a "morning" brief is not sent after 20:00 ...
 LATEST_AFTER_BRIEF = 60         # ... unless BRIEF_TIME itself is later (then 1 h of grace)
 MAX_RRULE_STEPS = 100000
-DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-          "November", "December"]
 WD = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
 # Outlook/Exchange often write Windows zone names. Only the common ones; unknown names fall back to the user's zone.
 WINDOWS_TZ = {
@@ -60,12 +64,8 @@ WINDOWS_TZ = {
     "Tokyo Standard Time": "Asia/Tokyo", "AUS Eastern Standard Time": "Australia/Sydney",
     "Arabian Standard Time": "Asia/Dubai", "Israel Standard Time": "Asia/Jerusalem",
 }
-WMO = {0: "Clear sky", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Freezing fog",
-       51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle",
-       61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain",
-       71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains", 80: "Rain showers",
-       81: "Rain showers", 82: "Heavy rain showers", 85: "Snow showers", 86: "Heavy snow showers",
-       95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail"}
+WMO_CODES = {0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86,
+             95, 96, 99}
 
 
 class ConfigError(Exception):
@@ -74,6 +74,32 @@ class ConfigError(Exception):
 
 class SectionError(Exception):
     """A section could not be produced; the text is shown to the user (no secrets in it)."""
+
+
+class Note(str):
+    """A line that is a note about a section (shown indented)."""
+
+
+# --- messages (all user-facing text lives in messages/<lang>.json) -----------------------------------
+
+_T = None
+
+
+def _load_messages():
+    code = os.path.dirname(os.path.abspath(__file__))
+    m = i18n.load(code)
+    pdir = os.environ.get("AIPB_PLAYBOOK_DIR") or os.path.dirname(os.environ.get("AIPB_CONFIG", "")) or code
+    user = os.path.join(pdir, "messages.json")  # once installed, the playbook folder is not the code folder
+    if os.path.isfile(user):
+        m.custom = i18n._read_json(user)
+    return m
+
+
+def t(key: str, **values) -> str:
+    global _T
+    if _T is None:
+        _T = _load_messages()
+    return _T(key, **values)
 
 
 # --- config -----------------------------------------------------------------------------------
@@ -100,14 +126,68 @@ def split_urls(raw: str) -> list:
     return [u for u in re.split(r"[\s,]+", raw or "") if u]
 
 
+def _hhmm_minutes(name: str, value: str) -> int:
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", value.strip())
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        raise ConfigError(f"{name}={value!r} must look like 07:30 (24-hour).")
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def parse_slots(cfg: dict) -> list:
+    """The minutes of the day at which a brief is due, ascending. BRIEF_TIMES, or BRIEF_EVERY_HOURS within
+    BRIEF_FROM..BRIEF_TO, or the single BRIEF_TIME (always checked, so a typo is never silently ignored)."""
+    single = _hhmm_minutes("BRIEF_TIME", cfg["BRIEF_TIME"])
+    times, every = cfg["BRIEF_TIMES"].strip(), cfg["BRIEF_EVERY_HOURS"].strip()
+    if times and every:
+        raise ConfigError("Set only one of BRIEF_TIMES and BRIEF_EVERY_HOURS.")
+    if times:
+        parts = [p for p in re.split(r"[\s,;]+", times) if p]
+        return sorted({_hhmm_minutes("BRIEF_TIMES", p) for p in parts})
+    if every:
+        if not re.fullmatch(r"\d{1,2}", every) or not 1 <= int(every) <= 12:
+            raise ConfigError(f"BRIEF_EVERY_HOURS={every!r} must be a whole number from 1 to 12.")
+        lo = _hhmm_minutes("BRIEF_FROM", cfg["BRIEF_FROM"] or EVERY_HOURS_FROM)
+        hi = _hhmm_minutes("BRIEF_TO", cfg["BRIEF_TO"] or EVERY_HOURS_TO)
+        if hi < lo:
+            raise ConfigError("BRIEF_TO must not be earlier than BRIEF_FROM.")
+        return list(range(lo, hi + 1, int(every) * 60))
+    return [single]
+
+
+def parse_days(raw: str) -> set:
+    v = raw.strip().lower()
+    if v in ("", "daily", "all"):
+        return set(range(7))
+    if v == "weekdays":
+        return set(range(5))
+    if v == "weekends":
+        return {5, 6}
+    out = set()
+    for p in re.split(r"[\s,;]+", v):
+        if not p:
+            continue
+        if p[:3] not in DAY_NAMES or len(p) > 9:
+            raise ConfigError(f"BRIEF_DAYS={raw!r} must be daily, weekdays, weekends or a list like mon,wed,fri.")
+        out.add(DAY_NAMES.index(p[:3]))
+    return out
+
+
+def parse_sections(raw: str) -> tuple:
+    names = [p for p in re.split(r"[\s,;]+", raw.strip().lower()) if p]
+    bad = [n for n in names if n not in ALL_SECTIONS]
+    if bad:
+        raise ConfigError(f"SECTIONS has unknown part(s) {bad}; use some of: {', '.join(ALL_SECTIONS)}.")
+    return tuple(n for n in ALL_SECTIONS if n in names) if names else ALL_SECTIONS
+
+
 def load_config(raw: dict, tzname: str = "UTC") -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
     channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
     if not channels:
         raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})", cfg["BRIEF_TIME"].strip())
-    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
-        raise ConfigError(f"BRIEF_TIME={cfg['BRIEF_TIME']!r} must look like 07:30 (24-hour).")
+    slots = parse_slots(cfg)
+    days = parse_days(cfg["BRIEF_DAYS"])
+    sections = parse_sections(cfg["SECTIONS"])
     units = cfg["UNITS"].strip().lower()
     if units not in ("metric", "imperial"):
         raise ConfigError("UNITS must be metric or imperial.")
@@ -122,7 +202,7 @@ def load_config(raw: dict, tzname: str = "UTC") -> dict:
         tz = ZoneInfo(tzname)
     except Exception:
         raise ConfigError(f"TIMEZONE={tzname!r} in core.env is not a known time zone (is the tzdata package installed?).")
-    return {"channels": channels, "brief_minutes": int(m.group(1)) * 60 + int(m.group(2)),
+    return {"channels": channels, "brief_minutes": slots[0], "slots": slots, "days": days, "sections": sections,
             "city": cfg["WEATHER_CITY"].strip(), "units": units, "ai": on(cfg["BRIEF_AI"]),
             "ai_calendar": on(cfg["BRIEF_AI_INCLUDE_CALENDAR"]), "urls": urls, "tz": tz, "tzname": tzname}
 
@@ -170,13 +250,40 @@ def local(now: float, tz) -> dt.datetime:
     return dt.datetime.fromtimestamp(now, tz)
 
 
-def brief_due(st: dict, conf: dict, now: float) -> bool:
+def slot_window(conf: dict, minutes: int):
+    """The slot (minute of day) whose catch-up window holds `minutes`, else None. A slot's window runs to the
+    next slot; the last (or only) one runs to the evening cutoff."""
+    slots = conf["slots"]
+    for i, s0 in enumerate(slots):
+        end = slots[i + 1] if i + 1 < len(slots) else max(LATEST_MINUTES, s0 + LATEST_AFTER_BRIEF)
+        if s0 <= minutes < end:
+            return s0
+    return None
+
+
+def slot_key(day: dt.date, minute: int) -> str:
+    return f"{day.isoformat()}T{minute // 60:02d}:{minute % 60:02d}"
+
+
+def brief_slot(st: dict, conf: dict, now: float):
+    """The key of the slot to serve now (what is stored as last_slot once sent), or None when nothing is due.
+    The very first run sends at once: with one daily time that counts as the whole day, with several times
+    only as the part of the day up to now."""
+    t0 = local(now, conf["tz"])
     if not st["last_brief"]:
-        return True  # first run after install: send at once, so the user sees it works
-    t = local(now, conf["tz"])
-    minutes = t.hour * 60 + t.minute
-    cutoff = max(LATEST_MINUTES, conf["brief_minutes"] + LATEST_AFTER_BRIEF)
-    return st["last_brief"] != t.date().isoformat() and conf["brief_minutes"] <= minutes < cutoff
+        return slot_key(t0.date(), t0.hour * 60 + t0.minute if len(conf["slots"]) > 1 else 24 * 60 - 1)
+    if t0.weekday() not in conf["days"]:
+        return None
+    s0 = slot_window(conf, t0.hour * 60 + t0.minute)
+    if s0 is None:
+        return None
+    key = slot_key(t0.date(), s0)
+    done = st.get("last_slot") or f"{st['last_brief']}T24:00"  # state from before BRIEF_TIMES: the day was done
+    return key if key > done else None
+
+
+def brief_due(st: dict, conf: dict, now: float) -> bool:
+    return brief_slot(st, conf, now) is not None
 
 
 # --- HTTP ---------------------------------------------------------------------------------------
@@ -194,13 +301,13 @@ def why(e: Exception) -> str:
     """Plain reason for a failed fetch. Class names and status codes only: never the address."""
     if isinstance(e, urllib.error.HTTPError):
         if e.code in (401, 403, 404, 410):
-            return f"the address was refused (HTTP {e.code}); the secret link may have been reset"
-        return f"the service answered HTTP {e.code}"
+            return t("why.refused", code=e.code)
+        return t("why.http", code=e.code)
     if isinstance(e, (urllib.error.URLError, OSError, TimeoutError)):
-        return "the address didn't answer"
+        return t("why.noanswer")
     if isinstance(e, ValueError):
-        return "the answer was too large or unreadable"
-    return f"unexpected error ({e.__class__.__name__})"
+        return t("why.unreadable")
+    return t("why.unexpected", error=e.__class__.__name__)
 
 
 # --- ICS parser ---------------------------------------------------------------------------------
@@ -348,7 +455,7 @@ def _event(props: list, default_tz) -> Event:
             first.setdefault(name, (params, value))
     e = Event()
     e.uid = first.get("UID", ({}, ""))[1]
-    e.summary = unescape(first.get("SUMMARY", ({}, "(no title)"))[1]).strip() or "(no title)"
+    e.summary = unescape(first.get("SUMMARY", ({}, ""))[1]).strip() or t("event.notitle")
     e.location = unescape(first.get("LOCATION", ({}, ""))[1]).strip()
     e.cancelled = first.get("STATUS", ({}, ""))[1].strip().upper() == "CANCELLED"
     e.start = parse_dt(*first["DTSTART"], default_tz)
@@ -577,14 +684,14 @@ def hhmm(t: dt.datetime) -> str:
 def event_line(e: dict, day: dt.date) -> str:
     loc = f" ({e['location'][:60]})" if e["location"] else ""
     if e["allday"]:
-        return f"All day: {e['summary']}{loc}"
+        return t("event.allday", title=f"{e['summary']}{loc}")
     s, en = e["start"], e["end"]
     if s.date() < day:
-        when = f"until {hhmm(en)}"
+        when = t("event.until", time=hhmm(en))
     elif en == s:
         when = hhmm(s)
     elif en.date() > day:
-        when = f"from {hhmm(s)}"
+        when = t("event.from", time=hhmm(s))
     else:
         when = f"{hhmm(s)}-{hhmm(en)}"
     return f"{when} {e['summary']}{loc}"
@@ -598,7 +705,7 @@ def section_calendar(conf: dict, today: dt.date, report: dict) -> tuple:
     bad_total = 0
     many = len(conf["urls"]) > 1
     for i, url in enumerate(conf["urls"], 1):
-        label = f"calendar {i}: " if many else ""
+        label = t("cal.label", n=i) if many else ""
         try:
             data = http_get(url)
         except Exception as e:
@@ -606,7 +713,7 @@ def section_calendar(conf: dict, today: dt.date, report: dict) -> tuple:
             continue
         text = data.decode("utf-8", "replace")
         if "BEGIN:VCALENDAR" not in text.upper():
-            failures.append(f"{label}the address answered, but not with a calendar (wrong link?)")
+            failures.append(f"{label}{t('cal.notcal')}")
             continue
         evs, bad = parse_ics(text, conf["tz"])
         events += evs
@@ -621,20 +728,20 @@ def section_calendar(conf: dict, today: dt.date, report: dict) -> tuple:
     if todays:
         lines += [event_line(e, today) for e in todays[:MAX_EVENTS_SHOWN]]
         if len(todays) > MAX_EVENTS_SHOWN:
-            lines.append(f"... and {len(todays) - MAX_EVENTS_SHOWN} more")
+            lines.append(t("cal.more", n=len(todays) - MAX_EVENTS_SHOWN))
     else:
         tomorrow, c2 = events_on(events, today + dt.timedelta(days=1), tz)
         if tomorrow:
-            lines.append(f"Nothing today. Tomorrow starts with: {event_line(tomorrow[0], today + dt.timedelta(days=1))}")
+            lines.append(t("cal.tomorrow", event=event_line(tomorrow[0], today + dt.timedelta(days=1))))
         else:
-            lines.append("No events today.")
+            lines.append(t("cal.none"))
     notes = failures[:]
     if c1 + c2:
-        notes.append(f"{c1 + c2} repeating event(s) use a rule I can't read, so some occurrences may be missing")
+        notes.append(t("cal.complex", n=c1 + c2))
     if bad_total:
-        notes.append(f"{bad_total} event(s) could not be read")
+        notes.append(t("cal.bad", n=bad_total))
     report["calendar_notes"] = notes
-    return lines + [f"Note: {n}" for n in notes], todays
+    return lines + [Note(t("note", text=n)) for n in notes], todays
 
 
 def geocode(conf: dict, st: dict) -> dict:
@@ -646,7 +753,7 @@ def geocode(conf: dict, st: dict) -> dict:
     data = json.loads(http_get(f"{base}/v1/search?{q}", 200000))
     res = (data.get("results") or [])
     if not res:
-        raise SectionError(f"I couldn't find a place called {conf['city']!r}; try the city name alone, e.g. Berlin")
+        raise SectionError(t("wx.nocity", city=repr(conf["city"])))
     r = res[0]
     st["geo"] = {"city": conf["city"], "lat": float(r["latitude"]), "lon": float(r["longitude"]),
                  "label": r.get("name") or conf["city"]}
@@ -674,23 +781,23 @@ def section_weather(conf: dict, st: dict, today: dt.date) -> list:
         raise
     except Exception as e:
         raise SectionError(why(e) if not isinstance(e, (KeyError, IndexError, TypeError, json.JSONDecodeError))
-                           else "the weather service answered in a format I don't understand")
-    summary = WMO.get(code, "")
-    line = f"{summary + ', ' if summary else ''}{lo:.0f} to {hi:.0f}{deg}"
+                           else t("wx.format"))
+    summary = t(f"wmo.{int(code)}") if code in WMO_CODES else ""
+    line = f"{summary + ', ' if summary else ''}{t('wx.range', lo=f'{lo:.0f}', hi=f'{hi:.0f}', deg=deg)}"
     if cur is not None:
-        line += f" (now {cur:.0f}{deg})"
-    out = [f"{g['label']}: {line}"]
+        line += " " + t("wx.now", temp=f"{cur:.0f}", deg=deg)
+    out = [t("wx.place", place=g["label"], line=line)]
     if rain is not None:
-        r = f"Rain chance up to {rain:.0f}%"
+        at = ""
         try:
             hours = w["hourly"]["precipitation_probability"]
             times = w["hourly"]["time"]
             if rain >= 30 and hours:
                 i = max(range(len(hours)), key=lambda k: hours[k] or 0)
-                r += f" around {times[i][11:16]}"
+                at = times[i][11:16]
         except (KeyError, IndexError, TypeError):
             pass
-        out.append(r + ".")
+        out.append(t("wx.rain_at", pct=f"{rain:.0f}", time=at) if at else t("wx.rain", pct=f"{rain:.0f}"))
     return out
 
 
@@ -711,11 +818,11 @@ def section_reminders(root: str, today: dt.date, tz) -> list | None:
     except FileNotFoundError:
         return None
     except (OSError, ValueError):
-        raise SectionError("the reminders file could not be read")
+        raise SectionError(t("rem.unreadable"))
     if isinstance(data, dict):
         data = data.get("reminders", [])
     if not isinstance(data, list):
-        raise SectionError("the reminders file has an unexpected format")
+        raise SectionError(t("rem.format"))
     items = []
     for r in data:
         try:
@@ -741,7 +848,7 @@ def section_overnight(root: str, st: dict, now: float, tz, self_id: str) -> tupl
     try:
         rows = manager.status()
     except Exception as e:
-        raise SectionError(f"playbook status could not be read ({e.__class__.__name__})")
+        raise SectionError(t("ov.nostatus", error=e.__class__.__name__))
     problems, notes, checked = [], [], 0
     for r in rows:
         if r.get("id") == self_id:
@@ -754,13 +861,13 @@ def section_overnight(root: str, st: dict, now: float, tz, self_id: str) -> tupl
             line = str(s.get("line", "")).strip()
             if status in GOOD and not s.get("stale"):
                 continue
-            tag = "PROBLEM" if status in BAD else "warning"
-            msg = f"{tag} {name}: {line or status or 'needs a look'}"
+            detail = line or status or t("ov.needs_look")
+            msg = t("ov.problem" if status in BAD else "ov.warning", name=name, detail=detail)
             if s.get("stale"):
-                msg += " (no recent update: it may have stopped running)"
+                msg += " " + t("ov.stale")
             problems.append((0 if status in BAD else 1, msg))
         elif r.get("last_rc") not in (None, 0):
-            problems.append((0, f"PROBLEM {name}: the last run failed (code {r.get('last_rc')})"))
+            problems.append((0, t("ov.lastfailed", name=name, code=r.get("last_rc"))))
     problems.sort()
     lines = [m for _, m in problems]
     # incidents: best effort, from the files other playbooks keep
@@ -780,17 +887,18 @@ def section_overnight(root: str, st: dict, now: float, tz, self_id: str) -> tupl
             continue
     for k, (title, opened) in sorted(open_now.items(), key=lambda kv: kv[1][1]):
         if opened >= since:
-            notes.append(f"opened at {hhmm(local(opened, tz))}, still open: {title}")
+            notes.append(t("ov.opened", time=hhmm(local(opened, tz)), title=title))
         else:
-            notes.append(f"still open since {local(opened, tz).strftime('%d %b %H:%M')}: {title}")
+            lo = local(opened, tz)
+            notes.append(t("ov.since", when=f"{lo.strftime('%d')} {t(f'month_short.{lo.month}')} {lo.strftime('%H:%M')}",
+                           title=title))
     for k, title in (st.get("open_incidents") or {}).items():
         if k not in open_now:
-            notes.append(f"resolved since the last brief: {title}")
+            notes.append(t("ov.resolved", title=title))
     st["open_incidents"] = {k: v[0] for k, v in open_now.items()}
     lines += notes
     if not lines:
-        lines = [f"All quiet ({checked} other playbook{'s' if checked != 1 else ''} checked)."
-                 if checked else "All quiet."]
+        lines = [t("ov.quiet_one" if checked == 1 else "ov.quiet_many", n=checked) if checked else t("ov.quiet")]
     return lines, len(problems)
 
 
@@ -815,7 +923,7 @@ def ai_priorities(conf: dict, facts: dict) -> tuple:
 # --- building the message ---------------------------------------------------------------------------
 
 def date_text(d: dt.date) -> str:
-    return f"{DAYS[d.weekday()]} {d.day} {MONTHS[d.month - 1]}"
+    return t("date.format", weekday=t(f"weekday.{d.weekday()}"), day=d.day, month=t(f"month.{d.month}"))
 
 
 def scrub(text: str, secret_values: list) -> str:
@@ -825,49 +933,64 @@ def scrub(text: str, secret_values: list) -> str:
     return text
 
 
-def build_brief(conf: dict, st: dict, now: float, root: str, first: bool, secret_values: list) -> dict:
+def days_text(conf: dict) -> str:
+    d = conf["days"]
+    if d == set(range(5)):
+        return t("days.weekdays")
+    if d == {5, 6}:
+        return t("days.weekends")
+    if len(d) == 7:
+        return t("days.daily")
+    return t("days.list", list=", ".join(t(f"weekday_short.{i}") for i in sorted(d)))
+
+
+def build_brief(conf: dict, st: dict, now: float, root: str, first: bool, secret_values: list,
+                slot: str = "") -> dict:
     today = local(now, conf["tz"]).date()
     sections, report, facts = [], {"ok": [], "failed": []}, {}
 
-    def add(title, lines):
-        sections.append(f"{title}\n" + "\n".join(f"- {ln}" if not ln.startswith("Note:") else f"  {ln}"
-                                                   for ln in lines))
+    def add(key, lines):
+        sections.append(f"{t('section.' + key)}\n" + "\n".join(f"  {ln}" if isinstance(ln, Note) else f"- {ln}"
+                                                                for ln in lines))
 
-    def fail(name, key, err):
+    def fail(key, err):
         report["failed"].append(key)
-        sections.append(f"{name}\n- {name.capitalize()} unavailable: {err}.")
+        sections.append(f"{t('section.' + key)}\n- {t('unavailable.' + key, error=err)}")
 
+    want = conf["sections"]
     cal_events = []
-    if conf["urls"]:
+    if conf["urls"] and "calendar" in want:
         try:
             lines, cal_events = section_calendar(conf, today, report)
-            add("CALENDAR", lines)
+            add("calendar", lines)
             report["ok"].append("calendar")
         except SectionError as e:
-            fail("CALENDAR", "calendar", str(e))
-    if conf["city"]:
+            fail("calendar", str(e))
+    if conf["city"] and "weather" in want:
         try:
             lines = section_weather(conf, st, today)
-            add(f"WEATHER", lines)
+            add("weather", lines)
             report["ok"].append("weather")
             facts["weather"] = " ".join(lines)
         except SectionError as e:
-            fail("WEATHER", "weather", str(e))
-    try:
-        rem = section_reminders(root, today, conf["tz"])
-        if rem is not None:
-            report["ok"].append("reminders")
-            add("REMINDERS", rem or ["Nothing due today."])
-            facts["reminders"] = rem
-    except SectionError as e:
-        fail("REMINDERS", "reminders", str(e))
-    try:
-        lines, nprob = section_overnight(root, st, now, conf["tz"], "daily-brief")
-        add("OVERNIGHT", lines)
-        report["ok"].append("overnight")
-        facts["overnight"] = lines
-    except SectionError as e:
-        fail("OVERNIGHT", "overnight", str(e))
+            fail("weather", str(e))
+    if "reminders" in want:
+        try:
+            rem = section_reminders(root, today, conf["tz"])
+            if rem is not None:
+                report["ok"].append("reminders")
+                add("reminders", rem or [t("rem.none")])
+                facts["reminders"] = rem
+        except SectionError as e:
+            fail("reminders", str(e))
+    if "overnight" in want:
+        try:
+            lines, nprob = section_overnight(root, st, now, conf["tz"], "daily-brief")
+            add("overnight", lines)
+            report["ok"].append("overnight")
+            facts["overnight"] = lines
+        except SectionError as e:
+            fail("overnight", str(e))
 
     top = ""
     if conf["ai"]:
@@ -878,18 +1001,19 @@ def build_brief(conf: dict, st: dict, now: float, root: str, first: bool, secret
             facts["calendar"] = f"{len(cal_events)} event(s) today (details withheld)"
         text, reason = ai_priorities(conf, facts)
         if text:
-            top = "TOP 3 FOR TODAY (written by AI from the facts below, unverified)\n" + text
+            top = t("ai.heading") + "\n" + text
             report["ok"].append("ai")
         else:
             report["failed"].append("ai")
-            sections.append(f"AI priorities unavailable: {reason}.")
-    body = "\n\n".join(([top] if top else []) + sections)
+            sections.append(t("ai.unavailable", reason=reason))
+    body = "\n\n".join(([top] if top else []) + sections) or t("brief.empty")
     if first:
-        body += (f"\n\nThis is your first brief. From tomorrow it arrives after "
-                 f"{conf['brief_minutes'] // 60:02d}:{conf['brief_minutes'] % 60:02d}.")
+        times = ", ".join(f"{m // 60:02d}:{m % 60:02d}" for m in conf["slots"])
+        body += "\n\n" + (t("brief.first_times", times=times, days=days_text(conf)) if len(conf["slots"]) > 1 or
+                           len(conf["days"]) < 7 else t("brief.first", time=times))
     body = scrub(body, secret_values)
-    return {"title": f"Today: {date_text(today)}", "body": body, "severity": "info",
-            "date": today.isoformat(), "report": report}
+    return {"title": t("brief.title", date=date_text(today)), "body": body, "severity": "info",
+            "date": today.isoformat(), "slot": slot, "report": report}
 
 
 def deliver(conf: dict, msg: dict) -> bool:
@@ -908,6 +1032,15 @@ def main() -> int:
     if notify is None:
         print("error: the aipb core library is not available; run this through `aipb run daily-brief`.")
         return 1
+    global _T
+    _T = None  # read the language and the user's own wording afresh for this run
+    try:
+        return _run()
+    finally:
+        _T = None
+
+
+def _run() -> int:
     now = float(os.environ["DAILY_BRIEF_NOW"]) if os.environ.get("DAILY_BRIEF_NOW") else time.time()
     secrets = read_env(os.environ.get("AIPB_SECRETS", ""))
     raw = {**read_env(os.environ["AIPB_CONFIG"]), **{k: v for k, v in secrets.items() if v}}
@@ -934,12 +1067,14 @@ def main() -> int:
             st["last_brief_at"] = now
         else:
             rc = 2
-    if not st["pending"] and brief_due(st, conf, now):
+    slot = None if st["pending"] else brief_slot(st, conf, now)
+    if slot:
         first = not st["last_brief"]
-        msg = build_brief(conf, st, now, root, first, secret_values)
+        msg = build_brief(conf, st, now, root, first, secret_values, slot)
         rep = msg["report"]
         print(f"brief built: sections ok={rep['ok']} failed={rep['failed']}")
-        st["last_brief"] = msg["date"]  # the day counts as done even if sending fails below
+        st["last_brief"] = msg["date"]  # this time counts as done even if sending fails below
+        st["last_slot"] = slot
         save_state(state_path, st)
         if deliver(conf, msg):
             st["last_brief_at"] = now
