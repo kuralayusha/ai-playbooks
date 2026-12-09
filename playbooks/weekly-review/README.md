@@ -31,7 +31,8 @@ THINGS TO LOOK AT
   read-only command: `run.py ask --since 30d --key shop --json`. It prints masked facts and the limits of the
   record; the agent explains them. It says "cause not recorded" instead of guessing.
 - **Limits:** it sees only playbooks that use the shared incident records (server-watch, backup-guard); a problem
-  that opens and clears between two 5-minute checks is not recorded; it knows nothing from before it was installed.
+  you were never alerted about is not recorded. Short problems are covered through core's resolved-incident
+  history (12 weeks by default), which also reaches back to before this playbook was installed.
 - Languages: en, tr, de, es. Uninstall leaves no trace.
 
 ## What you can change

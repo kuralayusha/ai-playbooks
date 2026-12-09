@@ -260,6 +260,87 @@ class Review(Base):
         self.assertIn("does not share its dates", self.sent()[0]["message"])
 
 
+class HistoryMerge(Base):
+    """Core's resolved-incident history: short incidents, exact times, no double counting, fallback kept."""
+
+    def write_history(self, *recs):
+        d = os.path.join(self.s.root, "state")
+        os.makedirs(d, exist_ok=True)
+        write(os.path.join(d, "incident-history.jsonl"), "".join(json.dumps(r) + "\n" for r in recs))
+
+    def rec(self, opened, resolved, key="svc:nginx", title="nginx is down", detail="", playbook="server-watch"):
+        return {"key": key, "playbook": playbook, "title": title, "severity": "critical", "opened_at": opened,
+                "resolved_at": resolved, "detail": detail}
+
+    def test_short_incident_is_seen_with_exact_times_and_alert_text(self):
+        self.install()
+        self.prime()
+        o = ts(2026, 12, 3, 8, 0)
+        self.write_history(self.rec(o, o + 120, detail="nginx failed. AI: check the config"))
+        self.go(ts(2026, 12, 8, 12, 0), "ask", "--since", "30d", "--json")
+        d = json.loads(self.out)
+        self.assertEqual(d["total_matching"], 1)
+        i = d["incidents"][0]
+        self.assertEqual((i["duration_seconds"], i["closed_time_exact"]), (120, True))
+        self.assertIn("AI: check the config", i["alert_text"])
+        self.assertFalse(any("between two 5-minute runs" in n for n in d["notes"]))
+
+    def test_no_double_counting_with_the_observed_record(self):
+        self.install()
+        self.prime()
+        o = ts(2026, 12, 3, 8, 0)
+        self.write_incidents("server-watch", {"svc:nginx": inc(o, title="nginx is down", detail="seen open")})
+        self.go(o + 300)
+        self.write_incidents("server-watch", {})
+        self.go(o + 600)                                   # closed by absence: inexact
+        self.write_history(self.rec(o, o + 420))           # the exact record of the same incident
+        self.go(o + 900)
+        evs = self.state()["events"]
+        self.assertEqual(len(evs), 1)
+        ev = list(evs.values())[0]
+        self.assertEqual((ev["closed"], ev["exact"], ev["detail"]), (o + 420, True, "seen open"))
+        self.go(o + 1200)
+        self.assertEqual(len(self.state()["events"]), 1)
+
+    def test_history_before_install_and_old_records_and_masking(self):
+        self.install()
+        self.prime()
+        o = ts(2026, 11, 1, 8, 0)
+        self.write_history(self.rec(o, o + 60, detail="token=abcd1234efgh5678ijkl"),
+                           self.rec(ts(2026, 12, 5, 8, 0), ts(2026, 12, 5, 9, 0), key="disk", title="Disk full"),
+                           self.rec(ts(2026, 12, 5, 8, 0), ts(2026, 12, 5, 9, 0), key="x", playbook="gone"))
+        self.go(ts(2026, 12, 8, 12, 0), "ask", "--since", "90d", "--json")
+        d = json.loads(self.out)
+        self.assertEqual(d["total_matching"], 3)           # no installed-filter in ask
+        self.assertNotIn("abcd1234efgh5678ijkl", self.out)
+        self.assertEqual(d["observing_since"] is not None, True)
+        self.go(ts(2026, 12, 8, 12, 5))                    # the cron run keeps only installed playbooks
+        keys = sorted(e["key"] for e in self.state()["events"].values())
+        self.assertEqual(keys, ["disk", "svc:nginx"])
+
+    def test_review_counts_short_incident_once(self):
+        self.install()
+        self.prime()
+        o = ts(2026, 12, 3, 8, 0)
+        self.write_history(self.rec(o, o + 90, title="nginx is down", detail="nginx failed. AI: bad config"))
+        self.go(SLOT + 60)
+        body = self.sent()[0]["message"]
+        self.assertEqual(body.count("nginx is down"), 1)
+        self.assertIn("From the alert: nginx failed. AI: bad config", body)
+
+
+class HeldIsDelivered(Base):
+    def test_review_during_quiet_hours_counts_as_delivered(self):
+        self.install()
+        self.prime()
+        self.go(ts(2026, 12, 6, 12, 0))
+        self.set_quiet("00:00", "23:59")
+        with mock.patch.object(wr.notify, "send", return_value={"ntfy": "held"}):
+            self.assertTrue(wr.deliver({"channels": ["ntfy"]}, {"title": "t", "body": "b", "severity": "info"}))
+        with mock.patch.object(wr.notify, "send", return_value={"ntfy": "boom"}):
+            self.assertFalse(wr.deliver({"channels": ["ntfy"]}, {"title": "t", "body": "b", "severity": "info"}))
+
+
 class AiFallback(Base):
     def facts_part(self, body):
         return body.split("\n\n", 1)[1] if body.startswith(("SHORT READ", "The AI read")) else body

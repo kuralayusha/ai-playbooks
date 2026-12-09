@@ -28,10 +28,11 @@ changes (marked "custom code").
 Honest limits (say them plainly):
 - It can only report problems that your other helpers record as incidents (server-watch and backup-guard do;
   the `uptime` playbook keeps its own alerts and is not included yet).
-- It starts watching when installed. The first review comes at the next scheduled time, and a record of the past
-  does not exist before that.
-- A problem that starts and ends between two 5-minute checks is not recorded. End times are accurate to about
-  5 minutes.
+- It starts watching when installed. The first review comes at the next scheduled time, and resolved incidents that core
+  recorded before that are included (older ones do not exist).
+- Short problems are covered too: core keeps a record of resolved incidents (12 weeks by default,
+  `INCIDENT_HISTORY_WEEKS` in core.env), so a problem that starts and ends between two checks still shows up, with
+  exact times. A problem you were never alerted about (it cleared before the alert went out) is not recorded.
 - The reminders you set with me are listed in "ending in the next 30 days". Dates from expiry-watch are not
   shared with it yet; it says so in the message.
 

@@ -18,10 +18,13 @@ from then on. This module decides *what to say and when*:
   new failure goes back to "open" without a new message.
 - State: `incidents.json` next to `$AIPB_STATE` (the playbook's own folder), written atomically; or `state_file=`.
   Entries disappear once resolved. Nothing is written anywhere else.
+- History: when an announced incident resolves, one compact record goes to `<root>/state/incident-history.jsonl`
+  (next to the incident file when `state_file=` is given); read it with `incidents.history(...)`.
 - Never raises: any problem comes back as `Action(kind="error", error=...)` and the playbook keeps running.
 
 `detail` may be a string or a function `f(kind) -> str` (kind: open | reminder | escalated | resolved), called only
-when that message is really sent, so slow extras (e.g. an AI diagnosis) are not computed for nothing.
+when that message is really sent, so slow extras (e.g. an AI diagnosis) are not computed for nothing. What it
+returned for the open / escalated / reminder message is also kept (masked, capped) as the record's `detail`.
 """
 from __future__ import annotations
 
@@ -32,11 +35,17 @@ import time
 from dataclasses import dataclass
 
 from . import style
-from .util import atomic_write
+from .util import atomic_write, file_lock
 
 DEFAULT_REMIND_MINUTES = (30, 120, 360, 1440)
 SEVERITIES = ("info", "warning", "critical")
 STATE_FILE = "incidents.json"
+HISTORY_FILE = "incident-history.jsonl"
+HISTORY_WEEKS_DEFAULT = 12          # INCIDENT_HISTORY_WEEKS in config/core.env (1-260)
+HISTORY_MAX_LINES = 5000
+HISTORY_MAX_BYTES = 1024 * 1024
+HISTORY_DETAIL_CHARS = 300
+DETAIL_CHARS = 500
 
 
 @dataclass
@@ -139,7 +148,108 @@ def _deliver(send, channels, title, body, severity, source) -> tuple:
     except Exception as e:
         return False, {"-": f"{getattr(e, 'message', None) or e.__class__.__name__}"}
     res = res if isinstance(res, dict) else {}
-    return any(v == "ok" for v in res.values()), res
+    try:
+        from . import notify
+        return notify.delivered(res), res  # "held" (quiet hours) counts: core keeps it, retrying would re-hold it
+    except Exception:
+        return any(v == "ok" for v in res.values()), res
+
+
+def _root() -> str | None:
+    try:
+        from . import layout
+        return layout.find_root()
+    except Exception:
+        return None
+
+
+def _mask(text: str) -> str:
+    """Mask secrets and token-like strings. Best effort: without secrets known, the pattern masking still runs."""
+    try:
+        from . import ai, layout
+        root = _root()
+        secrets = ai.secret_values(layout.Layout(root)) if root else []
+        return ai.mask(text, secrets)
+    except Exception:
+        return text
+
+
+def _store_detail(inc: dict, text) -> None:
+    text = " ".join(str(text or "").split())
+    if text:
+        inc["detail"] = _mask(text)[:DETAIL_CHARS]
+
+
+def history_path(state_file: str | None = None, history_file: str | None = None) -> str:
+    """Explicit `history_file`, else next to an explicit `state_file`, else `<root>/state/incident-history.jsonl`
+    (the root of the install; or next to $AIPB_STATE's incidents.json when there is none)."""
+    if history_file:
+        return history_file
+    if state_file:
+        return os.path.join(os.path.dirname(os.path.abspath(state_file)), HISTORY_FILE)
+    root = _root()
+    if root and os.path.isdir(root):
+        return os.path.join(root, "state", HISTORY_FILE)
+    return os.path.join(os.path.dirname(state_path()), HISTORY_FILE)
+
+
+def history_weeks(root: str | None = None) -> int:
+    """INCIDENT_HISTORY_WEEKS from config/core.env (default 12, clamped to 1-260; junk = default)."""
+    try:
+        from .util import read_env
+        root = root or _root()
+        env = os.environ.get("AIPB_CORE_ENV") or (os.path.join(root, "config", "core.env") if root else "")
+        raw = read_env(env).get("INCIDENT_HISTORY_WEEKS", "") if env and os.path.isfile(env) else ""
+        return min(260, max(1, int(raw))) if raw.strip() else HISTORY_WEEKS_DEFAULT
+    except Exception:
+        return HISTORY_WEEKS_DEFAULT
+
+
+def _read_history(path: str) -> list:
+    out = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(rec, dict) and rec.get("key") and isinstance(rec.get("resolved_at"), (int, float)):
+                    out.append(rec)
+    except OSError:
+        pass
+    return out
+
+
+def _append_history(path: str, rec: dict, now: float) -> None:
+    """Locked, atomic append; prunes records older than the retention and the oldest ones beyond the caps."""
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with file_lock(path + ".lock"):
+        cutoff = now - history_weeks() * 7 * 86400
+        lines = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in _read_history(path)
+                 if r["resolved_at"] >= cutoff]
+        lines.append(json.dumps(rec, sort_keys=True, ensure_ascii=False))
+        size = sum(len(x.encode("utf-8")) + 1 for x in lines)
+        while len(lines) > 1 and (len(lines) > HISTORY_MAX_LINES or size > HISTORY_MAX_BYTES):
+            size -= len(lines.pop(0).encode("utf-8")) + 1
+        atomic_write(path, "\n".join(lines) + "\n", 0o600)
+
+
+def history(since: float | None = None, playbook: str | None = None, key: str | None = None, *,
+            root: str | None = None, history_file: str | None = None, state_file: str | None = None) -> list:
+    """Resolved incidents, oldest first: dicts with key, playbook, title, severity, opened_at, resolved_at, detail.
+    `since`: epoch seconds, keeps incidents resolved at or after it. `playbook` / `key`: exact match.
+    Never raises (a missing or broken file is an empty list)."""
+    try:
+        path = history_file or (os.path.join(root, "state", HISTORY_FILE) if root
+                                else history_path(state_file))
+        out = [r for r in _read_history(path)
+               if (since is None or r["resolved_at"] >= since)
+               and (playbook is None or r.get("playbook") == playbook)
+               and (key is None or r.get("key") == key)]
+        return sorted(out, key=lambda r: (r["resolved_at"], r["key"]))
+    except Exception:
+        return []
 
 
 # --- public API ----------------------------------------------------------------------------------
@@ -168,16 +278,18 @@ def get(key: str, *, state_file: str | None = None) -> dict | None:
 
 def update(key: str, ok: bool, *, title: str, detail="", severity: str = "critical", channels=None,
            remind_after_minutes=DEFAULT_REMIND_MINUTES, source: str = "", now: float | None = None,
-           resolved_detail: str = "", state_file: str | None = None, send=None) -> Action:
+           resolved_detail: str = "", state_file: str | None = None, send=None,
+           history_file: str | None = None) -> Action:
     """Feed one observation of `key`. Returns what happened (and sends at most one message). Never raises."""
     try:
         return _update(key, bool(ok), title, detail, severity, channels, remind_after_minutes, source, now,
-                       resolved_detail, state_file, send)
+                       resolved_detail, state_file, send, history_file)
     except Exception as e:
         return Action("error", error=f"{e.__class__.__name__}: {e}")
 
 
-def _update(key, ok, title, detail, severity, channels, remind, source, now, resolved_detail, spath, send):
+def _update(key, ok, title, detail, severity, channels, remind, source, now, resolved_detail, spath, send,
+            hpath=None):
     now = float(now) if now is not None else time.time()
     t = style.messages()
 
@@ -220,6 +332,14 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
                                   "resolved", source or inc.get("source", ""))
         if delivered:
             del incs[key]
+            try:  # the record of what happened; a failure here never hides the resolve
+                _append_history(history_path(spath, hpath), {
+                    "key": key, "playbook": inc.get("source") or source, "title": otitle,
+                    "severity": inc.get("severity", severity), "opened_at": inc["opened_at"],
+                    "resolved_at": inc["resolved_at"],
+                    "detail": _mask(str(inc.get("detail") or ""))[:HISTORY_DETAIL_CHARS]}, now)
+            except Exception:
+                pass
         _save(path, st)
         return Action("resolved" if delivered else "resolve_retry", delivered, dur, inc["opened_at"], res)
 
@@ -231,8 +351,8 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
     elif inc.get("status") == "resolving":
         inc.update(status="open", resolved_at=None)  # it came back before anyone heard it was over
     inc["channels"] = chans
-    if isinstance(detail, str) and detail:
-        inc["detail"] = detail[:500]
+    if isinstance(detail, str):
+        _store_detail(inc, detail)
     dur = now - inc["opened_at"]
     src = source or inc.get("source", "")
 
@@ -240,6 +360,8 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
         retry = inc["attempts"] > 0
         inc["attempts"] += 1
         body = _text(detail, "open")
+        if callable(detail):
+            _store_detail(inc, body)
         body = (body + "\n\n" if body else "") + t("inc.opened", when=_clock(inc["opened_at"]))
         if retry:
             body += t("inc.opened.late", duration=dt(dur))
@@ -252,6 +374,8 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
 
     if _rank(severity) > _rank(inc.get("severity", "critical")):
         body = _text(detail, "escalated")
+        if callable(detail):
+            _store_detail(inc, body)
         body = (body + "\n\n" if body else "") + t("inc.escalated.body", duration=dt(dur),
                                                      since=_clock(inc["opened_at"]))
         delivered, res = _deliver(send, chans, t("inc.escalated.title", title=title), body, severity, src)
@@ -266,6 +390,8 @@ def _update(key, ok, title, detail, severity, channels, remind, source, now, res
         if now - float(inc["last_message_at"] or inc["opened_at"]) >= wait:
             nxt = steps[min(inc["reminders"] + 1, len(steps) - 1)]
             now_text = _text(detail, "reminder")
+            if callable(detail):
+                _store_detail(inc, now_text)
             body = (t("inc.reminder.head", duration=dt(dur), since=_clock(inc["opened_at"])) + "\n"
                     + (f"{now_text}\n" if now_text else "")
                     + t("inc.reminder.next", next=dt(nxt * 60)))

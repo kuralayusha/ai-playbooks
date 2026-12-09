@@ -3,9 +3,10 @@
 Cron calls this every 5 minutes (`aipb run weekly-review`). Each run
   1. OBSERVES the incident records the other playbooks keep (public `aipb.incidents` API on their
      `incidents.json`). Core deletes an incident record when it is resolved, so this playbook keeps a small
-     rolling index of what it saw (KEEP_WEEKS weeks): title, source, severity, opened/closed, 300 masked
-     characters of the alert text. Closing is noticed within one run (5 minutes); an incident that opens and
-     clears between two runs is not seen.
+     rolling index of what it saw (KEEP_WEEKS weeks), merged with core's resolved-incident history
+     (`incidents.history`: exact times, also covers incidents shorter than one run): title, source, severity,
+     opened/closed, 300 masked characters of the alert text. Without history data, closing is noticed within
+     one run (5 minutes).
   2. SENDS the review once per week at REVIEW_DAY/REVIEW_TIME (server TIMEZONE). During quiet hours it waits.
 The facts (counts, durations, lists) always come from code. REVIEW_AI=on adds a short read written by the AI
 from those masked facts; if the AI fails the same facts go out without it.
@@ -265,6 +266,40 @@ def _readable(path: str) -> bool:
             return isinstance(json.load(f), dict)
     except (OSError, ValueError):
         return False
+
+
+def observe_history(st: dict, root: str, installed: list, now: float, mask, cutoff: float) -> int:
+    """Merge core's resolved-incident history (incidents.history). It has exact closing times and also covers
+    incidents shorter than one run. Same event id as the open-record path, so nothing is counted twice."""
+    events = st["events"]
+    changes = 0
+    try:
+        recs = incidents.history(since=cutoff, root=root)
+    except Exception:
+        return 0
+    for r in recs:
+        pid = str(r.get("playbook") or "")
+        if pid == SELF_ID or (installed is not None and pid not in installed):
+            continue
+        try:
+            opened, closed = float(r["opened_at"]), float(r["resolved_at"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        key = str(r["key"])
+        eid = f"{pid}:{key}:{int(opened)}"
+        ev = events.get(eid)
+        if ev is None:
+            ev = events[eid] = {"pid": pid, "key": key, "opened": opened, "closed": closed, "exact": True,
+                                "seen": now, "title": clean(r.get("title") or key, mask, 160),
+                                "sev": r.get("severity") if r.get("severity") in incidents.SEVERITIES else "critical"}
+            changes += 1
+        elif ev["closed"] is None or not ev["exact"]:
+            ev["closed"], ev["exact"] = closed, True
+            changes += 1
+        detail = clean(r.get("detail"), mask)
+        if detail and not ev.get("detail"):
+            ev["detail"] = detail
+    return changes
 
 
 def observe(st: dict, root: str, installed: list, now: float, mask) -> int:
@@ -537,7 +572,7 @@ def deliver(conf: dict, msg: dict) -> bool:
         print(f"notify failed: {getattr(e, 'message', e.__class__.__name__)}")
         return False
     print("notify", msg["severity"], res)
-    return any(v in ("ok", "held") for v in res.values())  # held = core keeps it for the quiet-hours digest
+    return notify.delivered(res)  # ok, or held: core keeps it for the quiet-hours digest
 
 
 def compose(st, conf, rows, lo, hi, now, mask, first=False) -> tuple:
@@ -613,6 +648,7 @@ def ask(args: list, paths: dict, now: float) -> tuple:
         weeks = max(2, int(raw.get("KEEP_WEEKS") or 8))
     except ValueError:
         pass
+    observe_history(st, paths["root"], None, now, mask, since)  # in memory only: ask never writes
     sel = []
     for ev in st["events"].values():
         if (ev["closed"] or now) < since:
@@ -649,6 +685,8 @@ def ask(args: list, paths: dict, now: float) -> tuple:
         b["seconds"] += int((ev["closed"] or now) - ev["opened"])
     notes = []
     first = st["first_seen"]
+    if st["events"]:  # core's history can reach back to before this playbook was installed
+        first = min([first or now] + [e["opened"] for e in st["events"].values()])
     if not first:
         notes.append("The review has not observed anything yet (it was just installed).")
     elif first > since:
@@ -657,8 +695,10 @@ def ask(args: list, paths: dict, now: float) -> tuple:
         notes.append(f"History is kept for {weeks} weeks (KEEP_WEEKS); older incidents are gone.")
     notes.append("Only incidents of playbooks that use the shared incident records are covered "
                  "(server-watch, backup-guard). A playbook that keeps its own alert logic (uptime) is not included. "
-                 "Incidents that opened and cleared between two 5-minute runs are not recorded. Closed times are "
-                 "accurate to about 5 minutes unless closed_time_exact is true.")
+                 "Incidents the user was never told about (they cleared before the alert was delivered) are not "
+                 "recorded. Short incidents are covered through core's resolved-incident history "
+                 "(INCIDENT_HISTORY_WEEKS in core.env, default 12). Closed times are exact when "
+                 "closed_time_exact is true, otherwise accurate to about 5 minutes (older data).")
     out = {"generated": iso(now, tz), "timezone": tzname, "since": iso(since, tz), "filters": {
                "playbook": opts["playbook"] or None, "key": opts["key"] or None, "only_open": opts["open"]},
            "observing_since": iso(first, tz), "keep_weeks": weeks, "total_matching": total,
@@ -732,6 +772,7 @@ def _run(argv: list) -> int:
     st = load_state(paths["state"])
     rows = _installed_rows()
     changes = observe(st, root, [r["id"] for r in rows], now, mask)
+    changes += observe_history(st, root, [r["id"] for r in rows], now, mask, now - conf["weeks"] * 7 * 86400)
     if not st["first_seen"]:
         st["first_seen"] = now
     prune(st, conf, now)

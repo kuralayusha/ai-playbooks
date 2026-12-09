@@ -311,6 +311,15 @@ act = incidents.update("disk:/", ok, title="Disk / is 96% full", detail=text_or_
   when resolved.
 - `detail` may be a function called only when a message is actually sent (slow extras such as an AI diagnosis
   are not computed for nothing). The function receives `open | reminder | escalated | resolved`.
+  What it returned for the open / reminder / escalated message is stored (masked, flattened, max 500 chars) as
+  the record's `detail`, so an AI diagnosis survives in the record. A plain string `detail` is stored the same way.
+- History: when an announced incident resolves, core appends one compact record (`key`, `playbook`, `title`,
+  `severity`, `opened_at`, `resolved_at`, `detail` masked, max 300 chars) to `<root>/state/incident-history.jsonl`
+  (next to the incident file when `state_file=` is given; `history_file=` overrides). 0600, locked + atomic,
+  pruned on every write to `INCIDENT_HISTORY_WEEKS` (core.env, default 12, 1-260) and to 5000 lines / 1 MB (oldest
+  first). Incidents that cleared before anyone was told are not recorded. Read it with
+  `incidents.history(since=None, playbook=None, key=None)` (oldest first; `since` filters on `resolved_at`; never
+  raises). `held` counts as delivered for the open/resolved messages (see §19), so quiet hours do not cause re-holds.
 - `update()` never raises: problems come back as `Action(kind="error")`. `uptime` keeps its own logic for now.
 
 ## 18. Approve from the phone (`approvals.py`)
@@ -360,6 +369,11 @@ zone is empty or unknown). Windows may cross midnight; empty or equal start/end 
   to `state/held.jsonl` (0600, at most 500 entries / 256 KB, bodies cut to 600 chars; the oldest are dropped and
   counted) and every channel answers `"held"`. `quiet_ok=True` (CLI `aipb notify --quiet-ok`) delivers anyway.
   Callers have already built the text, so held messages carry no more than what would have been sent.
+- **Return contract.** `send()` returns `{channel: "ok" | error text | "held"}`. `notify.delivered(result)` is
+  True when any channel said `ok` or the message was `held` (accepted: it arrives after quiet hours);
+  `notify.is_held(result)` is True when it was held. A playbook that retries on failure MUST use `delivered()`:
+  retrying a held message only holds it again on every run. Use `== "ok"` only where the text must have reached
+  a person now (e.g. a channel test). A `critical` message and `quiet_ok=True` are never held.
 - When quiet hours end, `notify.flush_held(now=None)` sends ONE digest (grouped by source, count, time, severity,
   title, first line of body). Held messages are removed only after a channel accepted it. Triggers: the core job
   `core-flush` (every 10 minutes, `aipb notify-flush`, installed by `init` and journaled like `core-gc`;

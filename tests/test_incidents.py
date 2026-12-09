@@ -290,5 +290,162 @@ class IncidentSandbox(unittest.TestCase):
         self.assertEqual(self.call("bad", 6), "ongoing None")
 
 
+class IncidentHistory(unittest.TestCase):
+    """Resolved incidents are appended to a capped, private history; callable detail is kept rendered."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="inc-hist-")
+        self.path = os.path.join(self.dir, "incidents.json")
+        self.hist = os.path.join(self.dir, "incident-history.jsonl")
+        self.tx = Sender()
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def up(self, ok, t, key="disk:/", **kw):
+        kw.setdefault("title", "Disk / is 96% full")
+        kw.setdefault("detail", "96% used")
+        kw.setdefault("channels", ["ntfy"])
+        kw.setdefault("source", "server-watch")
+        return incidents.update(key, ok, now=T0 + t * MIN, state_file=self.path, send=self.tx, **kw)
+
+    def cycle(self, key, start, length):
+        self.up(False, start, key=key)
+        return self.up(True, start + length, key=key)
+
+    def test_record_is_appended_on_resolve_with_private_mode(self):
+        self.up(False, 0, detail="password=hunter2hunter2 on disk")
+        self.assertFalse(os.path.exists(self.hist))
+        self.assertEqual(self.up(True, 3).kind, "resolved")
+        recs = incidents.history(state_file=self.path)
+        self.assertEqual(len(recs), 1)
+        r = recs[0]
+        self.assertEqual((r["key"], r["playbook"], r["title"], r["severity"]),
+                         ("disk:/", "server-watch", "Disk / is 96% full", "critical"))
+        self.assertEqual((r["opened_at"], r["resolved_at"]), (T0, T0 + 3 * MIN))
+        self.assertNotIn("hunter2hunter2", r["detail"])
+        self.assertEqual(os.stat(self.hist).st_mode & 0o777, 0o600)
+
+    def test_cancelled_and_undelivered_resolves_leave_no_record(self):
+        self.tx.accept = False
+        self.up(False, 0)
+        self.assertEqual(self.up(True, 1).kind, "cancelled")
+        self.tx.accept = True
+        self.up(False, 2)
+        self.tx.accept = False
+        self.assertEqual(self.up(True, 3).kind, "resolve_retry")
+        self.assertEqual(incidents.history(state_file=self.path), [])
+        self.tx.accept = True
+        self.assertEqual(self.up(True, 4).kind, "resolved")
+        self.assertEqual(len(incidents.history(state_file=self.path)), 1)  # once, not once per retry
+
+    def test_filters(self):
+        self.cycle("a", 0, 5)
+        self.cycle("b", 10, 5)
+        self.assertEqual([r["key"] for r in incidents.history(state_file=self.path)], ["a", "b"])
+        self.assertEqual([r["key"] for r in incidents.history(key="b", state_file=self.path)], ["b"])
+        self.assertEqual(incidents.history(playbook="uptime", state_file=self.path), [])
+        self.assertEqual([r["key"] for r in incidents.history(since=T0 + 12 * MIN, state_file=self.path)], ["b"])
+        self.assertEqual(incidents.history(history_file=os.path.join(self.dir, "none.jsonl")), [])
+
+    def test_retention_prunes_on_write(self):
+        self.cycle("old", 0, 5)
+        late = 14 * 7 * 24 * 60  # 14 weeks later, default retention is 12
+        self.cycle("new", late, 5)
+        self.assertEqual([r["key"] for r in incidents.history(state_file=self.path)], ["new"])
+
+    def test_retention_setting_in_core_env(self):
+        env = os.path.join(self.dir, "core.env")
+        open(env, "w").write("INCIDENT_HISTORY_WEEKS=2\n")
+        old = os.environ.get("AIPB_CORE_ENV")
+        os.environ["AIPB_CORE_ENV"] = env
+        try:
+            self.assertEqual(incidents.history_weeks(), 2)
+            self.cycle("old", 0, 5)
+            self.cycle("new", 3 * 7 * 24 * 60, 5)
+            self.assertEqual([r["key"] for r in incidents.history(state_file=self.path)], ["new"])
+            open(env, "w").write("INCIDENT_HISTORY_WEEKS=junk\n")
+            self.assertEqual(incidents.history_weeks(), incidents.HISTORY_WEEKS_DEFAULT)
+        finally:
+            os.environ.pop("AIPB_CORE_ENV", None)
+            if old is not None:
+                os.environ["AIPB_CORE_ENV"] = old
+
+    def test_cap_by_lines_drops_oldest(self):
+        old_cap = incidents.HISTORY_MAX_LINES
+        incidents.HISTORY_MAX_LINES = 3
+        try:
+            for i in range(5):
+                self.cycle(f"k{i}", i * 10, 2)
+        finally:
+            incidents.HISTORY_MAX_LINES = old_cap
+        self.assertEqual([r["key"] for r in incidents.history(state_file=self.path)], ["k2", "k3", "k4"])
+
+    def test_cap_by_size(self):
+        old_cap = incidents.HISTORY_MAX_BYTES
+        incidents.HISTORY_MAX_BYTES = 700
+        try:
+            for i in range(6):
+                self.cycle(f"k{i}", i * 10, 2)
+        finally:
+            incidents.HISTORY_MAX_BYTES = old_cap
+        self.assertLessEqual(os.path.getsize(self.hist), 700)
+        self.assertEqual(incidents.history(state_file=self.path)[-1]["key"], "k5")
+
+    def test_broken_lines_are_skipped(self):
+        self.cycle("a", 0, 5)
+        with open(self.hist, "a") as f:
+            f.write("{not json\n[1]\n")
+        self.cycle("b", 10, 5)
+        self.assertEqual([r["key"] for r in incidents.history(state_file=self.path)], ["a", "b"])
+
+    def test_callable_detail_is_called_once_per_message_and_kept_masked(self):
+        calls = []
+
+        def detail(kind):
+            calls.append(kind)
+            return "disk full\n\nAI: cleanup the logs, token=abcd1234efgh5678ijkl" if kind != "resolved" else "ok"
+        self.up(False, 0, detail=detail)
+        self.assertEqual(calls, ["open"])
+        rec = incidents.get("disk:/", state_file=self.path)
+        self.assertIn("AI: cleanup the logs", rec["detail"])
+        self.assertNotIn("abcd1234efgh5678ijkl", rec["detail"])
+        self.up(False, 5, detail=detail)       # nothing sent: not called, record unchanged
+        self.assertEqual(calls, ["open"])
+        self.up(True, 9, detail=detail)
+        self.assertIn("AI: cleanup the logs", incidents.history(state_file=self.path)[0]["detail"])
+
+    def test_long_rendered_detail_is_capped(self):
+        self.up(False, 0, detail=lambda kind: "x " * 2000)
+        self.assertLessEqual(len(incidents.get("disk:/", state_file=self.path)["detail"]), 500)
+        self.up(True, 1)
+        self.assertLessEqual(len(incidents.history(state_file=self.path)[0]["detail"]), 300)
+
+    def test_held_open_message_is_not_retried(self):
+        """quiet hours answer "held": that is accepted, so the incident is announced, not re-held every run."""
+        self.tx.accept = False
+        sent = []
+
+        def held(channels, title, body, severity, source):
+            sent.append(title)
+            return {c: "held" for c in channels}
+        a = incidents.update("k", False, title="T", channels=["ntfy"], now=T0, state_file=self.path, send=held)
+        self.assertEqual((a.kind, a.delivered), ("opened", True))
+        incidents.update("k", False, title="T", channels=["ntfy"], now=T0 + MIN, state_file=self.path, send=held)
+        self.assertEqual(len(sent), 1)
+
+
+class DeliveredContract(unittest.TestCase):
+    def test_delivered_and_is_held(self):
+        from aipb import notify
+        cases = [({"a": "ok"}, True, False), ({"a": "held", "b": "held"}, True, True),
+                 ({"a": "ok", "b": "boom"}, True, False), ({"a": "boom"}, False, False),
+                 ({}, False, False), (None, False, False)]
+        for res, deliv, held in cases:
+            self.assertEqual(notify.delivered(res), deliv, res)
+            self.assertEqual(notify.is_held(res), held, res)
+
+
 if __name__ == "__main__":
     unittest.main()

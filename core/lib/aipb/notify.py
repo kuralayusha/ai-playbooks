@@ -141,6 +141,21 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
     return results
 
 
+def is_held(result) -> bool:
+    """True when `send()` kept the message for the quiet-hours digest (every channel answered "held")."""
+    vals = list(result.values()) if isinstance(result, dict) else []
+    return bool(vals) and all(v == "held" for v in vals)
+
+
+def delivered(result) -> bool:
+    """True when the message is the user's business now: at least one channel answered "ok", or it was "held"
+    (accepted; it arrives in the digest after quiet hours). A playbook that retries on failure must use this:
+    retrying a held message would only hold it again, every run. Use `== "ok"` only when it matters that the
+    text really reached a person now (e.g. a channel test)."""
+    vals = list(result.values()) if isinstance(result, dict) else []
+    return any(v == "ok" for v in vals) or is_held(result)
+
+
 def test(cid: str) -> str:
     t = style.messages()
     res = send([cid], t("test.title"), t("test.body"), "info", source="test")
