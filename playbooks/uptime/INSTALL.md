@@ -26,10 +26,10 @@ Then say this in your own words, short:
 
 > Every minute, your server will open each address you give me, like a visitor would. If one fails
 > several times in a row, you get a message: what failed, since when, and the error in plain words.
-> While it stays down you get a reminder about once an hour, and a message when it is back, with how
+> While it stays down you get a reminder (after an hour, then less often), and a message when it is back, with how
 > long it was down. One message per change, no spam.
-> Example: your shop's API crashes at 03:10. At about 03:13 your phone shows "DOWN: api.myshop.com –
-> server answered 502". At 03:40 you get "RECOVERED: api.myshop.com (down 30 min)".
+> Example: your shop's API crashes at 03:10. At about 03:13 your phone shows "api.myshop.com is down –
+> server answered 502". At 03:40 you get "RESOLVED: api.myshop.com is down (after 30 min)".
 
 Then the honest limit: **this server cannot tell you that it itself died.** If the whole server goes
 offline (power, provider, network), nothing runs here to send the alert. If the user cares about that,
@@ -81,7 +81,7 @@ Should I keep a record of every check?
 
 Option A — none (recommended)
   What happens: only the current state is kept. Alerts work the same.
-  Example: you get "DOWN" and "RECOVERED" messages, but can't ask "how fast was my API last week?".
+  Example: you get "is down" and "RESOLVED" messages, but can't ask "how fast was my API last week?".
 Option B — summary
   What happens: one small line per check (time, address, ok, HTTP status, response time), kept 30 days.
   Example: later you can ask me "how often was the shop down in March?" or "is it getting slower?".

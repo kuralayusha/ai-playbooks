@@ -37,6 +37,7 @@ message (with fresh numbers) is built again the next day.
 | `state.json` | per item `expiry_id`, `alerted` (smallest step announced, -1 = expired), `problem_sent`, `fail_days`, `last_attempt` |
 | `logs/run.log` | each run: one `OK`/`INFO`/`FAIL` line per item with days left |
 | `data/YYYY-MM-DD.jsonl` | history, only if HISTORY is summary/full |
+| `summary.json` | one line for `aipb status`: next expiry, how many are inside the WARN_DAYS window; status warn/problem (3 days or less) |
 
 ## Settings (config.env)
 

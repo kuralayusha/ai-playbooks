@@ -419,6 +419,48 @@ class ManualTests(Base):
         self.run_at(self.T + 2 * DAY)
         self.assertEqual(len(self.sent()), 1)
 
+    def summary(self):
+        return json.loads(read(os.path.join(self.pdir, "summary.json")))
+
+    def test_summary_next_expiry_and_window_count(self):
+        self.install(MANUAL=f"a={self.day(20)},b={self.day(100)},c={self.day(25)}")
+        self.run_at(self.T)
+        sm = self.summary()
+        self.assertEqual(sm["status"], "warn")                      # a and c are inside the 30-day window
+        self.assertEqual(sm["line"], f"Next: a {self.day(20)}, expires in 20 days; 2 within 30 d")
+
+    def test_summary_ok_and_problem(self):
+        self.install(MANUAL=f"a={self.day(100)}")
+        self.run_at(self.T)
+        self.assertEqual(self.summary()["status"], "ok")
+        self.assertIn("0 within 30 d", self.summary()["line"])
+        cfg = os.path.join(self.pdir, "config.env")
+        write(cfg, read(cfg).replace(self.day(100), self.day(2)))
+        self.run_at(self.T)
+        self.assertEqual(self.summary()["status"], "problem")       # critical: 3 days or less
+        self.assertIn("a ", self.summary()["line"])
+
+    def test_summary_nothing_readable_is_unknown(self):
+        conf = ew.load_config({"MANUAL": "a=2030-01-01", "CHANNELS": "ntfy"})
+        items = ew.build_items(conf)
+        results = {it["key"]: {"ok": False, "error": "x"} for it in items}
+        state = {it["key"]: {**ew.fresh(), "fail_days": 4} for it in items}
+        status, line = ew.summarize(conf, items, results, state)
+        self.assertEqual(status, "unknown")
+        self.assertIn("1 items", line)
+
+    def test_held_counts_as_delivered_and_is_not_retried(self):
+        self.assertTrue(ew._delivered("ok"))
+        self.assertTrue(ew._delivered("held"))
+        self.assertFalse(ew._delivered("boom"))
+        import aipb.notify as notify
+        old = notify.send
+        notify.send = lambda *a, **k: {"ntfy": "held"}
+        try:
+            self.assertTrue(ew.send({"channels": ["ntfy"]}, "t", "b", "warning", ""))
+        finally:
+            notify.send = old
+
     def test_history(self):
         self.install(MANUAL=f"a={self.day(10)}", HISTORY="summary")
         self.run_at(self.T)

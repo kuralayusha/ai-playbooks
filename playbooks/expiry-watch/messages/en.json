@@ -60,5 +60,9 @@
   "renew.fail": "I tried `certbot renew --quiet` and it did not help: {why}. Next steps: run `sudo certbot renew` yourself and read the error; common causes are port 80 closed or a changed web server config. Ask me and I will go through it with you.",
   "renew.why.error": "it exited with an error ({tail})",
   "renew.why.nostart": "it could not be started ({output})",
-  "renew.why.nochange": "it finished without error but the certificate did not change (certbot only renews when a certificate is near its end and its settings are valid)"
+  "renew.why.nochange": "it finished without error but the certificate did not change (certbot only renews when a certificate is near its end and its settings are valid)",
+  "summary.none": "nothing to watch yet",
+  "summary.unreadable": "no date could be read for {n} items",
+  "summary.next": "Next: {name} {date}, {when}; {n} within {window} d",
+  "summary.unreadable_extra": " (+{n} unreadable)"
 }

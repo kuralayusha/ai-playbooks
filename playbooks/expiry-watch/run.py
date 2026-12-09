@@ -680,6 +680,11 @@ def write_history(ddir: str, mode: str, now: float, rows: list) -> None:
         os.close(fd)
 
 
+def _delivered(result) -> bool:
+    """A channel result that counts as accepted: 'ok', or 'held' (quiet hours keep it for the digest)."""
+    return result in ("ok", "held")
+
+
 def send(conf: dict, title: str, body: str, severity: str, link: str) -> bool:
     try:
         from aipb import notify
@@ -688,7 +693,35 @@ def send(conf: dict, title: str, body: str, severity: str, link: str) -> bool:
         print(f"notify failed: {getattr(e, 'message', e)}")
         return False
     print("notify", severity, res)
-    return any(v == "ok" for v in res.values())
+    return any(_delivered(v) for v in res.values())
+
+
+def summarize(conf: dict, items: list, results: dict, state: dict) -> tuple:
+    """(status, one line) for aipb status. summary.py carries no structured data (status + line only), so the
+    upcoming dates are in the line: the next expiry and how many are inside the warning window."""
+    window = max(conf["warn"])
+    live = [(results[it["key"]]["days"], it["name"], results[it["key"]]["text"]) for it in items
+            if results[it["key"]]["ok"] and not results[it["key"]].get("notice")]
+    unreadable = sum(1 for it in items if state[it["key"]]["fail_days"] >= FAILS_BEFORE_ALERT)
+    if not live:
+        return "unknown", t("summary.none") if not items else t("summary.unreadable", n=len(items))
+    live.sort()
+    days, name, date = live[0]
+    inside = sum(1 for d, *_ in live if d <= window)
+    line = t("summary.next", name=name, date=date.split(" ")[0], when=when_text(days), n=inside, window=window)
+    if unreadable:
+        line += t("summary.unreadable_extra", n=unreadable)
+    if severity_for(days) == "critical":
+        return "problem", line
+    return ("warn" if inside or unreadable else "ok"), line
+
+
+def write_summary(status: str, line: str) -> None:
+    try:
+        from aipb import summary
+        summary.write(status, line)
+    except Exception as e:
+        print("summary not written:", e.__class__.__name__, e)
 
 
 def main() -> int:
@@ -734,6 +767,7 @@ def main() -> int:
         else:
             rc = 2                    # not acknowledged: the same message is built again on the next run
     save_state(state_path, st)
+    write_summary(*summarize(conf, items, results, state))
     write_history(os.environ.get("AIPB_DATA", ""), conf["history"], now, [(it, results[it["key"]]) for it in items])
     return rc
 
