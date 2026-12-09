@@ -50,6 +50,15 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(fs[0]["level"], "warning")
         self.assertIn("sleep", fs[0]["human"].lower())
 
+    def test_macos_names_linux_only_playbooks_and_sleep_truth(self):
+        facts = {}
+        with mock.patch.object(preflight.platform, "system", return_value="Darwin"):
+            fs = preflight._platform_findings(facts)
+        self.assertEqual(set(facts["unsupported_playbooks"]), {"server-watch", "security-digest", "disk-janitor"})
+        self.assertIn("server-watch", fs[0]["message"] if "message" in fs[0] else str(fs[0]))
+        self.assertIn("lid", fs[0]["human"])
+        self.assertNotIn("catch up", str(fs[0]))
+
     def test_claude_found_in_odd_install_folder(self):
         nvm = os.path.join(self.tmp.name, ".nvm", "versions", "node", "v22.1.0", "bin")
         os.makedirs(nvm)

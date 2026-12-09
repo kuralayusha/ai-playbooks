@@ -3,6 +3,7 @@
   "name": "Disk janitor",
   "version": "0.1.0",
   "core_min": "0.3.0",
+  "platforms": ["linux"],
   "description": "When a disk gets fuller than you set (default 80%), finds what is big, proposes a cleanup from a fixed list of safe actions with the size it would free, the risk in plain words and the exact command, and applies one ONLY after you tap Approve on your phone. Then tells you how much space was freed. Without a phone approval channel it only sends the plan and the command for you to run yourself.",
   "pitch": "A small script that checks your disks every 15 minutes. When one gets fuller than you set, it works out what is big and sends you a plan of safe cleanups from a fixed list. It deletes something only after you tap Approve on Telegram, and it cannot run anything that is not on that list.",
   "customize": [

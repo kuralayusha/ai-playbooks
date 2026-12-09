@@ -3,6 +3,7 @@
   "name": "Security digest",
   "version": "0.1.0",
   "core_min": "0.3.0",
+  "platforms": ["linux"],
   "description": "Once a week (day and time you choose) sends a short summary of the SECURITY updates waiting on this server: how many, which packages, which of them touch things facing the internet (SSH, nginx, OpenSSL, the kernel ...) with a one-line plain-language reason why each matters, and whether a reboot is needed. An immediate alert comes when a high-severity update appears for an internet-facing service. Optionally it also installs exactly the listed security updates (apt only, off by default) after you tap Approve on your phone for that run; never a full upgrade, never removals, never a reboot.",
   "pitch": "A small script that looks at your server's pending security updates and sends you one calm weekly message, plus an alert if something exposed needs a fix now. It installs nothing unless you switch that on, and then only the exact list you approved on your phone.",
   "customize": [

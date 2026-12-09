@@ -13,6 +13,7 @@ from . import layout
 from .util import read_json
 
 CATALOG_FILE = os.path.join(layout.SOURCE_CORE, "catalog.json")
+PLATFORMS = {"linux", "macos"}
 REPO_PLAYBOOKS = os.path.join(os.path.dirname(layout.SOURCE_CORE), "playbooks")
 
 
@@ -20,7 +21,8 @@ def entry(m: dict) -> dict:
     """The public, catalog-sized view of one manifest. Missing optional fields stay empty."""
     return {"id": m["id"], "name": m.get("name", m["id"]), "version": m.get("version", ""),
             "summary": m.get("summary") or m.get("description", ""), "category": m.get("category") or "other",
-            "pitch": m.get("pitch", ""), "customize": list(m.get("customize") or [])}
+            "pitch": m.get("pitch", ""), "customize": list(m.get("customize") or []),
+            "platforms": list(m.get("platforms") or [])}
 
 
 def from_playbooks_dir(pdir: str) -> list:
@@ -52,7 +54,7 @@ def rows() -> list:
     out = [dict(r, installed=r["id"] in have, installed_version=have.get(r["id"], "")) for r in available()]
     known = {r["id"] for r in out}
     out += [{"id": k, "name": k, "version": "", "summary": "(installed from a folder, not in this catalog)",
-             "category": "other", "pitch": "", "customize": [], "installed": True, "installed_version": v}
+             "category": "other", "pitch": "", "customize": [], "platforms": [], "installed": True, "installed_version": v}
             for k, v in sorted(have.items()) if k not in known]
     return out
 
@@ -85,3 +87,11 @@ def check_manifest(m: dict, fail) -> None:
     if "customize" in m and (not isinstance(c, list) or len(c) > 8
                              or any(not isinstance(x, str) or not x.strip() or len(x) > 160 for x in c)):
         fail("customize must be a list of at most 8 non-empty strings, each at most 160 characters.")
+    pl = m.get("platforms")
+    if "platforms" in m and (not isinstance(pl, list) or any(x not in PLATFORMS for x in pl)):
+        fail(f"platforms must be a list with values from {sorted(PLATFORMS)} (leave it out for 'works everywhere').")
+
+
+def unsupported_on(platform_id: str) -> list:
+    """Ids of playbooks that declare `platforms` and do not list this one (e.g. "macos")."""
+    return [r["id"] for r in available() if r.get("platforms") and platform_id not in r["platforms"]]
