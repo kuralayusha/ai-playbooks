@@ -1,0 +1,74 @@
+{
+  "id": "bills-deadlines",
+  "name": "Bills and deadlines",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Finds the senders in your mail that send bills, subscription receipts and official letters, asks you once per sender whether to follow it, and then reminds you before each due date (7, 2 and 0 days by default, and once when overdue). Notices price changes of subscriptions and sends one weekly list. Read-only: it never opens links, attachments or payment pages and never changes your mailbox.",
+  "pitch": "A small script that reads the mail of the senders you approved, finds amounts and due dates with plain pattern matching (an AI helper is optional and its answers are marked unverified), and reminds you before they are due. It never pays anything and never opens a link.",
+  "customize": [
+    "Remind me 14, 3 and 0 days before instead.",
+    "Stop following one sender, or follow another one I just got a bill from.",
+    "I paid the electricity bill: stop reminding me about it.",
+    "Send the weekly list on Friday instead of Monday, or turn it off.",
+    "Let the AI helper read mails the program cannot (off by default; answers are marked unverified).",
+    "Add a second language for the messages, or reword them in my own words."
+  ],
+  "entry": "run.py",
+  "schedule": {
+    "cron": "41 7 * * *"
+  },
+  "timeout_seconds": 600,
+  "questions": [
+    {
+      "key": "ACCOUNT",
+      "default": "default",
+      "prompt": "Name of the mailbox account set up with the Gmail IMAP guide (`aipb` mailbox, default name: default)."
+    },
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should reminders and the weekly list go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "REMIND_DAYS",
+      "default": "7,2,0",
+      "prompt": "How many days before a due date I remind you, comma-separated. Each step is sent once. Default 7,2,0: a week ahead, two days ahead, and on the day."
+    },
+    {
+      "key": "DIGEST_DAY",
+      "default": "mon",
+      "prompt": "Day of the weekly list of upcoming items and of the check for new sources to follow: mon, tue, wed, thu, fri, sat, sun, or off."
+    },
+    {
+      "key": "DISCOVERY_NOTIFY",
+      "default": "on",
+      "prompt": "on/off. Once a week, tell me when new senders look like bills, subscriptions or official letters. It only tells you; it never follows a sender by itself."
+    },
+    {
+      "key": "AI_EXTRACT",
+      "default": "off",
+      "prompt": "on/off. When plain pattern matching finds no amount or date in a mail of a sender you follow, let an AI helper try. The mail text then goes to your AI provider, and the result is marked unverified."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "summary: one line per newly found item (time, id, kind, sender, amount, due date). full: adds the masked subject. No mail bodies, ever.",
+    "retention_days": 365,
+    "max_mb": 5
+  },
+  "network": [
+    "imap.gmail.com:993 (read-only: headers, and the body of mails from followed senders)",
+    "the AI provider through the Claude Code CLI, only when AI_EXTRACT=on (mail text wrapped as untrusted)",
+    "the configured notification channels (through aipb notify)"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": [],
+    "remediation_limits": "None. Mail is untrusted input, so the AI may only extract numbers from a mail and never decides or does anything."
+  },
+  "ai": {
+    "used": true,
+    "note": "Optional (AI_EXTRACT=on). Only when plain pattern matching found no amount or date: one call per such mail through wrap_untrusted(), at most 10 per run. The answer must be one JSON line; amount, currency, date and kind are validated and dropped if odd, and the item is marked unverified. Without the AI, or if it fails, the facts that were found are still delivered."
+  }
+}
