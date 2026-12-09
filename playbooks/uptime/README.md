@@ -4,11 +4,11 @@ Watch your websites and APIs. Get a message when one goes down, a reminder while
 message when it is back, with how long it was down.
 
 ```
-🔴 DOWN: api.myshop.com/health
+🔴 api.myshop.com/health is down
 What failed: Answered with HTTP 502 (Bad Gateway); expected 200-399.
 Since: 2026-12-06 03:10 CET (3 min ago, 3 failed checks in a row)
 
-🟢 RECOVERED: api.myshop.com/health (down 30 min)
+🟢 RESOLVED: api.myshop.com/health is down (after 30 min)
 ```
 
 - Checks every minute from your own server. Alerts after a few failures in a row (default 3), so short

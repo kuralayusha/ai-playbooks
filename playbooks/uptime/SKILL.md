@@ -1,6 +1,6 @@
 ---
 name: uptime
-description: Manage the "uptime" playbook, which checks the user's websites/APIs every minute and sends DOWN, STILL DOWN and RECOVERED alerts. Use to add or remove watched addresses, change alert thresholds or reminders, pause checks, read check logs or history, or investigate a false alarm or a missing alert.
+description: Manage the "uptime" playbook, which checks the user's websites/APIs every minute and sends "is down", "STILL OPEN" and "RESOLVED" alerts. Use to add or remove watched addresses, change alert thresholds or reminders, pause checks, read check logs or history, or investigate a false alarm or a missing alert.
 ---
 
 # Uptime alerts
@@ -10,9 +10,12 @@ counts failures in a row per address, and sends one message per change through `
 
 | Message | When | Severity |
 |---|---|---|
-| DOWN | failures in a row reach FAILURES_BEFORE_ALERT | critical |
-| STILL DOWN | every REMIND_EVERY_MINUTES while down (0 = never) | warning |
-| RECOVERED | first good check after a DOWN, with how long it was down | resolved |
+| "<address> is down" | failures in a row reach FAILURES_BEFORE_ALERT | critical |
+| STILL OPEN | first after REMIND_EVERY_MINUTES, then x2, x6, x24 of it (0 = never) | warning |
+| RESOLVED | first good check after an alert, with how long it was down | resolved |
+
+The incident lifecycle is core `incidents` (key `uptime:<address>`, file `incidents.json`); `summary.json`
+holds the one-line status for `aipb status` (`3 up, slowest 420 ms` / `1 of 3 down: ...`).
 
 A failure that fixes itself before the threshold sends nothing. If no channel accepted a DOWN alert,
 it is retried every minute until one does (run exit code 2 meanwhile).
@@ -37,7 +40,8 @@ CHANNELS; there is no per-severity routing (core quiet hours hold only non-criti
 | File | What |
 |---|---|
 | `config.env` | settings (below); edit directly, applies from the next minute |
-| `state.json` | per address: status up/down, consecutive_failures, down_since, last_alert_at, last_error |
+| `state.json` | per address: consecutive_failures, down_since, last_error (counters only; v0.1 incident fields are migrated into `incidents.json` once) |
+| `incidents.json` | open incidents (core): opened_at, announced, reminders; removed when resolved |
 | `logs/run.log` | each run: one `UP`/`FAIL` line per address with status, ms and the error in words |
 | `data/YYYY-MM-DD.jsonl` | history, only if HISTORY is summary/full: `{"at","target","ok","status","ms"}` |
 | `<root>/logs/notify.log` | which channel accepted or refused each message |
@@ -52,7 +56,7 @@ CHANNELS; there is no per-severity routing (core quiet hours hold only non-criti
 | TIMEOUT_SECONDS | 10 | wait per check, 1-30 |
 | EXPECT_STATUS | 200-399 | HTTP codes that count as working, e.g. `200,204` or `200-299,401` |
 | KEYWORD | empty | text the page must contain (case-sensitive); catches error pages with HTTP 200 |
-| REMIND_EVERY_MINUTES | 60 | STILL DOWN interval; 0 = no reminders |
+| REMIND_EVERY_MINUTES | 60 | first STILL OPEN reminder after this long, then growing; 0 = no reminders |
 | AI_DIAGNOSIS | on | `on`/`off`: add an AI guess to DOWN alerts |
 | PAUSED_UNTIL | empty | `2026-12-24 18:00` (server time) or `forever`: no checks, no alerts until then |
 | HISTORY | none | `none`, `summary` or `full` (full adds the error text) |
@@ -66,7 +70,7 @@ Switching HISTORY back to `none` stops writing but keeps old files; offer to del
 ## Pause and remove
 
 - Maintenance window: set `PAUSED_UNTIL` to the end time, or `forever`. Empty value resumes. A target
-  that was DOWN before the pause gets its RECOVERED message on the first good check after it.
+  that was DOWN before the pause gets its RESOLVED message on the first good check after it.
 - Stop watching one address: remove it from TARGETS.
 - Remove completely: `aipb uninstall uptime` (if `data/` has files: ask delete vs. archive, then
   `--data delete|archive`).
@@ -95,13 +99,13 @@ questions like "how often was it down this week" or "average response time" from
 6. **Redirect to a login page** counts as working if it ends in 200; add a KEYWORD to catch it.
 7. **Many addresses down at once, including well-known sites** → this server's own network is the
    problem; the alerts are still honest about what the server sees.
-8. **Flapping** (DOWN/RECOVERED repeating): raise FAILURES_BEFORE_ALERT; then look for the real cause.
+8. **Flapping** (down/RESOLVED repeating): raise FAILURES_BEFORE_ALERT; then look for the real cause.
 
 ## Missing alerts
 
 - `aipb status uptime`: last run time and rc. No recent run → `aipb doctor` (schedule missing?).
 - rc=2 → delivery failed: read `<root>/logs/notify.log`, then `aipb channel test <id>`.
-- `state.json` shows `alert_pending: true` → DOWN not yet delivered; it retries every minute.
+- `incidents.json` has an entry with `announced: false` → the down message was not delivered yet; it retries every minute.
 - PAUSED_UNTIL set? CHANNELS still matches a configured channel?
 
 ## AI diagnosis

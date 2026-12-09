@@ -60,5 +60,9 @@
   "renew.fail": "`certbot renew --quiet` denedim ama işe yaramadı: {why}. Sonraki adımlar: `sudo certbot renew` komutunu kendiniz çalıştırıp hatayı okuyun; yaygın nedenler kapalı 80 portu ya da değişen web sunucusu ayarıdır. Bana söyleyin, birlikte bakalım.",
   "renew.why.error": "hatayla çıktı ({tail})",
   "renew.why.nostart": "başlatılamadı ({output})",
-  "renew.why.nochange": "hatasız bitti ama sertifika değişmedi (certbot yalnızca sertifika bitişe yakınken ve ayarları geçerliyken yeniler)"
+  "renew.why.nochange": "hatasız bitti ama sertifika değişmedi (certbot yalnızca sertifika bitişe yakınken ve ayarları geçerliyken yeniler)",
+  "summary.none": "izlenecek bir şey yok",
+  "summary.unreadable": "{n} öğenin tarihi okunamadı",
+  "summary.next": "Sıradaki: {name} {date}, {when}; {window} gün içinde {n} adet",
+  "summary.unreadable_extra": " (+{n} okunamayan)"
 }

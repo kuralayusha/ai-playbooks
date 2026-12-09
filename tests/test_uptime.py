@@ -159,6 +159,13 @@ class UptimeTests(unittest.TestCase):
     def state(self):
         return json.loads(read(os.path.join(self.pdir, "state.json")))["targets"]
 
+    def incidents(self):
+        path = os.path.join(self.pdir, "incidents.json")
+        return json.loads(read(path))["incidents"] if os.path.exists(path) else {}
+
+    def summary(self):
+        return json.loads(read(os.path.join(self.pdir, "summary.json")))
+
     def use_fake_ai(self, mode="ok"):
         write(os.path.join(self.s.root, "core", "lib", "aipb", "ai.py"), FAKE_AI)
         self.s.env["FAKE_AI_MODE"] = mode
@@ -184,13 +191,13 @@ class UptimeTests(unittest.TestCase):
         self.set_language("tr")
         msgs = self.go_down()
         self.assertEqual(len(msgs), 1)
-        self.assertIn("KAPALI: 127.0.0.1", msgs[0]["title"])
+        self.assertRegex(msgs[0]["title"], r"127\.0\.0\.1:\d+ kapalı")
         self.assertIn("çalışmıyor", msgs[0]["message"])
         self.assertIn("HTTP 503 (Service Unavailable) yanıtı verdi", msgs[0]["message"])
         self.site.set("/", 200, "ok")
         self.run_at(T0 + 5 * MIN)
-        self.assertIn("DÜZELDİ", self.sent()[1]["title"])
-        self.assertIn("5 dk kapalıydı", self.sent()[1]["title"])
+        self.assertIn("ÇÖZÜLDÜ", self.sent()[1]["title"])
+        self.assertIn("5 dk", self.sent()[1]["title"])
 
     def test_broken_translation_falls_back_to_english(self):
         self.set_language("tr")
@@ -202,7 +209,7 @@ class UptimeTests(unittest.TestCase):
         self.site.set("/", 503)
         self.run_at(T0)
         msg = self.sent()[0]
-        self.assertIn("DOWN: 127.0.0.1", msg["title"])    # this one message is English
+        self.assertRegex(msg["title"], r"127\.0\.0\.1:\d+ is down")    # this one message is English
         self.assertIn("çalışmıyor", msg["message"])       # the rest stays Turkish
 
     def test_user_wording_wins_over_every_language(self):
@@ -215,7 +222,7 @@ class UptimeTests(unittest.TestCase):
 
     def test_english_is_the_default(self):
         msgs = self.go_down()
-        self.assertIn("DOWN: 127.0.0.1", msgs[0]["title"])
+        self.assertRegex(msgs[0]["title"], r"127\.0\.0\.1:\d+ is down")
 
     # --- alerting ------------------------------------------------------------------------------
 
@@ -229,7 +236,7 @@ class UptimeTests(unittest.TestCase):
         msgs = self.sent()
         self.assertEqual(len(msgs), 1)
         self.assertEqual(msgs[0]["priority"], 5)  # critical
-        self.assertIn("DOWN: 127.0.0.1", msgs[0]["title"])
+        self.assertRegex(msgs[0]["title"], r"127\.0\.0\.1:\d+ is down")
         self.assertIn("HTTP 503 (Service Unavailable)", msgs[0]["message"])
         self.assertIn("3 failed checks in a row", msgs[0]["message"])
         self.assertIn("Response time:", msgs[0]["message"])
@@ -237,7 +244,10 @@ class UptimeTests(unittest.TestCase):
             self.run_at(T0 + i * MIN)
         self.assertEqual(len(self.sent()), 1, "no repeat within the reminder interval")
         st = list(self.state().values())[0]
-        self.assertEqual((st["status"], st["consecutive_failures"], st["down_since"]), ("down", 8, T0))
+        self.assertEqual((st["consecutive_failures"], st["down_since"]), (8, T0))
+        inc = list(self.incidents().values())
+        self.assertEqual(len(inc), 1)
+        self.assertTrue(inc[0]["announced"])
 
     def test_short_blip_is_not_reported(self):
         self.install()
@@ -250,6 +260,7 @@ class UptimeTests(unittest.TestCase):
         self.assertEqual(list(self.state().values())[0]["consecutive_failures"], 0)
 
     def test_reminder_timing(self):
+        """Core lifecycle: first reminder after REMIND_EVERY_MINUTES, then growing (x2 since the last message)."""
         self.install(FAILURES_BEFORE_ALERT="1", REMIND_EVERY_MINUTES="60")
         self.site.set("/", 502)
         self.run_at(T0)
@@ -259,12 +270,13 @@ class UptimeTests(unittest.TestCase):
         msgs = self.sent()
         self.assertEqual(len(msgs), 2)
         self.assertEqual(msgs[1]["priority"], 4)  # warning
-        self.assertIn("STILL DOWN", msgs[1]["title"])
+        self.assertIn("STILL OPEN", msgs[1]["title"])
         self.assertIn("1 h", msgs[1]["title"])
+        self.assertIn("Current error: Answered with HTTP 502", msgs[1]["message"])
         self.run_at(T0 + 61 * MIN)
-        self.run_at(T0 + 119 * MIN)
+        self.run_at(T0 + 179 * MIN)
         self.assertEqual(len(self.sent()), 2)
-        self.run_at(T0 + 120 * MIN)
+        self.run_at(T0 + 180 * MIN)   # 120 min after the previous reminder
         self.assertEqual(len(self.sent()), 3)
 
     def test_reminders_off(self):
@@ -284,12 +296,13 @@ class UptimeTests(unittest.TestCase):
         msgs = self.sent()
         self.assertEqual(len(msgs), 2)
         self.assertEqual(msgs[1]["tags"], ["white_check_mark"])  # resolved
-        self.assertIn("RECOVERED", msgs[1]["title"])
-        self.assertIn("Down for: 10 min", msgs[1]["message"])
+        self.assertRegex(msgs[1]["title"], r"RESOLVED: 127\.0\.0\.1:\d+ is down")
+        self.assertIn("after 8 min", msgs[1]["title"])   # the incident opened at the 3rd failed check
+        self.assertIn("Open for: 8 min", msgs[1]["message"])
         self.assertIn("HTTP 503", msgs[1]["message"])
         self.run_at(T0 + 11 * MIN)
         self.assertEqual(len(self.sent()), 2, "one recovery message only")
-        self.assertEqual(list(self.state().values())[0]["status"], "up")
+        self.assertEqual(self.incidents(), {})
 
     def test_keyword_mismatch_is_a_failure(self):
         self.install(FAILURES_BEFORE_ALERT="1", KEYWORD="Welcome")
@@ -305,7 +318,7 @@ class UptimeTests(unittest.TestCase):
         self.install(TARGETS=self.site.url + "/gone", FAILURES_BEFORE_ALERT="1", EXPECT_STATUS="200,404")
         self.run_at(T0)
         self.assertEqual(self.sent(), [])
-        self.assertEqual(list(self.state().values())[0]["status"], "up")
+        self.assertEqual(self.incidents(), {})
 
     def test_dns_and_refused_errors_are_readable(self):
         refused = f"http://127.0.0.1:{closed_port()}/health"
@@ -328,8 +341,8 @@ class UptimeTests(unittest.TestCase):
         self.assertEqual(len(msgs), 1)
         self.assertIn("/a", msgs[0]["title"])
         st = self.state()
-        self.assertEqual(st[self.site.url + "/a"]["status"], "down")
-        self.assertEqual(st[self.site.url + "/b"]["status"], "up")
+        self.assertEqual(len(self.incidents()), 1)
+        self.assertIn("/a", list(self.incidents())[0])
         self.assertEqual(st[self.site.url + "/b"]["consecutive_failures"], 1)
 
     def test_query_values_never_leave_the_server(self):
@@ -351,12 +364,14 @@ class UptimeTests(unittest.TestCase):
         self.install(FAILURES_BEFORE_ALERT="1")
         self.site.set("/", 503)
         self.run_at(T0, rc=2)
-        self.assertTrue(list(self.state().values())[0]["alert_pending"])
+        inc = list(self.incidents().values())
+        self.assertEqual((len(inc), inc[0]["announced"]), (1, False))   # pending until a channel accepts it
         self.s.aipb("channel", "add", "ntfy", "--answers",
                     self.s.answers(NTFY_SERVER=self.http.url, NTFY_TOPIC="uptime-test-topic"))
         self.run_at(T0 + MIN)
         self.assertEqual(len(self.sent()), 1)
-        self.assertIn("DOWN", self.sent()[0]["title"])
+        self.assertIn("is down", self.sent()[0]["title"])
+        self.assertIn("delivered late", self.sent()[0]["message"])
         self.run_at(T0 + 2 * MIN)
         self.assertEqual(len(self.sent()), 1)
 
@@ -368,6 +383,8 @@ class UptimeTests(unittest.TestCase):
         self.run_at(T0)  # T0 is 2027-01-15 08:00 UTC, before the pause ends
         self.assertEqual(self.sent(), [])
         self.assertFalse(os.path.exists(os.path.join(self.pdir, "state.json")))
+        self.assertEqual(self.summary()["status"], "unknown")
+        self.assertIn("paused until", self.summary()["line"])
         self.run_at(T0 + 30 * 86400)  # after the pause
         self.assertEqual(len(self.sent()), 1)
 
@@ -375,6 +392,95 @@ class UptimeTests(unittest.TestCase):
         self.install(EXPECT_STATUS="two hundred")
         self.run_at(T0, rc=1)
         self.assertIn("EXPECT_STATUS", read(os.path.join(self.pdir, "logs", "run.log")))
+
+    # --- summary, held, migration ------------------------------------------------------------------
+
+    def test_summary_line_ok_warn_problem(self):
+        self.install(FAILURES_BEFORE_ALERT="2")
+        self.run_at(T0)
+        sm = self.summary()
+        self.assertEqual(sm["status"], "ok")
+        self.assertRegex(sm["line"], r"^1 up, slowest \d+ ms$")
+        self.site.set("/", 503)
+        self.run_at(T0 + MIN)
+        self.assertEqual(self.summary()["status"], "warn")
+        self.assertEqual(self.summary()["line"], "1 of 1 failing, alert after 2 checks in a row")
+        self.run_at(T0 + 2 * MIN)
+        sm = self.summary()
+        self.assertEqual(sm["status"], "problem")
+        self.assertRegex(sm["line"], r"^1 of 1 down: 127\.0\.0\.1:\d+$")
+        self.site.set("/", 200, "ok")
+        self.run_at(T0 + 3 * MIN)
+        self.assertEqual(self.summary()["status"], "ok")
+
+    def test_held_counts_as_delivered(self):
+        self.assertTrue(up._delivered("ok"))
+        self.assertTrue(up._delivered("held"))
+        self.assertFalse(up._delivered("HTTP 500"))
+        import aipb.notify as notify
+        old = notify.send
+        notify.send = lambda *a, **k: {"ntfy": "held", "email": "boom"}
+        try:
+            res = up.make_sender("https://x")(["ntfy", "email"], "t", "b", "critical", "uptime")
+        finally:
+            notify.send = old
+        self.assertEqual(res, {"ntfy": "ok", "email": "boom"})   # incidents.update sees an accepted message
+
+    def old_state(self, down_since, **extra):
+        url = self.site.url + "/"
+        t = {"status": "down", "consecutive_failures": 9, "down_since": down_since, "last_alert_at": down_since,
+             "last_error": "Answered with HTTP 503 (Service Unavailable); expected 200-399.",
+             "last_check_at": down_since + 480, "last_ok_at": down_since - 60, "alert_pending": False}
+        t.update(extra)
+        write(os.path.join(self.pdir, "state.json"), json.dumps({"version": 1, "targets": {url: t}}))
+
+    def test_migration_open_outage_no_duplicate_down_and_recovery_comes(self):
+        self.install(FAILURES_BEFORE_ALERT="1")
+        self.old_state(T0)                      # v0.1 state: announced DOWN, outage still running
+        self.site.set("/", 503)
+        self.run_at(T0 + 10 * MIN)
+        self.assertEqual(self.sent(), [], "the user already got the DOWN message from v0.1")
+        st = json.loads(read(os.path.join(self.pdir, "state.json")))
+        self.assertEqual(st["version"], 2)
+        t = list(st["targets"].values())[0]
+        self.assertTrue({"status", "last_alert_at", "alert_pending"}.isdisjoint(t))
+        inc = list(self.incidents().values())
+        self.assertEqual((len(inc), inc[0]["announced"], inc[0]["opened_at"]), (1, True, T0))
+        self.run_at(T0 + 11 * MIN)
+        self.assertEqual(self.sent(), [], "migration happens once and stays quiet")
+        self.site.set("/", 200, "ok")
+        self.run_at(T0 + 20 * MIN)
+        msgs = self.sent()
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("RESOLVED", msgs[0]["title"])
+        self.assertIn("after 20 min", msgs[0]["title"])   # duration counts from the original outage start
+        self.assertEqual(self.incidents(), {})
+
+    def test_migration_reminders_continue(self):
+        self.install(FAILURES_BEFORE_ALERT="1", REMIND_EVERY_MINUTES="60")
+        self.old_state(T0)
+        self.site.set("/", 503)
+        self.run_at(T0 + 61 * MIN)
+        self.assertEqual(len(self.sent()), 1)
+        self.assertIn("STILL OPEN", self.sent()[0]["title"])
+
+    def test_migration_undelivered_down_is_announced_once(self):
+        self.install(FAILURES_BEFORE_ALERT="1")
+        self.old_state(T0, alert_pending=True, last_alert_at=None)
+        self.site.set("/", 503)
+        self.run_at(T0 + 2 * MIN)
+        self.assertEqual(len(self.sent()), 1)
+        self.assertIn("is down", self.sent()[0]["title"])
+        self.run_at(T0 + 3 * MIN)
+        self.assertEqual(len(self.sent()), 1)
+
+    def test_migration_old_outage_that_ended_while_upgrading(self):
+        self.install(FAILURES_BEFORE_ALERT="1")
+        self.old_state(T0)
+        self.run_at(T0 + 10 * MIN)              # the site is up again at the first v0.2 run
+        msgs = self.sent()
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("RESOLVED", msgs[0]["title"])
 
     # --- history -------------------------------------------------------------------------------
 
@@ -442,7 +548,7 @@ class UptimeTests(unittest.TestCase):
         self.run_at(T0 + 2 * MIN, env={"UPTIME_AI_MAX_WAIT": "1"})
         self.assertLess(time.monotonic() - t, 15)
         self.assertEqual(len(self.sent()), 3)
-        self.assertIn("DOWN", self.sent()[2]["title"])
+        self.assertIn("is down", self.sent()[2]["title"])
         self.assertNotIn("AI diagnosis", self.sent()[2]["message"])
 
     def test_ai_off_never_calls_ai(self):

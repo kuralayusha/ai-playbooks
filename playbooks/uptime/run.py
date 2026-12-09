@@ -1,5 +1,8 @@
 """Uptime: check URLs every minute, alert when one goes down, remind while it stays down, report recovery.
 
+The down/reminder/recovered lifecycle is core `incidents` (key uptime:<address>); state.json only keeps the
+failure counters. state.json written by v0.1 (status/down_since/alert_pending) is migrated once on the first run.
+
 Run by `aipb run uptime` (cron, every minute). Standard library only. Environment from aipb:
 AIPB_CONFIG, AIPB_STATE, AIPB_DATA. Test hooks: UPTIME_NOW (epoch seconds, replaces the clock),
 UPTIME_AI_MAX_WAIT (seconds to wait for the AI diagnosis, default 25).
@@ -9,6 +12,7 @@ from __future__ import annotations
 import concurrent.futures
 import datetime
 import errno
+import hashlib
 import http.client
 import json
 import os
@@ -289,6 +293,7 @@ def load_state(path: str) -> dict:
         with open(path, encoding="utf-8") as f:
             st = json.load(f)
         if isinstance(st, dict) and isinstance(st.get("targets"), dict):
+            st.setdefault("version", 1)
             return st
     except (FileNotFoundError, ValueError):
         pass
@@ -303,50 +308,101 @@ def save_state(path: str, st: dict) -> None:
     os.replace(tmp, path)
 
 
+STATE_VERSION = 2   # 1 = v0.1 (own incident state: status, last_alert_at, alert_pending); 2 = incidents.py
+
+
 def fresh() -> dict:
-    return {"status": "up", "consecutive_failures": 0, "down_since": None, "last_alert_at": None,
-            "last_error": "", "last_check_at": None, "last_ok_at": None, "alert_pending": False}
+    return {"consecutive_failures": 0, "down_since": None, "last_error": "", "last_check_at": None,
+            "last_ok_at": None, "diag": None}
+
+
+def incident_key(url: str) -> str:
+    """Stable incident key; never contains query values (they can be secrets)."""
+    key = "uptime:" + safe_url(url)
+    if safe_url(url) != url:
+        key += "#" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:8]
+    return key
+
+
+def migrate_state(st: dict, ipath: str, conf: dict, now: float) -> bool:
+    """One-time carry-over of a v0.1 state file. Outages that were announced become open, announced incidents
+    (no second DOWN message, the RECOVERED message still comes, reminders continue); then the old fields are
+    dropped. A DOWN that was never delivered needs nothing: the failure counter is kept, so the normal flow
+    announces it. Returns True when `st` changed."""
+    if st.get("version", 1) >= STATE_VERSION:
+        return False
+    from aipb import incidents
+    from aipb.util import atomic_write
+    try:
+        with open(ipath, encoding="utf-8") as f:
+            inc_state = json.load(f)
+        if not isinstance(inc_state.get("incidents"), dict):
+            raise ValueError
+    except (OSError, ValueError):
+        inc_state = {"version": 1, "incidents": {}}
+    changed = False
+    step = conf["remind"] * 60
+    for url, s in st["targets"].items():
+        if s.get("status") == "down" and not s.get("alert_pending") and s.get("down_since"):
+            key = incident_key(url)
+            if key not in inc_state["incidents"]:
+                opened = float(s["down_since"])
+                last = float(s.get("last_alert_at") or opened)
+                inc_state["incidents"][key] = {
+                    "opened_at": opened, "announced": True, "status": "open", "title": tx("down.title", name=short_name(url)),
+                    "severity": "critical", "channels": conf["channels"], "source": "uptime",
+                    "reminders": int((last - opened) / step + 0.5) if step else 0, "last_message_at": last,
+                    "attempts": 1, "detail": ""}
+                changed = True
+        for old in ("status", "last_alert_at", "alert_pending"):
+            s.pop(old, None)
+    if changed:   # incidents first: a crash before the state is saved just repeats this (existing keys are kept)
+        atomic_write(ipath, json.dumps(inc_state, indent=2, sort_keys=True) + "\n", 0o600)
+    st["version"] = STATE_VERSION
+    return True
 
 
 def latency_text(res: dict) -> str:
     return tx("latency.ms", ms=res["ms"]) if res.get("ms") is not None else tx("latency.none")
 
 
-def decide(url: str, s: dict, res: dict, conf: dict, now: float) -> list:
-    """Update one target's state; return the messages to send as (kind, severity, title, body)."""
-    out = []
-    name = short_name(url)
-    s["last_check_at"] = now
-    if res["ok"]:
-        if s["status"] == "down":
-            down_for = now - (s["down_since"] or now)
-            body = tx("recovered.body", url=safe_url(url), duration=duration(down_for),
-                     since=clock(s["down_since"] or now), error=s["last_error"], latency=latency_text(res))
-            out.append(("recovered", "resolved", tx("recovered.title", name=name, duration=duration(down_for)), body))
-        s.update(status="up", consecutive_failures=0, down_since=None, last_alert_at=None, alert_pending=False,
-                 last_ok_at=now)
-        return out
+def _delivered(result) -> bool:
+    """A message counts as accepted when a channel took it ('ok') or quiet hours hold it for the digest ('held')."""
+    return result in ("ok", "held")
 
-    s["consecutive_failures"] += 1
-    s["last_error"] = res["error"]
-    if s["down_since"] is None:
-        s["down_since"] = now
-    since = tx("down.since", since=clock(s["down_since"]), ago=duration(now - s["down_since"]),
-              count=s["consecutive_failures"])
-    if (s["status"] == "up" and s["consecutive_failures"] >= conf["threshold"]) or s.get("alert_pending"):
-        kind = "down_retry" if s.get("alert_pending") else "down"
-        # Pending until a channel accepts it: even if this run is killed before sending, the next one retries.
-        s.update(status="down", alert_pending=True)
-        body = tx("down.body", url=safe_url(url), error=res["error"], since=since, latency=latency_text(res),
-                 last_ok=clock(s["last_ok_at"]) if s.get("last_ok_at") else tx("down.never_ok"))
-        out.append((kind, "critical", tx("down.title", name=name), body))
-    elif s["status"] == "down" and conf["remind"] and s.get("last_alert_at") \
-            and now - s["last_alert_at"] >= conf["remind"] * 60 - 30:  # cron may start a few seconds late
-        body = tx("reminder.body", url=safe_url(url), duration=duration(now - s["down_since"]),
-                 since=clock(s["down_since"]), error=res["error"], minutes=conf["remind"])
-        out.append(("reminder", "warning", tx("reminder.title", name=name, duration=duration(now - s["down_since"])),
-                    body))
-    return out
+
+def make_sender(link: str):
+    """send= hook for incidents.update: core notify with this address as link; 'held' results count as delivered."""
+    def _send(channels, title, body, severity, source):
+        from aipb import notify
+        res = notify.send(channels, title, body, severity, link=link, source=source)
+        res = res if isinstance(res, dict) else {}
+        print("notify", severity, res)
+        return {c: ("ok" if _delivered(v) else v) for c, v in res.items()}
+    return _send
+
+
+def summarize(conf: dict, results: dict, down: list) -> tuple:
+    """(status, one line) for aipb status."""
+    names = [short_name(t) for t in down]
+    if down:
+        what = ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")
+        return "problem", tx("summary.down", n=len(down), total=len(results), what=what)
+    failing = [t for t, r in results.items() if not r["ok"]]
+    if failing:
+        return "warn", tx("summary.failing", n=len(failing), total=len(results), threshold=conf["threshold"])
+    times = [r["ms"] for r in results.values() if r.get("ms") is not None]
+    if times:
+        return "ok", tx("summary.ok", n=len(results), ms=max(times))
+    return "ok", tx("summary.ok_nolatency", n=len(results))
+
+
+def write_summary(status: str, line: str) -> None:
+    try:
+        from aipb import summary
+        summary.write(status, line)
+    except Exception as e:
+        print("summary not written:", e.__class__.__name__, e)
 
 
 # --- AI diagnosis (optional, level 0: text only) ---------------------------------------------------
@@ -413,17 +469,6 @@ def write_history(ddir: str, mode: str, now: float, results: dict) -> None:
         os.close(fd)
 
 
-def send(conf: dict, title: str, body: str, severity: str, link: str) -> bool:
-    try:
-        from aipb import notify
-        res = notify.send(conf["channels"], title, body, severity, link=link, source="uptime")
-    except Exception as e:
-        print(f"notify failed: {getattr(e, 'message', e)}")
-        return False
-    print("notify", severity, res)
-    return any(v == "ok" for v in res.values())
-
-
 def main() -> int:
     started = time.monotonic()
     now = float(os.environ["UPTIME_NOW"]) if os.environ.get("UPTIME_NOW") else time.time()
@@ -431,45 +476,87 @@ def main() -> int:
         conf = load_config(read_env(os.environ["AIPB_CONFIG"]))
     except ConfigError as e:
         print(f"config error: {e}")
+        write_summary("unknown", tx("summary.config"))
         return 1
     if conf["paused_until"] is not None and now < conf["paused_until"]:
         until = "further notice" if conf["paused_until"] == float("inf") else clock(conf["paused_until"])
         print(f"paused until {until} (PAUSED_UNTIL in config.env); no checks")
+        write_summary("unknown", tx("summary.paused", until=until))
         return 0
+    from aipb import incidents
     state_path = os.environ["AIPB_STATE"]
+    ipath = os.path.join(os.path.dirname(os.path.abspath(state_path)), incidents.STATE_FILE)
     st = load_state(state_path)
-    targets = {t: st["targets"].get(t) or fresh() for t in conf["targets"]}  # drops removed targets
+    migrate_state(st, ipath, conf, now)
+    targets = {t: {**fresh(), **(st["targets"].get(t) or {})} for t in conf["targets"]}  # drops removed targets
     st["targets"] = targets
+    st["version"] = STATE_VERSION
 
     results = check_all(conf["targets"], conf)
-    messages = []
+    remind = [conf["remind"] * m for m in (1, 2, 6, 24)] if conf["remind"] else []   # first wait, then growing
+    ikeys = {t: incident_key(t) for t in conf["targets"]}
     for t in conf["targets"]:
         r = results[t]
         print(f"{'UP  ' if r['ok'] else 'FAIL'} {safe_url(t)} status={r['status']} ms={r['ms']}"
               + (f" error={r['error']}" if r["error"] else ""))
-        for kind, sev, title, body in decide(t, targets[t], r, conf, now):
-            messages.append((t, kind, sev, title, body))
+        s = targets[t]
+        s["last_check_at"] = now
+        if r["ok"]:
+            s.update(consecutive_failures=0, down_since=None, last_ok_at=now)
+        else:
+            s["consecutive_failures"] += 1
+            s["last_error"] = r["error"]
+            if s["down_since"] is None:
+                s["down_since"] = now
     save_state(state_path, st)  # the counters are safe even if sending fails below
 
-    diag = ""
-    newly_down = [t for t, kind, *_ in messages if kind == "down"]  # retries don't ask the AI again
-    if conf["ai"] and newly_down:
-        wait = min(25.0, RUN_BUDGET - (time.monotonic() - started) - 8)
-        if os.environ.get("UPTIME_AI_MAX_WAIT"):
-            wait = float(os.environ["UPTIME_AI_MAX_WAIT"])
-        diag = ai_diagnosis(newly_down, results, wait)
+    newly_down = [t for t in conf["targets"] if not results[t]["ok"]
+                  and targets[t]["consecutive_failures"] >= conf["threshold"]
+                  and not incidents.is_open(ikeys[t], state_file=ipath)]
+    diag_box = {}
+
+    def diagnosis(t: str) -> str:
+        """One AI call for everything that just went down (asked lazily, only when a DOWN message is built)."""
+        if conf["ai"] and newly_down and "text" not in diag_box:
+            wait = min(25.0, RUN_BUDGET - (time.monotonic() - started) - 8)
+            if os.environ.get("UPTIME_AI_MAX_WAIT"):
+                wait = float(os.environ["UPTIME_AI_MAX_WAIT"])
+            diag_box["text"] = ai_diagnosis(newly_down, results, wait)
+        return diag_box.get("text", "") if t in newly_down else ""
 
     rc = 0
-    for t, kind, sev, title, body in messages:
-        if kind == "down" and diag:
-            body += "\n\n" + tx("ai.heading") + "\n" + diag
-        delivered = send(conf, title, body, sev, safe_url(t).split("?")[0])
-        s = targets[t]
-        if kind != "recovered" and delivered:
-            s.update(last_alert_at=now, alert_pending=False)  # undelivered DOWN stays pending: retried next minute
-        if not delivered:
+    for t in conf["targets"]:
+        r, s, ik = results[t], targets[t], ikeys[t]
+        name = short_name(t)
+        was_open = incidents.is_open(ik, state_file=ipath)
+        if r["ok"] and not was_open:
+            continue
+        if not r["ok"] and not was_open and s["consecutive_failures"] < conf["threshold"]:
+            continue
+
+        def detail(kind, t=t, r=r, s=s):
+            if kind == "open":
+                since = tx("down.since", since=clock(s["down_since"]), ago=duration(now - s["down_since"]),
+                           count=s["consecutive_failures"])
+                body = tx("down.body", url=safe_url(t), error=r["error"], since=since, latency=latency_text(r),
+                          last_ok=clock(s["last_ok_at"]) if s.get("last_ok_at") else tx("down.never_ok"))
+                diag = diagnosis(t)
+                return body + ("\n\n" + tx("ai.heading") + "\n" + diag if diag else "")
+            return tx("reminder.detail", url=safe_url(t), error=r["error"])
+
+        resolved = tx("recovered.detail", error=s["last_error"], latency=latency_text(r)) if r["ok"] else ""
+        act = incidents.update(ik, r["ok"], title=tx("down.title", name=name), detail=detail, severity="critical",
+                               channels=conf["channels"], remind_after_minutes=remind, source="uptime", now=now,
+                               resolved_detail=resolved, state_file=ipath, send=make_sender(safe_url(t).split("?")[0]))
+        if act.kind != "none":
+            print(f"     {name}: {act.kind}" + (f" ({act.error})" if act.error else ""))
+        if act.kind in ("open_pending", "resolve_retry", "error"):
             rc = 2
+        if r["ok"] and act.kind in ("resolved", "cancelled"):
+            s["last_error"] = ""
     save_state(state_path, st)
+    down = [t for t in conf["targets"] if incidents.is_open(ikeys[t], state_file=ipath) and not results[t]["ok"]]
+    write_summary(*summarize(conf, results, down))
     write_history(os.environ.get("AIPB_DATA", ""), conf["history"], now, results)
     return rc
 
