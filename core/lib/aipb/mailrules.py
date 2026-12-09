@@ -103,6 +103,22 @@ def add_rule(rules: Rules, kind: str, value: str) -> Rules:
     return rules
 
 
+def remove_rule(rules: Rules, kind: str, value: str) -> Rules:
+    """Mirror of add_rule: drops `value` from the list(s) for `kind` (vip/noise: both the sender and the domain
+    list; declined; ignore). A value that is not there is not an error. Called with values the USER gave."""
+    value = value.strip().lower().lstrip("@")
+    if kind == "ignore":
+        rules.ignored_types = [x for x in rules.ignored_types if x != value]
+    elif kind in ("vip", "noise"):
+        for attr in (f"{kind}_senders", f"{kind}_domains"):
+            setattr(rules, attr, [x for x in getattr(rules, attr) if x != value])
+    elif kind == "declined":
+        rules.declined_bill_sources = [x for x in rules.declined_bill_sources if x != value]
+    else:
+        raise AipbError(f"Unknown rule kind {kind!r}.", "Use vip, noise, declined or ignore.")
+    return rules
+
+
 # --- bulk detection ---------------------------------------------------------------------------
 
 def bulk_kind(h: MailHeader) -> str:

@@ -89,8 +89,13 @@ def _backup_dir(pdir: str, old: str) -> str:
     return path
 
 
-def _cron(m: dict | None) -> str | None:
-    return ((m or {}).get("schedule") or {}).get("cron") or None
+def _cron(m: dict | None, config: dict | None = None) -> str | None:
+    """The cron line a manifest wants given the playbook's settings (schedule_if is resolved against them)."""
+    return ((manager.effective(m or {}, config or {})).get("schedule") or {}).get("cron") or None
+
+
+def _any_cron(m: dict) -> str | None:
+    return ((m.get("schedule") or (m.get("schedule_if") or {}).get("schedule")) or {}).get("cron") or None
 
 
 def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
@@ -130,7 +135,13 @@ def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
         notes.append(f"backed up settings to {bdir}")
 
         shipped_before = custom.read_record(pdir)
-        old_cron, new_cron = _cron(old_m), _cron(m)
+        # What is really scheduled now (the crontab is the truth, in case settings were edited by hand).
+        old_cron = _cron(old_m, read_env(os.path.join(pdir, "config.env")))
+        if pid in schedule.backend().markers():
+            old_cron = old_cron or _any_cron(old_m)
+        else:
+            old_cron = None
+        new_cron = None  # known after the migration below (schedule_if depends on the migrated settings)
         schedule_touched = False
         try:
             # 2. Replace code: copy next to it first, then swap with two renames.
@@ -161,7 +172,8 @@ def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
             mode = os.stat(cfg_path).st_mode & 0o777 if os.path.exists(cfg_path) else 0o644
             write_env(cfg_path, cfg, mode)
 
-            # 4. Schedule. Journaled, so uninstall removes the new line too (undo removes by marker).
+            # 4. Schedule (re-evaluates schedule_if/approvals_if on the migrated settings). Journaled, so uninstall removes the new line too (undo removes by marker).
+            new_cron = _cron(m, cfg)
             if new_cron != old_cron:
                 schedule_touched = True
                 if new_cron:

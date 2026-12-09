@@ -1007,7 +1007,7 @@ def cmd_source(action: str, raw: str, now: float) -> int:
     today = datetime.datetime.fromtimestamp(now).date()
     if action == "follow":
         if src in rules.declined_bill_sources:
-            rules.declined_bill_sources.remove(src)         # the user changed their mind: they asked for it now
+            mailrules.remove_rule(rules, "declined", src)   # the user changed their mind: they asked for it now
             mailrules.save_rules(rules)
         st["sources"][src] = {"since": (today - datetime.timedelta(days=FIRST_SCAN_DAYS)).isoformat(), "scanned": False}
         print(f"following {src}; its recent mails are read at the next run (`aipb run {SOURCE_ID}`).")

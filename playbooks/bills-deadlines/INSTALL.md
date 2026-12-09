@@ -118,6 +118,7 @@ tell the user which mail to open; do not edit state.
 - It runs once a day at 07:41 server time; a quiet day sends nothing. Quiet hours (if set) hold messages until they end.
 - "I paid X" / "stop following Y" / "also follow Z" / "remind me 14 days before": just ask me.
 - Remove: `aipb uninstall bills-deadlines` (with history: `--data delete` or `--data archive`; I'll ask which). The declined list in
-  `config/mailrules.json` is shared with other mail playbooks and stays.
+  `config/mailrules.json` is shared with other mail playbooks: it stays while one of them is installed; with the
+  last one core asks like for history (the same `--data` answer applies).
 
 Record any problem you had to solve during install in the knowledge base (manager skill).

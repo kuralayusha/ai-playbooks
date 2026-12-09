@@ -134,8 +134,63 @@ def load_manifest(src: str) -> dict:
         raise AipbError("approvals must be true or false.")
     if "schedule" in m and len(m["schedule"].get("cron", "").split()) != 5:
         raise AipbError("schedule.cron must be a 5-field cron expression.")
+    _check_conditionals(m)
     catalog.check_manifest(m, lambda msg: (_ for _ in ()).throw(AipbError(f"playbook.json: {msg}")))
     return m
+
+
+def _check_conditionals(m: dict) -> None:
+    """`schedule_if` / `approvals_if` (DESIGN.md §13, §18): see `conditions_met`."""
+    keys = {q["key"] for q in m["questions"] if not q.get("secret")} | {"HISTORY"}
+
+    def conds(name: str, spec) -> dict:
+        if not isinstance(spec, dict):
+            raise AipbError(f"playbook.json: {name} must be an object.")
+        c = {k: v for k, v in spec.items() if k != "schedule"}
+        if not c:
+            raise AipbError(f"playbook.json: {name} needs at least one KEY: value condition.")
+        for k, v in c.items():
+            if k not in keys:
+                raise AipbError(f"playbook.json: {name} refers to '{k}', which is not a non-secret question key.")
+            if not isinstance(v, str):
+                raise AipbError(f"playbook.json: {name}.{k} must be a string.")
+        return c
+
+    if "schedule_if" in m:
+        if "schedule" in m:
+            raise AipbError("playbook.json: use either schedule or schedule_if, not both.")
+        conds("schedule_if", m["schedule_if"])
+        sch = m["schedule_if"].get("schedule")
+        if not isinstance(sch, dict) or len(str(sch.get("cron", "")).split()) != 5:
+            raise AipbError("playbook.json: schedule_if.schedule.cron must be a 5-field cron expression.")
+    if "approvals_if" in m:
+        if m.get("approvals") is True:
+            raise AipbError("playbook.json: use either approvals or approvals_if, not both.")
+        conds("approvals_if", m["approvals_if"])
+
+
+def conditions_met(spec: dict, config: dict) -> bool:
+    """All `KEY: value` pairs of spec (the key "schedule" excepted) equal the config value, compared as
+    trimmed, case-insensitive text (an unset key counts as empty)."""
+    return all(str(config.get(k) or "").strip().lower() == str(v).strip().lower()
+               for k, v in spec.items() if k != "schedule")
+
+
+def effective(m: dict, config: dict) -> dict:
+    """The manifest with `schedule_if` / `approvals_if` resolved against the playbook's settings: a copy whose
+    "schedule" and "approvals" are what holds right now. Everything that installs or checks schedules uses this."""
+    out = dict(m)
+    if "schedule_if" in m and conditions_met(m["schedule_if"], config):
+        out["schedule"] = m["schedule_if"]["schedule"]
+    if "approvals_if" in m and conditions_met(m["approvals_if"], config):
+        out["approvals"] = True
+    return out
+
+
+def installed_effective(L: Layout, pid: str) -> dict:
+    """effective() for an installed playbook, from its stored manifest and config.env."""
+    m = read_json(L.pb(pid, "code", "playbook.json")) or {}
+    return effective(m, read_env(L.pb(pid, "config.env")))
 
 
 def resolve_answers(m: dict, answers: dict) -> tuple:
@@ -173,8 +228,7 @@ def sync_poll_schedule(L: Layout) -> None:
     """`aipb poll` runs every minute only while at least one installed playbook declares approvals (§18).
     Added through the core journal; removed (and forgotten by the journal) with the last such playbook."""
     reg = read_json(L.registry) or {"playbooks": {}}
-    want = any((read_json(L.pb(p, "code", "playbook.json")) or {}).get("approvals") is True
-               for p in reg["playbooks"])
+    want = any(installed_effective(L, p).get("approvals") is True for p in reg["playbooks"])
     backend = schedule.backend()
     have = POLL_MARKER in backend.markers()
     if want and not have:
@@ -217,8 +271,9 @@ def install(src: str, answers_path: str | None) -> str:
         if secrets:
             J.file(L.secret(pid), "", 0o600)
             write_env(L.secret(pid), secrets, 0o600)
-        if m.get("schedule"):
-            J.schedule(pid, m["schedule"]["cron"], cron_command(L, f"run {pid}"))
+        em = effective(m, config)  # schedule_if / approvals_if against the answers just given
+        if em.get("schedule"):
+            J.schedule(pid, em["schedule"]["cron"], cron_command(L, f"run {pid}"))
         reg["playbooks"][pid] = {"name": m["name"], "version": m["version"], "installed": now_iso(),
                                  "history": config["HISTORY"]}
         write_json(L.registry, reg)
@@ -233,29 +288,41 @@ def _has_files(path: str) -> bool:
     return False
 
 
-def _root_data(L: Layout, pid: str) -> list:
-    """Files inside the root but outside the playbook's folder that the playbook's manifest declares as its
-    data (playbook.json "root_data", e.g. reminders -> state/reminders.json). Only non-empty ones count."""
+def _root_files(L: Layout, pid: str) -> list:
+    """Absolute paths of the root files the playbook's manifest declares as its data. "root_data" files are the
+    playbook's alone. "root_data_shared" files are used by several playbooks (e.g. config/mailrules.json) and
+    count only for the last installed playbook that declares them; until then uninstall leaves them in place."""
     m = read_json(L.pb(pid, "code", "playbook.json")) or {}
+    rels = list(m.get("root_data", []))
+    shared = [r for r in m.get("root_data_shared", []) if r not in rels]
+    if shared:
+        reg = read_json(L.registry) or {"playbooks": {}}
+        others = [read_json(L.pb(o, "code", "playbook.json")) or {} for o in reg["playbooks"] if o != pid]
+        rels += [r for r in shared if not any(r in o.get("root_data_shared", []) for o in others)]
     out = []
-    for rel in m.get("root_data", []):
+    for rel in rels:
         p = os.path.normpath(L.p(rel))
         if p != L.root and is_within(p, L.root) and os.path.isfile(p):
-            with open(p, encoding="utf-8", errors="replace") as f:
-                if f.read(4096).strip() not in ("", "[]", "{}"):
-                    out.append(p)
+            out.append(p)
+    return out
+
+
+def _root_data(L: Layout, pid: str) -> list:
+    """Root files (see _root_files) that hold something. Empty ones ("", [], {}) do not count."""
+    out = []
+    for p in _root_files(L, pid):
+        with open(p, encoding="utf-8", errors="replace") as f:
+            if f.read(4096).strip() not in ("", "[]", "{}"):
+                out.append(p)
     return out
 
 
 def _delete_root_data(L: Layout, pid: str) -> None:
-    m = read_json(L.pb(pid, "code", "playbook.json")) or {}
-    for rel in m.get("root_data", []):
-        p = os.path.normpath(L.p(rel))
-        if p != L.root and is_within(p, L.root) and os.path.isfile(p):
-            os.unlink(p)
-            d = os.path.dirname(p)
-            if d != L.root and is_within(d, L.root) and not os.listdir(d):
-                os.rmdir(d)
+    for p in _root_files(L, pid):
+        os.unlink(p)
+        d = os.path.dirname(p)
+        if d != L.root and is_within(d, L.root) and not os.listdir(d):
+            os.rmdir(d)
 
 
 def _archive(L: Layout, pid: str) -> str | None:
@@ -306,6 +373,43 @@ def uninstall(pid: str, data: str | None, _locked: bool = False) -> list:
         approvals.purge(L, pid)
         sync_poll_schedule(L)
     notes.append(f"uninstalled {pid}")
+    return notes
+
+
+def reconfigure(pid: str, changes: dict) -> list:
+    """Change non-secret settings of an installed playbook and re-evaluate `schedule_if` / `approvals_if`:
+    the playbook's cron line and the core poll are added or removed to match. (Library call; the CLI does not
+    expose it yet.) Unknown or secret keys are refused."""
+    L = require_root()
+    check_id(pid)
+    notes = []
+    with file_lock(L.lock):
+        reg = read_json(L.registry)
+        if pid not in reg["playbooks"]:
+            raise AipbError(f"{pid} is not installed.", "See `aipb list`.")
+        m = read_json(L.pb(pid, "code", "playbook.json")) or {}
+        known = {q["key"] for q in m.get("questions", []) if not q.get("secret")}
+        bad = sorted(set(changes) - known)
+        if bad:
+            raise AipbError(f"Cannot change: {', '.join(bad)}.", f"Settings of {pid}: {', '.join(sorted(known))}.")
+        path = L.pb(pid, "config.env")
+        cfg = read_env(path)
+        old_cron = (effective(m, cfg).get("schedule") or {}).get("cron")
+        cfg.update({k: str(v) for k, v in changes.items()})
+        mode = os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o644
+        write_env(path, cfg, mode)
+        new_cron = (effective(m, cfg).get("schedule") or {}).get("cron")
+        J = Journal(L.journal(pid), L.root)
+        if new_cron != old_cron:
+            if new_cron:
+                J.schedule(pid, new_cron, cron_command(L, f"run {pid}"))
+                notes.append(f"schedule added: {new_cron}")
+            else:
+                schedule.backend().remove(pid)
+                J.forget_schedule(pid)
+                notes.append("schedule removed")
+        sync_poll_schedule(L)
+    notes.append(f"updated settings of {pid}")
     return notes
 
 
@@ -451,6 +555,7 @@ def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
         if m is None:
             issues.append(f"{pid}: code folder is missing or broken")
             continue
+        m = effective(m, read_env(L.pb(pid, "config.env")))
         if m.get("approvals") is True:
             expected.add(POLL_MARKER)
             if POLL_MARKER not in markers:

@@ -66,6 +66,9 @@
     "retention_days": 120,
     "max_mb": 1
   },
+  "root_data_shared": [
+    "config/mailrules.json"
+  ],
   "network": [
     "imap.gmail.com:993 (read-only: headers of the inbox and sent folders; a body only when you ask for an AI-written draft)",
     "the configured notification channels (through aipb notify): one message per run, only when something is waiting"

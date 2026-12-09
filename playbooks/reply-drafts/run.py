@@ -89,10 +89,14 @@ def load_config() -> dict:
 
 
 def poll_installed() -> bool:
-    """True when this install carries the approvals poll (the send variant of the manifest). The CLI refuses to
-    request a send otherwise: nothing would ever deliver the decision."""
+    """True when the approvals poll is installed for this playbook (playbook.json `approvals_if`, i.e. SEND=on in
+    its settings, resolved by core). The CLI refuses to request a send otherwise: nothing would deliver the decision."""
     m = read_json(os.path.join(pdir(), "code", "playbook.json"), None) or read_json(os.path.join(HERE, "playbook.json"), None)
-    return bool(isinstance(m, dict) and m.get("approvals") is True)
+    if not isinstance(m, dict):
+        return False
+    path = os.environ.get("AIPB_CONFIG") or os.path.join(pdir(), "config.env")
+    from aipb import manager
+    return manager.effective(m, read_env(path) if os.path.exists(path) else {}).get("approvals") is True
 
 
 def send_active(cfg: dict, mb) -> bool:
@@ -149,12 +153,10 @@ def cmd_draft(args, mb, cfg) -> int:
     if args.reply_to_uid is not None:
         if not args.folder:
             raise UsageError(t("err.folder"))
-        # search_uids opens the folder read-only (EXAMINE) and tells us the uid is really there
-        heads = (mb._fetch_headers(args.folder, [args.reply_to_uid])
-                 if args.reply_to_uid in mb.search_uids(args.folder) else [])
-        if not heads:
+        try:
+            h = mb.get_header(args.folder, args.reply_to_uid)   # opens the folder read-only (EXAMINE)
+        except mailbox.MailboxError:
             raise UsageError(t("err.no_original"))
-        h = heads[0]
         orig = mb.fetch_body(h, max_chars=QUOTE_CHARS).text
         if not to:
             to = [h.reply_to or h.from_addr]

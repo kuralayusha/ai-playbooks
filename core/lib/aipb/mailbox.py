@@ -534,6 +534,15 @@ class Mailbox:
         """Messages the user sent (Sent folder), newest first."""
         return self.list_headers(self.sent_folder(), n=n, since_days=since_days, recipient=recipient)
 
+    def get_header(self, folder: str, uid: int) -> "MailHeader":
+        """The header of one message by folder and UID (the folder is opened with EXAMINE; nothing is marked read).
+        Raises MailboxError when the folder cannot be opened or the message is not there."""
+        uid = int(uid)
+        heads = self._fetch_headers(folder, [uid]) if uid in self.search_uids(folder) else []  # also EXAMINEs
+        if not heads or heads[0].uid != uid:
+            raise MailboxError("That message is no longer there.")
+        return heads[0]
+
     def _fetch_headers(self, folder: str, uids: list) -> list:
         if not uids:
             return []

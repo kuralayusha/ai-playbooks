@@ -146,7 +146,9 @@ say so and show `<py> inbox --since 3d`.
 
 - Change times, days, item limit, AI, rules ("always important: X", "mute Y"), mailbox: just ask me. Also
   "look at today's mail, what should I do?" any time, in a session.
-- Remove: `aipb uninstall inbox-digest --data delete`. The shared rules `config/mailrules.json` and the mailbox
-  account stay (other mail playbooks use them); say so, and offer to delete them if they want everything gone.
+- Remove: `aipb uninstall inbox-digest --data delete`. The shared rules `config/mailrules.json` stay while another
+  mail playbook (follow-up, bills-deadlines) is installed; with the last one, core asks (`--data delete` removes them,
+  `--data archive` keeps a copy): ask the user, rules they set up are their data. The mailbox account stays either way
+  (say so; offer to delete it if they want everything gone).
 
 Record any problem you had to solve in the knowledge base (manager skill).

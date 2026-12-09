@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "helpers"))
@@ -43,8 +44,6 @@ class Base(tm.MailTestBase):
         super().setUp()
         src = os.path.join(self.s.dir, "src")
         shutil.copytree(PB, src)
-        if self.SEND:
-            shutil.copy(os.path.join(PB, "playbook.send.json"), os.path.join(src, "playbook.json"))
         self.s.aipb("install", src, "--answers", self.s.answers(
             ACCOUNT="default", SEND="on" if self.SEND else "off", CHANNELS="telegram"))
         self.pdir = os.path.join(self.s.root, "playbooks", "reply-drafts")
@@ -196,8 +195,13 @@ class SendOffTests(Base):
         self.assertEqual(self.server.commands.count("APPEND"), 0)
 
     def test_mailbox_flag_alone_is_not_enough_without_the_poll(self):
-        """SEND_ENABLED true on the mailbox but this install is the drafts-only variant: no request is made."""
+        """SEND_ENABLED true on the mailbox and SEND=on in a hand-edited config, but the stored manifest carries no
+        approvals condition (so no poll exists): no request is made."""
         self.configure(SEND_ENABLED="true")
+        mp = os.path.join(self.pdir, "code", "playbook.json")
+        m = json.loads(read(mp))
+        m.pop("approvals_if")
+        write(mp, json.dumps(m))
         write(os.path.join(self.pdir, "config.env"), "ACCOUNT=default\nSEND=on\nCHANNELS=telegram\n")
         d = self.mb.append_draft(["ann@corp.com"], "Hi", "text")
         rc, out = self.cli("send-request", d.draft_id)
@@ -343,9 +347,6 @@ class ScheduleTests(unittest.TestCase):
         self.s.aipb("channel", "add", "telegram", "--answers", self.s.answers(BOT_TOKEN="good-token", CHAT_ID="4242"))
         self.before = self.s.snapshot()
         self.work = tempfile.mkdtemp(prefix="rd-src-")
-        self.send_src = os.path.join(self.work, "send-variant")
-        shutil.copytree(PB, self.send_src)
-        shutil.copy(os.path.join(PB, "playbook.send.json"), os.path.join(self.send_src, "playbook.json"))
 
     def tearDown(self):
         self.tg.close()
@@ -361,7 +362,7 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(self.s.snapshot(), self.before)
 
     def test_send_install_adds_the_minute_check_and_poll_and_uninstall_removes_both(self):
-        self.s.aipb("install", self.send_src, "--answers",
+        self.s.aipb("install", PB, "--answers",
                     self.s.answers(ACCOUNT="default", SEND="on", CHANNELS="telegram"))
         cron = self.s.crontab()
         self.assertIn("* * * * *", cron)
@@ -373,18 +374,31 @@ class ScheduleTests(unittest.TestCase):
         self.assertNotIn("ai-playbook:core-poll", self.s.crontab())
         self.assertEqual(self.s.snapshot(), self.before)
 
-    def test_send_manifest_differs_only_where_sending_needs_it(self):
-        a = json.loads(read(os.path.join(PB, "playbook.json")))
-        b = json.loads(read(os.path.join(PB, "playbook.send.json")))
-        self.assertNotIn("schedule", a)
-        self.assertNotIn("approvals", a)
-        self.assertEqual(b["approvals"], True)
-        self.assertEqual(b["schedule"]["cron"], "* * * * *")
-        self.assertFalse(any("smtp" in n for n in a["network"]))
-        self.assertTrue(any("smtp.gmail.com:465" in n for n in b["network"]))
-        for k in ("id", "version", "entry", "autonomy_max", "core_min", "pitch", "customize"):
-            self.assertEqual(a[k], b[k], k)
-        self.assertEqual((a["autonomy_max"], a["ai"]["when"][:5]), (0, "never"))
+    def test_one_manifest_with_conditional_schedule_and_approvals(self):
+        self.assertFalse(os.path.exists(os.path.join(PB, "playbook.send.json")))
+        m = json.loads(read(os.path.join(PB, "playbook.json")))
+        self.assertNotIn("schedule", m)
+        self.assertNotIn("approvals", m)
+        self.assertEqual(m["schedule_if"], {"SEND": "on", "schedule": {"cron": "* * * * *"}})
+        self.assertEqual(m["approvals_if"], {"SEND": "on"})
+        self.assertTrue(any("smtp.gmail.com:465" in n and "SEND=on" in n for n in m["network"]))
+        self.assertEqual((m["autonomy_max"], m["ai"]["when"][:5]), (0, "never"))
+
+    def test_turning_send_on_and_off_later_adds_and_removes_the_check(self):
+        from aipb import manager
+        self.s.aipb("install", PB, "--answers", self.s.answers(ACCOUNT="default", SEND="off"))
+        with mock.patch.dict(os.environ, self.s.env):
+            manager.reconfigure("reply-drafts", {"SEND": "on", "CHANNELS": "telegram"})
+            cron = self.s.crontab()
+            self.assertIn("ai-playbook:reply-drafts", cron)
+            self.assertIn("ai-playbook:core-poll", cron)
+            manager.reconfigure("reply-drafts", {"SEND": "off"})
+            self.assertNotIn("ai-playbook:reply-drafts", self.s.crontab())
+            self.assertNotIn("ai-playbook:core-poll", self.s.crontab())
+            manager.reconfigure("reply-drafts", {"SEND": "on"})
+            self.assertIn("ai-playbook:core-poll", self.s.crontab())
+        self.s.aipb("uninstall", "reply-drafts", "--data", "delete")
+        self.assertEqual(self.s.snapshot(), self.before)
 
 
 class Catalogs(unittest.TestCase):
