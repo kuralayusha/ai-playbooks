@@ -13,6 +13,7 @@
       "id": "backup-guard",
       "name": "Backup guard",
       "pitch": "A small script that looks at the backups you already have every morning and once a week opens the newest one to prove it is readable. It makes no backups and changes nothing.",
+      "platforms": [],
       "summary": "Does a backup exist, is it fresh, and does it actually open? Every day it checks that the newest backup you name is recent and not suspiciously small; once a week it opens each one (read-only, nothing is extracted) to prove it is not corrupt. It never makes or changes backups.",
       "version": "0.1.0"
     },
@@ -29,6 +30,7 @@
       "id": "bills-deadlines",
       "name": "Bills and deadlines",
       "pitch": "A small script that reads the mail of the senders you approved, finds amounts and due dates with plain pattern matching (an AI helper is optional and its answers are marked unverified), and reminds you before they are due. It never pays anything and never opens a link.",
+      "platforms": [],
       "summary": "Finds the senders in your mail that send bills, subscription receipts and official letters, asks you once per sender whether to follow it, and then reminds you before each due date (7, 2 and 0 days by default, and once when overdue). Notices price changes of subscriptions and sends one weekly list. Read-only: it never opens links, attachments or payment pages and never changes your mailbox.",
       "version": "0.1.0"
     },
@@ -45,6 +47,7 @@
       "id": "ci-triage",
       "name": "CI triage",
       "pitch": "A small script that checks GitHub Actions every 5 minutes. When a run fails it reads the log and sends you the likely cause in plain words. If you turn on fix mode for a repository, it can also prepare a fix as a pull request, but only after you tap Approve on your phone, only on a new branch, and you do the merging.",
+      "platforms": [],
       "summary": "Watches the GitHub Actions runs of the repositories and branches you choose (polling, no webhooks). When a run fails it reads the failing job's log and tells you in plain words what probably went wrong, how sure it is and what to try; if the AI is unavailable you still get the failing step and the last log lines. Optional fix mode (off by default, per repository): you can ask for a fix from your phone; after you tap Approve it opens a draft pull request from a new branch. It never pushes to your branches, never force-pushes and never merges.",
       "version": "0.1.0"
     },
@@ -61,6 +64,7 @@
       "id": "daily-brief",
       "name": "Daily brief",
       "pitch": "One automatic message at a time you choose, built from your calendar, the weather, your reminders and what happened on the server. It is just a scheduled notification.",
+      "platforms": [],
       "summary": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day by default (or at times, hours and days you choose), every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
       "version": "0.1.0"
     },
@@ -77,6 +81,9 @@
       "id": "disk-janitor",
       "name": "Disk janitor",
       "pitch": "A small script that checks your disks every 15 minutes. When one gets fuller than you set, it works out what is big and sends you a plan of safe cleanups from a fixed list. It deletes something only after you tap Approve on Telegram, and it cannot run anything that is not on that list.",
+      "platforms": [
+        "linux"
+      ],
       "summary": "When a disk gets fuller than you set (default 80%), finds what is big, proposes a cleanup from a fixed list of safe actions with the size it would free, the risk in plain words and the exact command, and applies one ONLY after you tap Approve on your phone. Then tells you how much space was freed. Without a phone approval channel it only sends the plan and the command for you to run yourself.",
       "version": "0.1.0"
     },
@@ -93,6 +100,7 @@
       "id": "expiry-watch",
       "name": "Expiry watch",
       "pitch": "A small script that looks at your website certificates, domain registrations and any dates you list by hand once a day, and reminds you before they run out. Nothing more: it does not renew domains or check that a site works.",
+      "platforms": [],
       "summary": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
       "version": "0.1.0"
     },
@@ -109,6 +117,7 @@
       "id": "follow-up",
       "name": "Follow-up (conversations waiting for an answer)",
       "pitch": "A small script that reads your mailbox without changing it and, once a day, sends you one list: \"You wrote to Ann 3 days ago and she has not answered.\" It looks at who wrote and who answered, never at what a message says, so a mail shouting \"urgent action required\" from a stranger is ignored. It never sends mail.",
+      "platforms": [],
       "summary": "Once a day it lists the email conversations that are waiting: you wrote last and nobody answered for a few days, optionally also people you know who wrote to you and got no reply, plus anything you marked with a Gmail label or asked it to follow. Decided by who the person is to you, never by what a message says. One digest, reminders that space out and stop, nothing is ever sent.",
       "version": "0.1.0"
     },
@@ -125,6 +134,7 @@
       "id": "inbox-digest",
       "name": "Inbox digest",
       "pitch": "A scheduled notification built from your inbox headers: at the times you choose it lists who is waiting for your answer, what looks like a bill, and counts the rest. A message is never listed twice. It does not read message bodies unless you turn the AI summaries on, and it never changes your mailbox.",
+      "platforms": [],
       "summary": "One or two messages a day that sort your inbox for you: who is waiting for a reply and for how long, which mail looks like a bill, how many other messages there are and how much of it is noise. Reads only the headers (sender, subject, date), never marks, moves or deletes mail. Also owns the shared inbox rules (important senders, noise, ignored kinds) that the other mail playbooks use. Optional AI one-line summaries of the needs-reply items.",
       "version": "0.1.0"
     },
@@ -141,6 +151,7 @@
       "id": "page-watch",
       "name": "Page watch",
       "pitch": "A small script that opens the public web pages you list, on a schedule per page, and messages you one sentence when something you care about changes. Nothing more: public pages only, no logins, it obeys each site's robots.txt, and it never clicks or buys anything.",
+      "platforms": [],
       "summary": "Watches public web pages you list (a product page, a price, an announcements page) and tells you in one sentence what changed: price dropped, back in stock, new announcement.",
       "version": "0.1.0"
     },
@@ -157,6 +168,7 @@
       "id": "reminders",
       "name": "Reminders (say it in a session, get it on time)",
       "pitch": "You tell the assistant \"remind me ...\" and the server sends that text to your phone or inbox at the exact time. It is a small list plus a check every minute; no AI runs at that moment.",
+      "platforms": [],
       "summary": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
       "version": "0.1.0"
     },
@@ -173,7 +185,8 @@
       "id": "reply-drafts",
       "name": "Mail drafts (the assistant writes, you send)",
       "pitch": "You tell the assistant what to write; it shows you the mail, and after your OK it lands in your Gmail Drafts. You press send yourself. If you turn sending on, every mail still needs its own tap on your phone, and nothing written inside an incoming mail can trigger anything.",
-      "summary": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in: send, where each single mail needs its own approval button on your phone.",
+      "platforms": [],
+      "summary": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in (SEND=on): send, where each single mail needs its own approval button on your phone, and an approval check runs every minute.",
       "version": "0.1.0"
     },
     {
@@ -189,6 +202,9 @@
       "id": "security-digest",
       "name": "Security digest",
       "pitch": "A small script that looks at your server's pending security updates and sends you one calm weekly message, plus an alert if something exposed needs a fix now. It installs nothing unless you switch that on, and then only the exact list you approved on your phone.",
+      "platforms": [
+        "linux"
+      ],
       "summary": "Once a week (day and time you choose) sends a short summary of the SECURITY updates waiting on this server: how many, which packages, which of them touch things facing the internet (SSH, nginx, OpenSSL, the kernel ...) with a one-line plain-language reason why each matters, and whether a reboot is needed. An immediate alert comes when a high-severity update appears for an internet-facing service. Optionally it also installs exactly the listed security updates (apt only, off by default) after you tap Approve on your phone for that run; never a full upgrade, never removals, never a reboot.",
       "version": "0.1.0"
     },
@@ -205,6 +221,7 @@
       "id": "self-check",
       "name": "Self-check (watches the watchers)",
       "pitch": "A small script that checks once a day that your assistant itself still works: that messages still reach you, that the server's scheduler is running, that Claude is still logged in, and that every playbook ran on time. It tells you only when something is wrong. Nothing more.",
+      "platforms": [],
       "summary": "Once a day checks that AI Playbooks itself still works: schedules, notification channels, Claude login, disk, logs and that every playbook still runs on time. Tells you only when something is wrong, plus a short monthly all-good note. Optional heartbeat so you learn when the whole server dies.",
       "version": "0.1.0"
     },
@@ -221,6 +238,9 @@
       "id": "server-watch",
       "name": "Server watch",
       "pitch": "A small script that looks at your server's health every 5 minutes (processor, memory, disks, services) and messages you when something stays wrong, and again when it is fixed. By default it only looks; a service is restarted only if you allow that for that exact service.",
+      "platforms": [
+        "linux"
+      ],
       "summary": "Watches your server's health every 5 minutes: CPU, memory, swap, disks, inodes, failed services, stuck processes and out-of-memory kills. Tells you once when something stays wrong, reminds you at growing intervals, and tells you when it is fixed. Optionally looks around read-only and explains the likely cause, and can restart services you name.",
       "version": "0.1.0"
     },
@@ -237,6 +257,7 @@
       "id": "uptime",
       "name": "Uptime alerts",
       "pitch": "A small script that checks your websites every minute and sends you a message when one stops answering, a reminder while it stays down, and a message when it is back. Nothing more: it only looks, it never changes anything on your server.",
+      "platforms": [],
       "summary": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
       "version": "0.1.0"
     },
@@ -253,6 +274,7 @@
       "id": "weekly-review",
       "name": "Weekly review",
       "pitch": "A script that watches the other playbooks' incident records and, once a week, sends one message with what went wrong, how long it lasted, what is still open and what is about to run out. It also keeps a small rolling record so your agent can answer \"what happened last month?\". It fixes nothing.",
+      "platforms": [],
       "summary": "One message a week (Sunday evening by default): which incidents opened and closed, how long they lasted and what the alerts said about the cause, what each playbook caught, what ends in the next 30 days, what is open now and a short list of things to look at. It also lets your agent answer history questions such as \"why did the site go down 3 times last month?\" from the incidents it has seen. Optional AI-written short read; the facts always come from code.",
       "version": "0.1.0"
     }

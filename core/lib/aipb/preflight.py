@@ -210,12 +210,23 @@ def _platform_findings(facts: dict) -> list:
                                without="Schedules only run while WSL is up."))
     elif system == "Darwin":
         facts["distro"] = "macOS " + platform.mac_ver()[0]
+        from . import catalog  # local import: catalog is not needed on other systems
+        facts["unsupported_playbooks"] = catalog.unsupported_on("macos")
+        skip = ", ".join(facts["unsupported_playbooks"]) or "none"
         out.append(finding("macos", "warning", "macOS is experimental: core tests pass on macOS, but playbooks "
-                                               "are only tested on Linux servers.",
-                           agent="Continue after telling the user. Check that the Mac won't sleep: `pmset -g`.",
-                           human="To keep schedules running, prevent sleep: System Settings → Energy → "
-                                 "turn on \"Prevent automatic sleeping when the display is off\".",
-                           without="Scheduled runs are skipped while the Mac sleeps (they catch up after)."))
+                                               "are only tested on Linux servers. Playbooks that need Linux "
+                                               f"(systemd, journalctl, /proc, apt): {skip}.",
+                           agent="Continue after telling the user. Do NOT offer the Linux-only playbooks listed "
+                                 "(facts.unsupported_playbooks); if the user asks for one, explain it needs a "
+                                 "Linux server. Check sleep: `pmset -g`. A Mac does not run cron jobs while "
+                                 "asleep and missed runs are NOT made up afterwards.",
+                           human="A Mac only runs schedules while it is awake. Desktop Mac: System Settings → "
+                                 "Energy → turn on \"Prevent automatic sleeping when the display is off\". "
+                                 "MacBook: it sleeps when the lid is closed whatever the setting says, so keep "
+                                 "the lid open and the charger plugged in, or use a small Linux server for "
+                                 "alerts that must never be missed.",
+                           without="Nothing runs while the Mac sleeps, and missed runs are skipped, not made "
+                                   "up later (a minute-by-minute check like uptime simply has gaps)."))
     elif system == "Windows":
         out.append(finding("windows", "blocker", "Native Windows can't run cron or these scripts.",
                            agent="Check whether WSL is installed (`wsl --status`). If yes, open the Linux shell "
