@@ -19,7 +19,10 @@ input, most risk), then radar/review playbooks.
 - `disk-janitor` — finds what grew, proposes cleanup from a fixed action list, applies after approval
 - `reminders` — say it in a session, get it on time
 
-## v0.3 — Email (read/draft by default; sending is an opt-in, see below)
+## v0.3 — Email, radar and review (the former v0.3 and v0.4, merged)
+
+Email playbooks (read/draft by default; sending is an opt-in, see `reply-drafts`):
+
 - `inbox-digest` — periodic digest of the inbox. Setup includes the shared **inbox rules** (VIP senders/domains, noise, ignored types) that the other email playbooks reuse; no separate triage skill
 - `follow-up` — decided by relationship, never by message content, so "take action now" spam can't trigger it:
   - default: threads where you wrote last and got no answer after N days (default 3)
@@ -30,12 +33,15 @@ input, most risk), then radar/review playbooks.
   - **Optional sending (off by default, separate permission):** every mail needs its own approval (Telegram button, single-use and expiring, C2). What is sent is byte-identical to the approved draft; any edit voids the approval. Nothing inside an incoming mail can trigger a send. Daily send limit (default 10, configurable) as a safety net
 - `bills-deadlines` — general: when bill/subscription-like senders are found, ask "I saw these sources: X, Y, Z — follow them?"; a declined source is not asked again
 
-## v0.4 — Radar and review
+Radar and review:
+
 - `page-watch` — public pages only; says in one sentence what changed
 - `ci-triage` — reads the failing run, explains the cause, proposes a fix. If the user wants, it applies the fix on a separate branch/PR (never the default branch) and opens a PR. Works away from the computer too: the user can ask from the phone, and the run needs an explicit approval with clear warnings (what changes, which branch, what is not verified). The user merges
 - `security-digest` — weekly summary of security updates for the server. If the user wants, it applies them: security updates only, after showing exactly what will change, with per-run approval and a note on how to roll back
 - `weekly-review` — weekly summary: incidents opened/closed and their causes, what each playbook caught, what is about to expire. Also answers history questions ("why did the site go down 3 times last month?"); this replaces a separate `incident-explain`
-- Postponed: `job-radar` (RSS/official APIs/career pages only), skill `cv-score`
+
+## Later
+- `job-radar` (RSS/official APIs/career pages only), skill `cv-score`
 
 ## Deliberately out of scope
 - **Sending email by default.** Off unless the user turns it on; then each mail is individually approved (see v0.3 `reply-drafts`).
