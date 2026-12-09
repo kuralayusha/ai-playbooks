@@ -141,6 +141,10 @@ outside the root except the exact links and cron lines they recorded.
 
 `aipb` never installs system packages, so uninstall never has to guess whether something else uses them.
 Data is never deleted silently: `--data delete|archive` is required when a playbook has data.
+Files outside the playbook's folder are declared in `playbook.json`: `"root_data"` (the playbook's own, e.g.
+reminders: `state/reminders.json`) and `"root_data_shared"` (used by several playbooks, e.g. the mail playbooks'
+`config/mailrules.json`). A shared file is never touched while another installed playbook still declares it; the
+last one that does is asked like for any data (`--data delete|archive`; empty files do not count).
 CI proves "no trace": snapshot the filesystem and crontab, install, run, uninstall, compare. Diff must be empty.
 
 ## 8. Data
@@ -228,6 +232,18 @@ Candidates later: Pushover, Matrix; WhatsApp/SMS/Signal are hard (business verif
 Cron triggers often (e.g. every 15 minutes); the playbook checks "is it due in the user's timezone, and
 hasn't it run today?" against its state. This handles timezones, daylight saving time, and catch-up after
 the server was down at the scheduled time. Runs are serialized per playbook with a lock and have a timeout.
+
+**Conditional schedule.** A playbook whose schedule exists only for one setting declares it in `playbook.json`
+instead of shipping a second manifest:
+`"schedule_if": {"SEND": "on", "schedule": {"cron": "* * * * *"}}`. Every key except `schedule` is a
+`KEY: value` condition on a non-secret question key (all must hold; compared as trimmed, case-insensitive text; an
+unset key counts as empty). `schedule_if` and a plain `schedule` are mutually exclusive. The condition is evaluated
+against the playbook's settings (`config.env`) at install, again on `aipb update` (after migrations, against the
+crontab as it really is), and by `manager.reconfigure(pid, {"KEY": "value"})`, the supported way to change a
+setting later (library call; no CLI command yet): the playbook's cron line is added through the journal or removed
+(and forgotten by the journal) to match. `aipb doctor` checks the effective schedule. Uninstall removes whatever
+exists, so the snapshot diff stays empty in both states. An older core ignores the field, so a playbook using it
+must set `core_min` to the first core that has it.
 
 A server cannot report its own death. Playbooks that watch the server itself say so plainly and suggest an
 optional external heartbeat.
@@ -343,7 +359,9 @@ approvals.poll()                                   # what `aipb poll` runs
 5. **State** is `<root>/state/approvals.json`, mode 0600, written atomically, under a lock. Decided and expired
    entries are pruned after 7 days; the file holds at most 500 entries (`request()` returns `""` beyond that).
    It holds titles and ids, never secrets. Uninstalling a playbook removes its entries (and the file when empty).
-6. **The poll schedule exists only when needed.** A playbook declares `"approvals": true` in `playbook.json`.
+6. **The poll schedule exists only when needed.** A playbook declares `"approvals": true` in `playbook.json`, or
+   `"approvals_if": {"SEND": "on"}` (same `KEY: value` conditions as `schedule_if`, §13) when it needs approvals
+   only while a setting holds; the condition is re-evaluated on install, update and `manager.reconfigure`.
    Installing the first one adds the core schedule `core-poll` (`* * * * *`, `aipb poll`) through the core journal;
    uninstalling the last removes it and its journal step, so the snapshot diff after uninstall stays empty.
 7. **Degrades silently.** No Telegram configured or reachable → `request()` returns `""`, never raises; the
@@ -478,6 +496,7 @@ mb = mailbox.open_account(account="default", L=None) -> Mailbox   # use as conte
 mb.list_headers(folder="", *, n=50, since_days=None, unseen=False, sender="", recipient="", subject="", gmail_raw="") -> [MailHeader]
 mb.search_headers(...)            # alias; gmail_raw = Gmail search string (X-GM-RAW), ignored on other servers
 mb.sent_headers(*, n=200, since_days=None, recipient="") -> [MailHeader]      # what the user wrote
+mb.get_header(folder, uid) -> MailHeader      # one message by folder + UID; MailboxError if the folder/message is not there
 mb.fetch_body(header, *, max_chars=20000) -> MailBody(text, truncated, attachments=[{name,size,type}])  # UNTRUSTED
 mb.folders() -> [{"name","attrs"}]; mb.sent_folder(); mb.drafts_folder(); mb.me -> {own addresses}
 mailbox.group_threads(headers) -> [Thread(key, headers oldest first, .last)]  # Gmail thread id, else Message-ID/References; never subject
@@ -499,6 +518,7 @@ regular files, within the size cap; otherwise `MailboxError`. Recipients are val
 rules = mailrules.load_rules(L=None) -> Rules(vip_senders, vip_domains, noise_senders, noise_domains,
                                               ignored_types, declined_bill_sources)
 mailrules.add_rule(rules, "vip"|"noise"|"declined"|"ignore", value); mailrules.save_rules(rules, L=None)
+mailrules.remove_rule(rules, kind, value)   # mirror of add_rule (same kinds and normalization); an absent value is no error
 known = mailrules.known_correspondents(mb, since_days=365, n=500) -> {addr}      # from Sent (To/Cc), minus automated
 c = mailrules.classify(header, rules, known=known, me=mb.me, my_message_ids=set()) -> Classification(cls, reason, vip, bulk)
 mailrules.is_bulk(h); mailrules.bulk_kind(h); mailrules.looks_like_bill(h); mailrules.auth_failed(h)
@@ -511,6 +531,8 @@ List-Unsubscribe/List-Id, Precedence bulk|list|junk, Auto-Submitted, Gmail promo
 its kind is in `ignored_types` (default promotion, social, notification) else info, or bill-like when a bulk or
 Updates-labelled message has billing words in the subject; noise rules win over relationship; everything else -> info.
 Message bodies are never an input, so "take action now" text cannot change a class.
+`config/mailrules.json` is declared `root_data_shared` by inbox-digest, follow-up and bills-deadlines (§7, §8): uninstalling
+one of them keeps it; uninstalling the last asks for `--data delete|archive` if the file holds rules.
 
 **Sending (off unless `SEND_ENABLED=true`).** There is no "send this text" call; only an already-saved draft can be sent:
 ```python

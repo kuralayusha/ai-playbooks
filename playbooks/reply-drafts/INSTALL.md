@@ -89,14 +89,13 @@ Save the mailbox answers (`ATTACH_DIR`, and for B `SEND_ENABLED=true`, `SEND_DAI
 
 ## 4. Install and test
 
-The playbook has two manifests. **Pick one, so the approval check exists only when sending is on:**
+One manifest covers both cases: the every-minute approval check and the core approval poll exist only while
+`SEND=on` (playbook.json `schedule_if` / `approvals_if`, DESIGN.md §13).
 
-- **Drafts only (A):** `aipb install <release>/playbooks/reply-drafts --answers <answers>` with
-  `ACCOUNT=default` and `SEND=off`. No schedule is installed, no approval check is added.
-- **With sending (B):** make a private copy, swap the manifest, install from the copy:
-  `cp -r <release>/playbooks/reply-drafts <work>/reply-drafts-send && cp <work>/reply-drafts-send/playbook.send.json <work>/reply-drafts-send/playbook.json`,
-  then `aipb install <work>/reply-drafts-send --answers <answers>` with `ACCOUNT=default`, `SEND=on`,
-  `CHANNELS=<ids>`. This adds the every-minute check and the core approval poll, and nothing else.
+`aipb install <release>/playbooks/reply-drafts --answers <answers>` with `ACCOUNT=default` and
+- **Drafts only (A):** `SEND=off`. No schedule is installed, no approval check is added.
+- **With sending (B):** `SEND=on` and `CHANNELS=<ids>`. This adds the every-minute check and the core approval
+  poll, and nothing else.
 
 Write the answers file as KEY=VALUE lines, no quotes, in `<work>`; delete it afterwards.
 
@@ -113,9 +112,10 @@ outside the folder). `aipb doctor` checks the schedule (B only). Log: `<root>/lo
 - Use: just say it in a session ("draft a mail to ...", "reply to the mail from ..."). I always show the full
   mail here first and save it only after your OK. The rules I follow: `<root>/playbooks/reply-drafts/code/SKILL.md`.
 - Change: attachments folder, daily limit, approval time, sending on/off, tone preferences: just ask me.
-  Turning sending on/off later means installing the other variant (`aipb uninstall reply-drafts --data delete`
-  then step 4 again; drafts in Gmail are not touched). Also repeat step 4's manifest swap after each update, or the
-  approval check is dropped.
+  Turning sending on/off later changes `SEND` (and `CHANNELS`) in the playbook's settings; the approval check and
+  poll are added or removed to match (`manager.reconfigure("reply-drafts", {"SEND": "on", "CHANNELS": "telegram"})`
+  from `<root>/core/lib`, or an update, which re-checks the setting). Drafts in Gmail are not touched. Updates keep
+  your `SEND` setting, so nothing has to be repeated.
 - Remove: `aipb uninstall reply-drafts --data delete`. This removes the playbook, its schedule and, if no other
   playbook needs it, the approval poll. Your Gmail drafts and the mailbox account stay (they are not this
   playbook's); to forget the mailbox too, delete `config/mailbox-default.env` and `secrets/mailbox-default.env`

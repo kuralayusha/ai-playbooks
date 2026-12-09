@@ -56,6 +56,9 @@
     "retention_days": 365,
     "max_mb": 5
   },
+  "root_data_shared": [
+    "config/mailrules.json"
+  ],
   "network": [
     "imap.gmail.com:993 (read-only: headers, and the body of mails from followed senders)",
     "the AI provider through the Claude Code CLI, only when AI_EXTRACT=on (mail text wrapped as untrusted)",

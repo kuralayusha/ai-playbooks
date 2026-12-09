@@ -202,6 +202,18 @@ class ReadOnlyTests(MailTestBase):
         for m in self.server.folders["INBOX"]:
             self.assertEqual(m["flags"], [])  # nothing became \Seen
 
+    def test_get_header_by_folder_and_uid(self):
+        from aipb.mailbox import MailboxError
+        self.fill()
+        want = next(h for h in self.mb.list_headers() if h.from_addr == "ann@corp.com")
+        h = self.mb.get_header("INBOX", want.uid)
+        self.assertEqual((h.uid, h.folder, h.subject, h.from_addr), (want.uid, "INBOX", "Lunch?", "ann@corp.com"))
+        for bad in (999, 0):
+            with self.assertRaises(MailboxError):
+                self.mb.get_header("INBOX", bad)
+        self.assertTrue(set(self.server.commands) <= {"LOGIN", "EXAMINE", "SEARCH", "FETCH"})
+        self.assertTrue(all("PEEK" in sp for sp in self.server.fetch_specs))
+
     def test_guard_refuses_writes_and_non_peek_fetch(self):
         from aipb.mailbox import MailboxError
         imap = self.mb._imap()
@@ -302,6 +314,25 @@ class RulesTests(MailTestBase):
         self.assertEqual((r2.vip_senders, r2.noise_domains), (["boss@corp.com"], ["spam.io"]))
         with self.assertRaises(self.mailbox.AipbError):
             self.rules.add_rule(r2, "ignore", "everything")
+
+    def test_remove_rule_mirrors_add_rule(self):
+        r = self.rules.Rules()
+        for kind, v in (("vip", "boss@corp.com"), ("vip", "corp.com"), ("noise", "@spam.io"),
+                        ("declined", "billing@x.com"), ("ignore", "newsletter")):
+            self.rules.add_rule(r, kind, v)
+        self.rules.remove_rule(r, "vip", "Boss@Corp.com")      # normalized like add_rule
+        self.rules.remove_rule(r, "vip", "@corp.com")
+        self.rules.remove_rule(r, "noise", "spam.io")
+        self.rules.remove_rule(r, "declined", "billing@x.com")
+        self.rules.remove_rule(r, "ignore", "social")
+        self.assertEqual((r.vip_senders, r.vip_domains, r.noise_domains, r.declined_bill_sources),
+                         ([], [], [], []))
+        self.assertEqual(sorted(r.ignored_types), ["newsletter", "notification", "promotion"])
+        self.rules.remove_rule(r, "vip", "nobody@x.com")        # absent value: not an error
+        with self.assertRaises(self.mailbox.AipbError):
+            self.rules.remove_rule(r, "nonsense", "x")
+        self.rules.save_rules(r, self.L)
+        self.assertEqual(self.rules.load_rules(self.L).declined_bill_sources, [])
 
     def test_known_correspondents_from_sent(self):
         self.server.add("[Gmail]/Sent Mail", make(ME, "ann@corp.com, Bob <bob@x.com>", "yo", Cc="noreply@robot.com"))

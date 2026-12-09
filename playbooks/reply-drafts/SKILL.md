@@ -91,5 +91,5 @@ Attachment folder (`ATTACH_DIR`), daily send limit and approval time (`SEND_DAIL
 `config/mailbox-<account>.env`), the account for drafts (`ACCOUNT`), the result channel (`CHANNELS`), tone notes
 the user wants you to remember (you keep those in the conversation, not on the server), the language of
 server messages (`LANGUAGE` in `core.env`; wording in `code/messages/*.json`, own words in
-`<root>/playbooks/reply-drafts/messages.json`). Turning sending on or off means reinstalling the other variant:
-see INSTALL.md step 4.
+`<root>/playbooks/reply-drafts/messages.json`). Turning sending on or off changes `SEND` in the playbook settings
+(core adds or removes the approval check to match): see INSTALL.md step 5.

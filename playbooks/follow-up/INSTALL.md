@@ -99,6 +99,7 @@ Say in a session: "follow this" / "I'm done with <person>" / "what are you follo
 ## 6. Change or remove
 
 Change days, label, drafts or the incoming option by asking me (`config.env`, from the next run). Remove with
-`aipb uninstall follow-up --data delete|archive`. The mailbox account stays for the other mail playbooks.
+`aipb uninstall follow-up --data delete|archive`. The mailbox account stays for the other mail playbooks; so does the shared `config/mailrules.json`
+unless this is the last mail playbook (then core asks, same `--data` answer).
 
 Record any problem you had to solve in the knowledge base (manager skill), without mail content.

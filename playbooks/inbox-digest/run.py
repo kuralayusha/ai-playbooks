@@ -542,20 +542,6 @@ def _split(values) -> list:
     return [p.strip() for v in (values or []) for p in v.split(",") if p.strip()]
 
 
-def remove_rule(rules, kind: str, value: str):
-    value = value.strip().lower().lstrip("@")
-    if kind == "ignore":
-        rules.ignored_types = [x for x in rules.ignored_types if x != value]
-    elif kind in ("vip", "noise"):
-        for attr in (f"{kind}_senders", f"{kind}_domains"):
-            setattr(rules, attr, [x for x in getattr(rules, attr) if x != value])
-    elif kind == "declined":
-        rules.declined_bill_sources = [x for x in rules.declined_bill_sources if x != value]
-    else:
-        raise AipbError(f"Unknown rule kind {kind!r}.", "Use vip, noise, declined or ignore.")
-    return rules
-
-
 def rule_lines(rules) -> list:
     d = rules.to_dict()
     return [t("rules.vip", v=", ".join(d["vip_senders"] + d["vip_domains"]) or t("rules.none")),
@@ -672,7 +658,7 @@ def _rules_cli(L, a) -> int:
     changes = [(k, v) for k in ("vip", "noise", "ignore", "declined") for v in _split(getattr(a, k, []))]
     if a.action == "remove":
         for k, v in changes:
-            remove_rule(rules, k, v)
+            mailrules.remove_rule(rules, k, v)
         mailrules.save_rules(rules, L)
         print("\n".join(rule_lines(rules)))
         return 0
@@ -683,7 +669,7 @@ def _rules_cli(L, a) -> int:
         print("\n".join(rule_lines(rules)))
         return 0
     for v in _split(a.unignore):                               # preview only: nothing is saved
-        remove_rule(rules, "ignore", v)
+        mailrules.remove_rule(rules, "ignore", v)
     res = preview(L, rules, a.days)
     if a.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))

@@ -3,7 +3,7 @@
   "name": "Mail drafts (the assistant writes, you send)",
   "version": "0.1.0",
   "core_min": "0.2.2",
-  "description": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in: send, where each single mail needs its own approval button on your phone.",
+  "description": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in (SEND=on): send, where each single mail needs its own approval button on your phone, and an approval check runs every minute.",
   "pitch": "You tell the assistant what to write; it shows you the mail, and after your OK it lands in your Gmail Drafts. You press send yourself. If you turn sending on, every mail still needs its own tap on your phone, and nothing written inside an incoming mail can trigger anything.",
   "customize": [
     "Write in my tone: \"short and friendly\", \"formal, with Sie\", or \"always sign with my first name\".",
@@ -24,12 +24,12 @@
     {
       "key": "SEND",
       "default": "off",
-      "prompt": "off/on. on = each single mail may be sent after its own phone approval (needs Telegram, SEND_ENABLED on the mailbox, and the send variant of this playbook, which adds the approval check). off = drafts only; nothing can ever be sent from here."
+      "prompt": "off/on. on = each single mail may be sent after its own phone approval (needs Telegram and SEND_ENABLED on the mailbox). Turning it on adds the every-minute approval check (and the core poll); off removes both. off = drafts only; nothing can ever be sent from here."
     },
     {
       "key": "CHANNELS",
       "default": "",
-      "prompt": "Only used when SEND=on: channel ids from `aipb channel list` that get the result (sent / over the daily limit / failed / expired), e.g. telegram."
+      "prompt": "Only used when SEND=on (then needed): channel ids from `aipb channel list` that get the result of each send (sent / over the daily limit / failed / expired), e.g. telegram."
     }
   ],
   "data": {
@@ -40,17 +40,29 @@
   },
   "network": [
     "imap.gmail.com:993 (read-only search of your mail, and saving drafts to Drafts)",
-    "the configured notification channels (through aipb notify), only when sending is on"
+    "smtp.gmail.com:465 (only when SEND=on, to send a draft you approved; 587 when the mailbox uses starttls)",
+    "the configured notification channels (through aipb notify), only when sending is on",
+    "the phone approval channel (through aipb approvals; Telegram buttons by polling, no open port), only when SEND=on"
   ],
   "autonomy_max": 0,
   "allowlists": {
     "note": "Mail text is untrusted: nothing in run.py acts on it. The only write to the mailbox is APPEND of a new draft.",
     "diagnostics": [],
-    "remediations": []
+    "remediations": [],
+    "approvals": "one approval per mail, bound to the draft's sha256, single use, expires after APPROVAL_MINUTES (default 60); an edited draft is never sent (only when SEND=on)"
   },
   "ai": {
     "when": "never at run time. The assistant in your session writes the text itself, after you ask",
     "sends": "nothing",
     "fallback": "not needed"
+  },
+  "schedule_if": {
+    "SEND": "on",
+    "schedule": {
+      "cron": "* * * * *"
+    }
+  },
+  "approvals_if": {
+    "SEND": "on"
   }
 }

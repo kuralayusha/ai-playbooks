@@ -536,6 +536,66 @@ class InboxFacts(DigestBase):
             self.assertEqual(ir.main(["inbox", "--since", "soon"]), 1)
 
 
+class CleanUninstall(unittest.TestCase):
+    """The shared config/mailrules.json is user data (DESIGN.md §7, §8): kept while another mail playbook still
+    declares it, otherwise treated like other root data (--data delete|archive)."""
+
+    def setUp(self):
+        from test_core import Sandbox
+        self.s = Sandbox()
+        self.s.aipb("init", "--scope", "user")
+        self.before = self.s.snapshot()
+        self.rules = os.path.join(self.s.root, "config", "mailrules.json")
+
+    def tearDown(self):
+        self.s.cleanup()
+
+    def install_digest(self):
+        self.s.aipb("install", PB, "--answers", self.s.answers(CHANNELS="telegram", DIGEST_TIMES="08:30"))
+
+    def test_rules_not_saved_uninstalls_clean(self):
+        self.install_digest()
+        self.assertFalse(os.path.exists(self.rules))
+        self.s.aipb("uninstall", "inbox-digest")
+        self.assertEqual(self.s.snapshot(), self.before)
+
+    def test_rules_saved_need_a_data_choice_and_delete_leaves_no_trace(self):
+        self.install_digest()
+        write(self.rules, json.dumps({"vip_senders": ["boss@work.com"]}))
+        r = self.s.aipb("uninstall", "inbox-digest", check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("config/mailrules.json", r.stderr)
+        self.assertTrue(os.path.exists(self.rules))                       # nothing was deleted silently
+        self.s.aipb("uninstall", "inbox-digest", "--data", "delete")
+        self.assertEqual(self.s.snapshot(), self.before)
+
+    def test_rules_saved_archive_keeps_a_copy(self):
+        import tarfile
+        self.install_digest()
+        write(self.rules, json.dumps({"vip_senders": ["boss@work.com"]}))
+        self.s.aipb("uninstall", "inbox-digest", "--data", "archive")
+        arch = [f for f in os.listdir(self.s.home) if f.startswith("ai-playbooks-inbox-digest-")]
+        self.assertEqual(len(arch), 1)
+        with tarfile.open(os.path.join(self.s.home, arch[0])) as t:
+            self.assertIn("inbox-digest/root/config/mailrules.json", t.getnames())
+        os.unlink(os.path.join(self.s.home, arch[0]))
+        self.assertEqual(self.s.snapshot(), self.before)
+
+    def test_rules_stay_while_another_mail_playbook_remains(self):
+        self.install_digest()
+        self.s.aipb("install", os.path.join(REPO, "playbooks", "follow-up"), "--answers",
+                    self.s.answers(CHANNELS="telegram"), check=False)
+        if not os.path.isdir(os.path.join(self.s.root, "playbooks", "follow-up")):
+            self.skipTest("follow-up needs more answers in this sandbox")
+        write(self.rules, json.dumps({"vip_senders": ["boss@work.com"]}))
+        self.s.aipb("uninstall", "inbox-digest")                            # no --data needed, nothing is deleted
+        self.assertTrue(os.path.exists(self.rules))
+        r = self.s.aipb("uninstall", "follow-up", check=False)              # the last one asks
+        self.assertNotEqual(r.returncode, 0)
+        self.s.aipb("uninstall", "follow-up", "--data", "delete")
+        self.assertEqual(self.s.snapshot(), self.before)
+
+
 class Catalogs(unittest.TestCase):
     def test_messages_complete(self):
         from aipb import i18n

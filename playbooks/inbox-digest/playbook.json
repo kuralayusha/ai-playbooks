@@ -56,6 +56,9 @@
     "retention_days": 30,
     "max_mb": 5
   },
+  "root_data_shared": [
+    "config/mailrules.json"
+  ],
   "network": [
     "imap.gmail.com:993 (read-only IMAP: message headers of the inbox and Sent folder, once per digest; or the IMAP host of your account)",
     "the configured notification channels (through aipb notify): one message per digest",
