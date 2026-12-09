@@ -19,22 +19,32 @@ input, most risk), then radar/review playbooks.
 - `disk-janitor` — finds what grew, proposes cleanup from a fixed action list, applies after approval
 - `reminders` — say it in a session, get it on time
 
-## v0.3 — Email (all autonomy level 0)
-- `inbox-digest`, `follow-up`, `reply-drafts` (drafts only, never sends), `bills-deadlines`
-- Skill: `inbox-triage`
+## v0.3 — Email (read/draft by default; sending is an opt-in, see below)
+- `inbox-digest` — periodic digest of the inbox. Setup includes the shared **inbox rules** (VIP senders/domains, noise, ignored types) that the other email playbooks reuse; no separate triage skill
+- `follow-up` — decided by relationship, never by message content, so "take action now" spam can't trigger it:
+  - default: threads where you wrote last and got no answer after N days (default 3)
+  - optional: mail from people you have written to before (bulk, `noreply`, `List-Unsubscribe` and promotion-labelled mail excluded)
+  - manual: "follow this" in a session, or a `follow` label
+  - setup previews the last 30 days ("I would have followed these 5 — right?")
+- `reply-drafts` — general mail drafting, not only replies: "draft a mail to X about Y, attach these files". Attachments only from a folder the user allowed. Drafts only by default
+  - **Optional sending (off by default, separate permission):** every mail needs its own approval (Telegram button, single-use and expiring, C2). What is sent is byte-identical to the approved draft; any edit voids the approval. Nothing inside an incoming mail can trigger a send. Daily send limit (default 10, configurable) as a safety net
+- `bills-deadlines` — general: when bill/subscription-like senders are found, ask "I saw these sources: X, Y, Z — follow them?"; a declined source is not asked again
 
 ## v0.4 — Radar and review
-- `page-watch`, `job-radar` (RSS/official APIs/career pages only), `ci-triage`, `security-digest`, `weekly-review`
-- Skills: `cv-score`, `incident-explain`
+- `page-watch` — public pages only; says in one sentence what changed
+- `ci-triage` — reads the failing run, explains the cause, proposes a fix. If the user wants, it applies the fix on a separate branch/PR (never the default branch) and opens a PR. Works away from the computer too: the user can ask from the phone, and the run needs an explicit approval with clear warnings (what changes, which branch, what is not verified). The user merges
+- `security-digest` — weekly summary of security updates for the server. If the user wants, it applies them: security updates only, after showing exactly what will change, with per-run approval and a note on how to roll back
+- `weekly-review` — weekly summary: incidents opened/closed and their causes, what each playbook caught, what is about to expire. Also answers history questions ("why did the site go down 3 times last month?"); this replaces a separate `incident-explain`
+- Postponed: `job-radar` (RSS/official APIs/career pages only), skill `cv-score`
 
 ## Deliberately out of scope
-- **Sending email.** Drafts yes, sending no: a wrong send can't be undone; the human makes the last click.
-- **Automatic package upgrades.** Conflicts with "aipb never installs packages"; the security digest gives the command, you run it.
+- **Sending email by default.** Off unless the user turns it on; then each mail is individually approved (see v0.3 `reply-drafts`).
+- **Unattended package upgrades.** `aipb` itself never installs packages; `security-digest` may apply security updates only when the user asks and approves that run.
 - **Free-form commands from chat (ChatOps).** Text from a channel at 3 a.m. never reaches a shell; only buttons with registered action ids.
 - **Banking, trading, social-media automation.** High credential risk, unstable APIs, little assistant value.
 - **WhatsApp / SMS.** Business verification or paid APIs; Telegram and ntfy do the job.
 - **One "does everything" assistant playbook.** A personal-assistant layer is a thin routing skill above playbooks, not an automation.
 - **Anything that listens for inbound requests** (open ports, webhook servers). Inbound is always polling.
 - **Collecting data from sites behind a login.** We'd have to store the user's password, and sites usually forbid it.
-- **Fixing code and pushing by itself.** ci-triage suggests; code changes happen in a Claude Code session with a human.
+- **Fixing code and pushing without approval.** ci-triage fixes only on request, on a separate branch/PR, with an explicit approval; never the default branch.
 - **Aggregating health or financial data.** Concentrating sensitive data multiplies the damage if the server is compromised.
