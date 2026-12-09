@@ -1,0 +1,74 @@
+{
+  "id": "inbox-digest",
+  "name": "Inbox digest",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "One or two messages a day that sort your inbox for you: who is waiting for a reply and for how long, which mail looks like a bill, how many other messages there are and how much of it is noise. Reads only the headers (sender, subject, date), never marks, moves or deletes mail. Also owns the shared inbox rules (important senders, noise, ignored kinds) that the other mail playbooks use. Optional AI one-line summaries of the needs-reply items.",
+  "pitch": "A scheduled notification built from your inbox headers: at the times you choose it lists who is waiting for your answer, what looks like a bill, and counts the rest. A message is never listed twice. It does not read message bodies unless you turn the AI summaries on, and it never changes your mailbox.",
+  "customize": [
+    "Send it at 08:00 and 17:30 instead (or only once a day, or only on weekdays).",
+    "Always treat mail from my boss and from my bank's domain as important.",
+    "Treat everything from that shop and from newsletters as noise.",
+    "Show me at most 5 items, the rest as a count.",
+    "Add one-line AI summaries under the mails that need a reply (off by default).",
+    "Group the digest by sender instead of by kind (custom code: a small change to the message builder)."
+  ],
+  "entry": "run.py",
+  "schedule": {
+    "cron": "9-59/10 * * * *"
+  },
+  "timeout_seconds": 240,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should the digest go? Comma-separated channel ids from `aipb channel list`, e.g. telegram."
+    },
+    {
+      "key": "ACCOUNT",
+      "default": "default",
+      "prompt": "Which configured mailbox account to read (`mailbox.accounts()`; the one you set up with the Gmail guide). Default: default."
+    },
+    {
+      "key": "DIGEST_TIMES",
+      "default": "08:30",
+      "prompt": "Local time(s) of the digest, 24-hour HH:MM, comma-separated, one or two, e.g. 08:30 or 08:30,17:30. A missed time is caught up until the next one; quiet hours of the core are respected."
+    },
+    {
+      "key": "DIGEST_DAYS",
+      "default": "daily",
+      "prompt": "daily, weekdays, weekends, or a list like mon,wed,fri."
+    },
+    {
+      "key": "MAX_ITEMS",
+      "default": "10",
+      "prompt": "At most this many mails are listed by name (needs-reply first, then bill-like); the rest is a count ('and 4 more'). Number from 1 to 30."
+    },
+    {
+      "key": "DIGEST_AI",
+      "default": "off",
+      "prompt": "on/off. Let Claude write a one-line summary under each needs-reply item from its sender name and subject (never the body). Off by default: it sends those names and subjects to the AI provider."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: the digest keeps only a small state file (per folder the highest message number and newest date already digested, the last time slot served, and an undelivered digest until it is delivered or the day ends). The shared inbox rules live in config/mailrules.json (no mail content).",
+    "retention_days": 30,
+    "max_mb": 5
+  },
+  "network": [
+    "imap.gmail.com:993 (read-only IMAP: message headers of the inbox and Sent folder, once per digest; or the IMAP host of your account)",
+    "the configured notification channels (through aipb notify): one message per digest",
+    "Anthropic API through Claude Code: one call per digest, only if DIGEST_AI=on (sender names and subjects of the needs-reply items, fenced as untrusted and masked by aipb)"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "only if DIGEST_AI=on: one call per digest to write one-line summaries of the needs-reply items",
+    "sends": "sender name and subject of the needs-reply items that are listed, through mailbox.wrap_untrusted (secrets and token-like strings masked; names and subjects are not). Never message bodies. The digest is classified before and without the AI",
+    "fallback": "the plain deterministic list (sender, subject, how long waiting) with a note that summaries are unavailable. The AI never decides a class or an action"
+  }
+}
