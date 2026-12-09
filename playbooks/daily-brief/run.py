@@ -1023,7 +1023,7 @@ def deliver(conf: dict, msg: dict) -> bool:
         print(f"notify failed: {getattr(e, 'message', e.__class__.__name__)}")
         return False
     print("notify", msg["severity"], res)
-    return any(v == "ok" for v in res.values())
+    return notify.delivered(res)
 
 
 # --- main ---------------------------------------------------------------------------------------------

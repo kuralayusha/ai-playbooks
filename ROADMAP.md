@@ -19,7 +19,7 @@ input, most risk), then radar/review playbooks.
 - `disk-janitor` — finds what grew, proposes cleanup from a fixed action list, applies after approval
 - `reminders` — say it in a session, get it on time
 
-## v0.3 — Email, radar and review (the former v0.3 and v0.4, merged)
+## v0.3 — Email, radar and review ✅ built (the former v0.3 and v0.4, merged; real-agent tests wait for the first stable release)
 
 Email playbooks (read/draft by default; sending is an opt-in, see `reply-drafts`):
 

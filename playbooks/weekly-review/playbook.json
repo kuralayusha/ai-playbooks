@@ -2,7 +2,7 @@
   "id": "weekly-review",
   "name": "Weekly review",
   "version": "0.1.0",
-  "core_min": "0.1.0",
+  "core_min": "0.3.0",
   "description": "One message a week (Sunday evening by default): which incidents opened and closed, how long they lasted and what the alerts said about the cause, what each playbook caught, what ends in the next 30 days, what is open now and a short list of things to look at. It also lets your agent answer history questions such as \"why did the site go down 3 times last month?\" from the incidents it has seen. Optional AI-written short read; the facts always come from code.",
   "pitch": "A script that watches the other playbooks' incident records and, once a week, sends one message with what went wrong, how long it lasted, what is still open and what is about to run out. It also keeps a small rolling record so your agent can answer \"what happened last month?\". It fixes nothing.",
   "customize": [

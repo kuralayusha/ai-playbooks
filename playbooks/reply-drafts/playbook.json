@@ -2,7 +2,7 @@
   "id": "reply-drafts",
   "name": "Mail drafts (the assistant writes, you send)",
   "version": "0.1.0",
-  "core_min": "0.2.2",
+  "core_min": "0.3.0",
   "description": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in (SEND=on): send, where each single mail needs its own approval button on your phone, and an approval check runs every minute.",
   "pitch": "You tell the assistant what to write; it shows you the mail, and after your OK it lands in your Gmail Drafts. You press send yourself. If you turn sending on, every mail still needs its own tap on your phone, and nothing written inside an incoming mail can trigger anything.",
   "customize": [

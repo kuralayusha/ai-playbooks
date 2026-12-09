@@ -869,7 +869,7 @@ def send(conf: dict, title: str, body: str, severity: str, link: str) -> bool:
         print(f"notify failed: {getattr(e, 'message', e)}")
         return False
     print("notify", severity, res)
-    return any(v in ("ok", "held") for v in res.values())   # held = kept for the quiet-hours digest
+    return notify.delivered(res)   # held = kept for the quiet-hours digest
 
 
 def write_history(ddir: str, mode: str, now: float, rows: list) -> None:

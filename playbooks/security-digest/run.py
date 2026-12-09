@@ -733,7 +733,7 @@ def send(conf: dict, title: str, body: str, severity: str) -> bool:
         print(f"notify failed: {getattr(e, 'message', e)}")
         return False
     print("notify", severity, res)
-    return any(v in ("ok", "held") for v in res.values())
+    return notify.delivered(res)
 
 
 def request_approval(aid: str, title: str, detail: str) -> str:

@@ -340,7 +340,7 @@ def run_digest(conf: dict, st: dict, mb, now) -> tuple:
         res = notify.send(conf["channels"], title, body, "info", source="follow-up")
     except Exception as e:
         res = {"-": f"{e.__class__.__name__}: {getattr(e, 'message', e)}"}
-    if any(v in ("ok", "held") for v in res.values()):
+    if notify.delivered(res):
         for e, _ in shown:
             mark_reminded(e, conf, now)
         return 0, len(due), len(shown)

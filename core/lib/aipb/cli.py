@@ -220,7 +220,7 @@ def main(argv=None) -> int:
         elif a.cmd == "notify":
             res = notify.send(a.channels, a.title, a.body, a.severity, a.link, source="cli", quiet_ok=a.quiet_ok)
             _lines(f"{k}: {v}" for k, v in res.items())
-            return 0 if any(v in ("ok", "held") for v in res.values()) else 5
+            return 0 if notify.delivered(res) else 5
         elif a.cmd == "quiet":
             if a.action == "set" and len(a.times) != 2 or a.action != "set" and a.times:
                 raise AipbError("Usage: aipb quiet set <start> <end> | off | show", "Example: aipb quiet set 22:00 08:00")

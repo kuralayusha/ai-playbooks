@@ -2,7 +2,7 @@
   "id": "backup-guard",
   "name": "Backup guard",
   "version": "0.1.0",
-  "core_min": "0.1.0",
+  "core_min": "0.3.0",
   "description": "Does a backup exist, is it fresh, and does it actually open? Every day it checks that the newest backup you name is recent and not suspiciously small; once a week it opens each one (read-only, nothing is extracted) to prove it is not corrupt. It never makes or changes backups.",
   "pitch": "A small script that looks at the backups you already have every morning and once a week opens the newest one to prove it is readable. It makes no backups and changes nothing.",
   "customize": [

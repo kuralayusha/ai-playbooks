@@ -2,7 +2,7 @@
   "id": "reminders",
   "name": "Reminders (say it in a session, get it on time)",
   "version": "0.1.0",
-  "core_min": "0.1.0",
+  "core_min": "0.3.0",
   "description": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
   "pitch": "You tell the assistant \"remind me ...\" and the server sends that text to your phone or inbox at the exact time. It is a small list plus a check every minute; no AI runs at that moment.",
   "customize": [

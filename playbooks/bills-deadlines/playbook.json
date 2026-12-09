@@ -2,7 +2,7 @@
   "id": "bills-deadlines",
   "name": "Bills and deadlines",
   "version": "0.1.0",
-  "core_min": "0.1.0",
+  "core_min": "0.3.0",
   "description": "Finds the senders in your mail that send bills, subscription receipts and official letters, asks you once per sender whether to follow it, and then reminds you before each due date (7, 2 and 0 days by default, and once when overdue). Notices price changes of subscriptions and sends one weekly list. Read-only: it never opens links, attachments or payment pages and never changes your mailbox.",
   "pitch": "A small script that reads the mail of the senders you approved, finds amounts and due dates with plain pattern matching (an AI helper is optional and its answers are marked unverified), and reminds you before they are due. It never pays anything and never opens a link.",
   "customize": [

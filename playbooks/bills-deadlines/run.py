@@ -830,7 +830,7 @@ def deliver(conf: dict, st: dict, now: float) -> int:
             continue
         try:
             res = notify.send(conf["channels"], m["title"], m["body"], m["severity"], source=SOURCE_ID)
-            ok = any(v in ("ok", "held") for v in res.values())
+            ok = notify.delivered(res)
         except Exception as e:  # noqa: BLE001
             print(f"notify failed: {getattr(e, 'message', e.__class__.__name__)}")
             ok = False

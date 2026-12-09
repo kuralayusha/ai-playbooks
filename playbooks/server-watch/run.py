@@ -536,7 +536,7 @@ def send(conf: dict, title: str, body: str, severity: str) -> bool:
         print(f"notify failed: {getattr(e, 'message', e)}")
         return False
     print("notify", severity, res)
-    return any(v == "ok" for v in res.values())
+    return notify.delivered(res)
 
 
 def note_once(conf: dict, st: dict, key: str, title: str, body: str) -> None:

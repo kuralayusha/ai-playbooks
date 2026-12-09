@@ -117,7 +117,7 @@ def main() -> int:
             res = notify.send(cfg["channels"], title, body, "info", source="reminders")
         except Exception as e:  # e.g. no channel configured at all: nothing was delivered
             res = {"-": f"{e.__class__.__name__}: {getattr(e, 'message', e)}"}
-        if any(v in ("ok", "held") for v in res.values()):
+        if notify.delivered(res):
             reminders.mark_sent(rec["id"], _now=now)
             sent += 1
             print(f"note: sent {rec['id']}" + (" (late)" if now - reminders.effective(rec) >= LATE_AFTER else ""))

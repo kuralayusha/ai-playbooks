@@ -2,7 +2,7 @@
   "id": "follow-up",
   "name": "Follow-up (conversations waiting for an answer)",
   "version": "0.1.0",
-  "core_min": "0.2.2",
+  "core_min": "0.3.0",
   "description": "Once a day it lists the email conversations that are waiting: you wrote last and nobody answered for a few days, optionally also people you know who wrote to you and got no reply, plus anything you marked with a Gmail label or asked it to follow. Decided by who the person is to you, never by what a message says. One digest, reminders that space out and stop, nothing is ever sent.",
   "pitch": "A small script that reads your mailbox without changing it and, once a day, sends you one list: \"You wrote to Ann 3 days ago and she has not answered.\" It looks at who wrote and who answered, never at what a message says, so a mail shouting \"urgent action required\" from a stranger is ignored. It never sends mail.",
   "customize": [
