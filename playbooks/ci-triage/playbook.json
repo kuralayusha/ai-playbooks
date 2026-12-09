@@ -1,0 +1,96 @@
+{
+  "id": "ci-triage",
+  "name": "CI triage",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Watches the GitHub Actions runs of the repositories and branches you choose (polling, no webhooks). When a run fails it reads the failing job's log and tells you in plain words what probably went wrong, how sure it is and what to try; if the AI is unavailable you still get the failing step and the last log lines. Optional fix mode (off by default, per repository): you can ask for a fix from your phone; after you tap Approve it opens a draft pull request from a new branch. It never pushes to your branches, never force-pushes and never merges.",
+  "pitch": "A small script that checks GitHub Actions every 5 minutes. When a run fails it reads the log and sends you the likely cause in plain words. If you turn on fix mode for a repository, it can also prepare a fix as a pull request, but only after you tap Approve on your phone, only on a new branch, and you do the merging.",
+  "customize": [
+    "Choose which repositories and branches to watch: \"watch acme/shop on main and release, and acme/docs on main\".",
+    "Turn fix mode on or off per repository: it only ever offers a fix there, and only after you tap Approve.",
+    "Add files a fix must never touch (docs/**, migrations/**, *.lock); workflow files and secret files are always off limits.",
+    "Limit how much a fix may do: at most 2 files and 30 changed lines, and at most 1 fix attempt per day.",
+    "Turn the AI explanation off: you then get the failing step and the last log lines only.",
+    "Change the wording of any message, or its language (messages.json / the LANGUAGE setting)."
+  ],
+  "entry": "run.py",
+  "schedule": {
+    "cron": "*/5 * * * *"
+  },
+  "timeout_seconds": 280,
+  "approvals": true,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should the failure explanations go? Comma-separated channel ids from `aipb channel list`, e.g. telegram. Fix approvals need Telegram."
+    },
+    {
+      "key": "REPOS",
+      "required": true,
+      "prompt": "Repositories to watch, comma-separated: owner/repo, or owner/repo@main+develop to name branches (default: the repository's default branch). E.g. acme/shop@main+release,acme/docs."
+    },
+    {
+      "key": "GITHUB_TOKEN",
+      "required": true,
+      "secret": true,
+      "prompt": "A fine-grained GitHub token. Set it with `aipb secret set ci-triage GITHUB_TOKEN` (never paste it into the chat). Permissions: Actions: Read-only; plus Contents and Pull requests: Read and write ONLY if you turn on fix mode. Guide: guides/github-token.md."
+    },
+    {
+      "key": "FIX_REPOS",
+      "default": "",
+      "prompt": "Fix mode, off by default: repositories (from REPOS) where I may OFFER to prepare a fix as a pull request. Empty = never. Even then nothing happens until you tap Approve on your phone for that run, and your branches are never touched."
+    },
+    {
+      "key": "PROTECTED_PATHS",
+      "default": ".github/**,**/CODEOWNERS,CODEOWNERS,SECURITY.md,LICENSE*,*.lock,package-lock.json,Pipfile.lock,go.sum",
+      "prompt": "Files a fix may never change, comma-separated patterns (* matches anything). Workflow files, .git and secret files (.env, *.pem, *.key ...) are always protected on top of this list."
+    },
+    {
+      "key": "MAX_FIXES_PER_DAY",
+      "default": "3",
+      "prompt": "Fix mode: at most this many fix attempts per 24 hours across all repositories (0-20). A run gets one attempt at most."
+    },
+    {
+      "key": "AI_EXPLAIN",
+      "default": "on",
+      "prompt": "on/off. Add an AI explanation of the likely cause (the failing job's log excerpt, secrets masked, goes to Anthropic through Claude Code). Off = failing step and last log lines only. The AI only writes text."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: no history; only state.json (runs already reported, open approval requests, attempt counters), incidents.json and summary.json. summary/full: one line per reported failure (repository, branch, workflow, run id, failing job and step), never log text.",
+    "retention_days": 30,
+    "max_mb": 5
+  },
+  "network": [
+    "api.github.com:443 (workflow runs, jobs, logs; in fix mode also file contents and creating one new branch and a pull request)",
+    "log storage that GitHub redirects to, without your token: *.actions.githubusercontent.com, objects.githubusercontent.com, *.blob.core.windows.net (e.g. productionresultssa0.blob.core.windows.net)",
+    "github.com (only as links in messages and pull request text; not contacted by the script)",
+    "the configured notification channels (through aipb notify)",
+    "the phone approval channel (through aipb approvals; Telegram buttons by polling, no open port)",
+    "Anthropic API through Claude Code: once per reported failure for the explanation (only if AI_EXPLAIN=on), and once per APPROVED fix for the patch text (the approval message says so; this is independent of AI_EXPLAIN)"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "note": "The AI has NO tools and no way to run anything; level 0 because logs, commit messages and file contents are untrusted. Fix mode is not AI autonomy: the side effects are the playbook's own code, behind a human approval, from the fixed lists below. run.py sends no request outside these patterns (checked in one function, `_allowed`, before every request).",
+    "reads": [
+      "GET /repos/{owner}/{repo}",
+      "GET /repos/{owner}/{repo}/actions/runs (and /runs/{id}, /runs/{id}/jobs, /jobs/{id}/logs)",
+      "fix mode only: GET .../git/ref/heads/{branch}, .../git/commits/{sha}, .../git/trees/{sha}?recursive=1, .../git/blobs/{sha}"
+    ],
+    "writes_only_after_approval": [
+      "POST .../git/blobs, .../git/trees, .../git/commits (objects; nothing visible changes)",
+      "POST .../git/refs with ref refs/heads/ci-triage/fix-<run id>: a NEW branch only (an existing one is refused by GitHub and checked first); never the default branch, never a force update, no branch is deleted",
+      "POST .../pulls: a draft pull request from that branch into the branch that failed"
+    ],
+    "never": "merge, PATCH, PUT or DELETE requests, pushing to or changing an existing branch, touching .github/workflows, .git, secret files (.env, *.pem, *.key ...) or PROTECTED_PATHS, creating/deleting/renaming files, running any command or any code from a log or a patch",
+    "only_if": "the repository is in FIX_REPOS, the user tapped Approve on THAT request (single use, expires after 12 hours, only the owner's Telegram chat), this run has had no attempt yet, fewer than MAX_FIXES_PER_DAY attempts were made in the last 24 hours, and the patch passed validation (at most MAX_FIX_FILES files and MAX_FIX_LINES changed lines, only existing files that were shown to the AI)",
+    "approvals": "one request per failed run; a dismissed or expired request is not asked again (`run.py --ask-fix owner/repo RUN_ID` asks once more)"
+  },
+  "ai": {
+    "when": "once per reported failure (explanation, only if AI_EXPLAIN=on); once per approved fix (patch as text, whatever AI_EXPLAIN says, because you approved exactly that)",
+    "sends": "repository, workflow and branch names, the failing job and step, a masked excerpt of the log (about 6,000 characters), the commit message, and for a fix the text of the (at most 6) files the log names. Secrets and token-like strings are masked first. Secret-looking files are never read.",
+    "fallback": "the notification still goes out with the failing step and the last log lines; the AI result is only ever text, and a patch is validated and applied by code, never executed"
+  }
+}
