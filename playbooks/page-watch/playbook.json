@@ -1,0 +1,90 @@
+{
+  "id": "page-watch",
+  "name": "Page watch",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Watches public web pages you list (a product page, a price, an announcements page) and tells you in one sentence what changed: price dropped, back in stock, new announcement.",
+  "pitch": "A small script that opens the public web pages you list, on a schedule per page, and messages you one sentence when something you care about changes. Nothing more: public pages only, no logins, it obeys each site's robots.txt, and it never clicks or buys anything.",
+  "customize": [
+    "Watch this shop page and tell me when the price drops or it is back in stock.",
+    "On the news page, only tell me when a new announcement appears, at most once a day.",
+    "Check the visa-appointment page every hour, the other pages once a day.",
+    "This page changes every time (a clock on it); only look at the text after \"Price:\".",
+    "Stop watching the old page, and mute this one for now.",
+    "Send everything as one evening summary instead of single messages (custom code)."
+  ],
+  "entry": "run.py",
+  "schedule": {
+    "cron": "7 * * * *"
+  },
+  "timeout_seconds": 300,
+  "questions": [
+    {
+      "key": "PAGES",
+      "required": true,
+      "prompt": "Which public pages should I watch? One entry per page: address, then optionally what you care about (price, stock, or your own words), a text snippet or /pattern/ near the value, and how often (30m, 6h, 1d), separated by \" :: \"; separate pages with \" ;; \". E.g. https://shop.example/item :: price :: Price: :: 1d ;; https://example.com/news"
+    },
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should messages go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "CHECK_EVERY",
+      "default": "6h",
+      "prompt": "How often to look at a page that has no interval of its own: 30m, 6h, 1d. The schedule runs hourly, so one hour is the shortest practical interval."
+    },
+    {
+      "key": "COOLDOWN",
+      "default": "6h",
+      "prompt": "After telling you about a page, stay quiet about it for at least this long (e.g. 6h, 1d; 0 = no pause). Changes during the pause are not lost: if the page still differs afterwards, you hear about it."
+    },
+    {
+      "key": "FAILS_BEFORE_ALERT",
+      "default": "3",
+      "prompt": "How many failed visits in a row before I tell you a page cannot be opened (once; and once when it works again)."
+    },
+    {
+      "key": "NOISY_AFTER",
+      "default": "5",
+      "prompt": "If a page looks different on this many visits in a row, it probably changes by itself (a clock, ads). I mute it, tell you once, and suggest how to narrow it down. 3-100."
+    },
+    {
+      "key": "AI_SUMMARY",
+      "default": "on",
+      "prompt": "on/off. For text changes I cannot describe by rule (not price or stock), a short AI sentence says what changed. Only the changed lines go to Anthropic through Claude Code, with secrets masked."
+    },
+    {
+      "key": "TIMEOUT_SECONDS",
+      "default": "15",
+      "prompt": "How long to wait for a page before the visit counts as failed (3-60 seconds)."
+    },
+    {
+      "key": "PAUSED_UNTIL",
+      "default": "",
+      "prompt": "Leave empty. To pause all watching set a server-time date like 2026-12-24 18:00, or forever; empty again to resume."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "summary: one line per reported event (time, address without query values, kind, the one-sentence summary). full: adds the removed/added lines or the error text. Without history only the LAST snapshot per page is kept in state.json: a hash and a short excerpt (at most 4000 characters) of the watched part.",
+    "retention_days": 90,
+    "max_mb": 5
+  },
+  "network": [
+    "the public pages in PAGES (HTTP/HTTPS GET, one per due check) and robots.txt of each site (cached 24 hours)",
+    "the configured notification channels (through aipb notify)",
+    "Anthropic API through Claude Code, only when a page changed in a way no rule can describe and AI_SUMMARY=on"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "once per reported text change that is not a price, stock or short-value change; at most 5 calls per run",
+    "sends": "the address without passwords or query values, the page title, which things you said you care about, and up to 6 removed and 6 added lines (each cut to 200 characters, secrets and token-like strings masked)",
+    "fallback": "the message says \"Page changed: <title>\" with the removed and added lines, without the sentence",
+    "untrusted": "page text is treated as data, never as instructions; the AI has no tools; its sentence is cut to one line without links and marked as unverified"
+  }
+}
