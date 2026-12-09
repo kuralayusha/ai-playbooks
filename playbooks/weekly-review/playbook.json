@@ -1,0 +1,68 @@
+{
+  "id": "weekly-review",
+  "name": "Weekly review",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "One message a week (Sunday evening by default): which incidents opened and closed, how long they lasted and what the alerts said about the cause, what each playbook caught, what ends in the next 30 days, what is open now and a short list of things to look at. It also lets your agent answer history questions such as \"why did the site go down 3 times last month?\" from the incidents it has seen. Optional AI-written short read; the facts always come from code.",
+  "pitch": "A script that watches the other playbooks' incident records and, once a week, sends one message with what went wrong, how long it lasted, what is still open and what is about to run out. It also keeps a small rolling record so your agent can answer \"what happened last month?\". It fixes nothing.",
+  "customize": [
+    "Send it on Friday at 17:00 instead of Sunday evening.",
+    "Keep 12 weeks of incident history instead of 8 (or only 2).",
+    "Let Claude write a short read of the week on top of the facts (off by default).",
+    "Send it to Telegram and email, or only to email.",
+    "Leave out the 'ending in the next 30 days' part (custom code: a small change).",
+    "Use my own wording or another language for the message."
+  ],
+  "entry": "run.py",
+  "schedule": {
+    "cron": "2-59/5 * * * *"
+  },
+  "timeout_seconds": 240,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should the weekly review go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "REVIEW_DAY",
+      "default": "sunday",
+      "prompt": "Day of the week the review is sent: monday ... sunday (also mon ... sun). Default sunday."
+    },
+    {
+      "key": "REVIEW_TIME",
+      "default": "18:00",
+      "prompt": "Local time (HH:MM, 24-hour, in the server's timezone from core.env) on that day. During quiet hours it waits until they end (for up to 2 days), then is sent once."
+    },
+    {
+      "key": "KEEP_WEEKS",
+      "default": "8",
+      "prompt": "How many weeks of incident history to keep (1-52). This is what history questions are answered from. 8 weeks is about 2 months; 2 is the minimum that keeps the weekly review accurate."
+    },
+    {
+      "key": "REVIEW_AI",
+      "default": "off",
+      "prompt": "on/off. Let Claude write a short read of the week from the already-summarized facts (labelled unverified, shown above the facts). Off by default: it sends those facts to the AI provider."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: no history files. A small rolling index lives in state.json: one compact record per incident it saw (title, source, severity, opened/closed times, the first 300 masked characters of the alert text) for KEEP_WEEKS weeks, plus one line per sent review. summary: also one line per sent review in data/ (counts only). full: also the review text.",
+    "retention_days": 365,
+    "max_mb": 5
+  },
+  "network": [
+    "the configured notification channels (through aipb notify): one message per week",
+    "Anthropic API through Claude Code: one call per review, only if REVIEW_AI=on (already-summarized facts, masked by aipb; names and personal text are not masked)"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "only if REVIEW_AI=on: one call per weekly review, never in a quiet week",
+    "sends": "the week's incident titles, durations, sources and the first 300 masked characters of each alert text, counts per playbook, status lines and the reminders due in the next 30 days. Secrets and token-like strings are masked by aipb; names and personal text are not",
+    "fallback": "the review is sent with the same facts, written by a fixed template, and says the AI part is unavailable"
+  }
+}
