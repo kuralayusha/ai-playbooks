@@ -19,6 +19,38 @@
     {
       "category": "other",
       "customize": [
+        "Remind me 14, 3 and 0 days before instead.",
+        "Stop following one sender, or follow another one I just got a bill from.",
+        "I paid the electricity bill: stop reminding me about it.",
+        "Send the weekly list on Friday instead of Monday, or turn it off.",
+        "Let the AI helper read mails the program cannot (off by default; answers are marked unverified).",
+        "Add a second language for the messages, or reword them in my own words."
+      ],
+      "id": "bills-deadlines",
+      "name": "Bills and deadlines",
+      "pitch": "A small script that reads the mail of the senders you approved, finds amounts and due dates with plain pattern matching (an AI helper is optional and its answers are marked unverified), and reminds you before they are due. It never pays anything and never opens a link.",
+      "summary": "Finds the senders in your mail that send bills, subscription receipts and official letters, asks you once per sender whether to follow it, and then reminds you before each due date (7, 2 and 0 days by default, and once when overdue). Notices price changes of subscriptions and sends one weekly list. Read-only: it never opens links, attachments or payment pages and never changes your mailbox.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Choose which repositories and branches to watch: \"watch acme/shop on main and release, and acme/docs on main\".",
+        "Turn fix mode on or off per repository: it only ever offers a fix there, and only after you tap Approve.",
+        "Add files a fix must never touch (docs/**, migrations/**, *.lock); workflow files and secret files are always off limits.",
+        "Limit how much a fix may do: at most 2 files and 30 changed lines, and at most 1 fix attempt per day.",
+        "Turn the AI explanation off: you then get the failing step and the last log lines only.",
+        "Change the wording of any message, or its language (messages.json / the LANGUAGE setting)."
+      ],
+      "id": "ci-triage",
+      "name": "CI triage",
+      "pitch": "A small script that checks GitHub Actions every 5 minutes. When a run fails it reads the log and sends you the likely cause in plain words. If you turn on fix mode for a repository, it can also prepare a fix as a pull request, but only after you tap Approve on your phone, only on a new branch, and you do the merging.",
+      "summary": "Watches the GitHub Actions runs of the repositories and branches you choose (polling, no webhooks). When a run fails it reads the failing job's log and tells you in plain words what probably went wrong, how sure it is and what to try; if the AI is unavailable you still get the failing step and the last log lines. Optional fix mode (off by default, per repository): you can ask for a fix from your phone; after you tap Approve it opens a draft pull request from a new branch. It never pushes to your branches, never force-pushes and never merges.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
         "Send it at 06:30 instead (or at 07:00 and again at 18:00).",
         "Send a short summary every hour between 08:00 and 20:00.",
         "Only on weekdays, or only on the days I name.",
@@ -67,6 +99,54 @@
     {
       "category": "other",
       "customize": [
+        "Wait 5 days instead of 3 before reminding me.",
+        "Also remind me about people I know who wrote to me and got no reply.",
+        "Follow anything I label \"follow\" in Gmail, or say \"follow this\" in a session.",
+        "Remind me at most twice per conversation, then forget it.",
+        "Prepare a short follow-up draft when I ask (saved to Drafts, never sent).",
+        "Send the list at a different time, or only on weekdays (custom code)."
+      ],
+      "id": "follow-up",
+      "name": "Follow-up (conversations waiting for an answer)",
+      "pitch": "A small script that reads your mailbox without changing it and, once a day, sends you one list: \"You wrote to Ann 3 days ago and she has not answered.\" It looks at who wrote and who answered, never at what a message says, so a mail shouting \"urgent action required\" from a stranger is ignored. It never sends mail.",
+      "summary": "Once a day it lists the email conversations that are waiting: you wrote last and nobody answered for a few days, optionally also people you know who wrote to you and got no reply, plus anything you marked with a Gmail label or asked it to follow. Decided by who the person is to you, never by what a message says. One digest, reminders that space out and stop, nothing is ever sent.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Send it at 08:00 and 17:30 instead (or only once a day, or only on weekdays).",
+        "Always treat mail from my boss and from my bank's domain as important.",
+        "Treat everything from that shop and from newsletters as noise.",
+        "Show me at most 5 items, the rest as a count.",
+        "Add one-line AI summaries under the mails that need a reply (off by default).",
+        "Group the digest by sender instead of by kind (custom code: a small change to the message builder)."
+      ],
+      "id": "inbox-digest",
+      "name": "Inbox digest",
+      "pitch": "A scheduled notification built from your inbox headers: at the times you choose it lists who is waiting for your answer, what looks like a bill, and counts the rest. A message is never listed twice. It does not read message bodies unless you turn the AI summaries on, and it never changes your mailbox.",
+      "summary": "One or two messages a day that sort your inbox for you: who is waiting for a reply and for how long, which mail looks like a bill, how many other messages there are and how much of it is noise. Reads only the headers (sender, subject, date), never marks, moves or deletes mail. Also owns the shared inbox rules (important senders, noise, ignored kinds) that the other mail playbooks use. Optional AI one-line summaries of the needs-reply items.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Watch this shop page and tell me when the price drops or it is back in stock.",
+        "On the news page, only tell me when a new announcement appears, at most once a day.",
+        "Check the visa-appointment page every hour, the other pages once a day.",
+        "This page changes every time (a clock on it); only look at the text after \"Price:\".",
+        "Stop watching the old page, and mute this one for now.",
+        "Send everything as one evening summary instead of single messages (custom code)."
+      ],
+      "id": "page-watch",
+      "name": "Page watch",
+      "pitch": "A small script that opens the public web pages you list, on a schedule per page, and messages you one sentence when something you care about changes. Nothing more: public pages only, no logins, it obeys each site's robots.txt, and it never clicks or buys anything.",
+      "summary": "Watches public web pages you list (a product page, a price, an announcements page) and tells you in one sentence what changed: price dropped, back in stock, new announcement.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
         "Change which channels get reminders (each reminder goes to every channel you list).",
         "Turn the \"how to snooze\" line off.",
         "Remind me every weekday at 7, or on the 1st of each month.",
@@ -78,6 +158,38 @@
       "name": "Reminders (say it in a session, get it on time)",
       "pitch": "You tell the assistant \"remind me ...\" and the server sends that text to your phone or inbox at the exact time. It is a small list plus a check every minute; no AI runs at that moment.",
       "summary": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Write in my tone: \"short and friendly\", \"formal, with Sie\", or \"always sign with my first name\".",
+        "Allow attachments from one folder, e.g. ~/outbox, or turn attachments off again.",
+        "Turn sending on or off, and set the daily limit (default 10) and how long an approval stays valid.",
+        "Use another mail account for drafts (e.g. a work address) than the one I read.",
+        "Show the notifications in my language (LANGUAGE) and reword them (messages.json).",
+        "Add my own signature or a standard closing line to every draft (custom code)."
+      ],
+      "id": "reply-drafts",
+      "name": "Mail drafts (the assistant writes, you send)",
+      "pitch": "You tell the assistant what to write; it shows you the mail, and after your OK it lands in your Gmail Drafts. You press send yourself. If you turn sending on, every mail still needs its own tap on your phone, and nothing written inside an incoming mail can trigger anything.",
+      "summary": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in: send, where each single mail needs its own approval button on your phone.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Pick the day and time of the weekly message: \"Fridays at 17:00\".",
+        "Turn off the instant alerts, or tell it which of your own packages count as exposed (myapp-server, lib*).",
+        "Change which services must still be running after an update (default sshd, nginx).",
+        "Switch on installing security updates with your approval on the phone, or switch it off again.",
+        "Skip the weekly message when nothing is pending, or turn off the CVE lookup and the AI one-liners.",
+        "Change the wording or language of any message (messages.json / the LANGUAGE setting)."
+      ],
+      "id": "security-digest",
+      "name": "Security digest",
+      "pitch": "A small script that looks at your server's pending security updates and sends you one calm weekly message, plus an alert if something exposed needs a fix now. It installs nothing unless you switch that on, and then only the exact list you approved on your phone.",
+      "summary": "Once a week (day and time you choose) sends a short summary of the SECURITY updates waiting on this server: how many, which packages, which of them touch things facing the internet (SSH, nginx, OpenSSL, the kernel ...) with a one-line plain-language reason why each matters, and whether a reboot is needed. An immediate alert comes when a high-severity update appears for an internet-facing service. Optionally it also installs exactly the listed security updates (apt only, off by default) after you tap Approve on your phone for that run; never a full upgrade, never removals, never a reboot.",
       "version": "0.1.0"
     },
     {
@@ -126,6 +238,22 @@
       "name": "Uptime alerts",
       "pitch": "A small script that checks your websites every minute and sends you a message when one stops answering, a reminder while it stays down, and a message when it is back. Nothing more: it only looks, it never changes anything on your server.",
       "summary": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
+      "version": "0.1.0"
+    },
+    {
+      "category": "other",
+      "customize": [
+        "Send it on Friday at 17:00 instead of Sunday evening.",
+        "Keep 12 weeks of incident history instead of 8 (or only 2).",
+        "Let Claude write a short read of the week on top of the facts (off by default).",
+        "Send it to Telegram and email, or only to email.",
+        "Leave out the 'ending in the next 30 days' part (custom code: a small change).",
+        "Use my own wording or another language for the message."
+      ],
+      "id": "weekly-review",
+      "name": "Weekly review",
+      "pitch": "A script that watches the other playbooks' incident records and, once a week, sends one message with what went wrong, how long it lasted, what is still open and what is about to run out. It also keeps a small rolling record so your agent can answer \"what happened last month?\". It fixes nothing.",
+      "summary": "One message a week (Sunday evening by default): which incidents opened and closed, how long they lasted and what the alerts said about the cause, what each playbook caught, what ends in the next 30 days, what is open now and a short list of things to look at. It also lets your agent answer history questions such as \"why did the site go down 3 times last month?\" from the incidents it has seen. Optional AI-written short read; the facts always come from code.",
       "version": "0.1.0"
     }
   ],
