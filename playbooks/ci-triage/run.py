@@ -595,6 +595,7 @@ def send(conf: dict, title: str, body: str, severity: str) -> bool:
         print(f"notify failed: {getattr(e, 'message', e.__class__.__name__)}")
         return False
     print("notify", severity, res)
+    from aipb import notify
     return notify.delivered(res or {})
 
 
