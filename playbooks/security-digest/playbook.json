@@ -1,0 +1,129 @@
+{
+  "id": "security-digest",
+  "name": "Security digest",
+  "version": "0.1.0",
+  "core_min": "0.1.0",
+  "description": "Once a week (day and time you choose) sends a short summary of the SECURITY updates waiting on this server: how many, which packages, which of them touch things facing the internet (SSH, nginx, OpenSSL, the kernel ...) with a one-line plain-language reason why each matters, and whether a reboot is needed. An immediate alert comes when a high-severity update appears for an internet-facing service. Optionally it also installs exactly the listed security updates (apt only, off by default) after you tap Approve on your phone for that run; never a full upgrade, never removals, never a reboot.",
+  "pitch": "A small script that looks at your server's pending security updates and sends you one calm weekly message, plus an alert if something exposed needs a fix now. It installs nothing unless you switch that on, and then only the exact list you approved on your phone.",
+  "customize": [
+    "Pick the day and time of the weekly message: \"Fridays at 17:00\".",
+    "Turn off the instant alerts, or tell it which of your own packages count as exposed (myapp-server, lib*).",
+    "Change which services must still be running after an update (default sshd, nginx).",
+    "Switch on installing security updates with your approval on the phone, or switch it off again.",
+    "Skip the weekly message when nothing is pending, or turn off the CVE lookup and the AI one-liners.",
+    "Change the wording or language of any message (messages.json / the LANGUAGE setting)."
+  ],
+  "entry": "run.py",
+  "schedule": {
+    "cron": "*/10 * * * *"
+  },
+  "timeout_seconds": 1800,
+  "approvals": true,
+  "questions": [
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should the digest and alerts go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
+    },
+    {
+      "key": "DIGEST_DAY",
+      "default": "mon",
+      "prompt": "Weekday of the weekly message: mon, tue, wed, thu, fri, sat or sun."
+    },
+    {
+      "key": "DIGEST_TIME",
+      "default": "09:00",
+      "prompt": "Time of the weekly message (HH:MM, 24-hour, server timezone from core.env). If the server was off then, it is sent when it is back."
+    },
+    {
+      "key": "DIGEST_WHEN_CLEAN",
+      "default": "on",
+      "prompt": "on/off. Send the weekly message even when no security update is pending (a short all-clear shows it still works)."
+    },
+    {
+      "key": "CRITICAL_ALERTS",
+      "default": "on",
+      "prompt": "on/off. Send an immediate alert when a high-severity security update appears for an internet-facing service (once per package version)."
+    },
+    {
+      "key": "EXPOSED_EXTRA",
+      "default": "",
+      "prompt": "Optional. Extra package names (wildcards allowed) you want treated as internet-facing, comma-separated, e.g. myapp-server,libmyapp*."
+    },
+    {
+      "key": "ENRICH",
+      "default": "on",
+      "prompt": "on/off. On Ubuntu, look up CVE ids and severity for the important packages at ubuntu.com/security (official source). Only package names are sent. If it fails, the digest goes out without it."
+    },
+    {
+      "key": "AI_EXPLAIN",
+      "default": "on",
+      "prompt": "on/off. Let the AI write a one-line 'why it matters' for important packages. It sees only package names, versions and CVE ids (never hostnames or secrets), writes text only, and built-in sentences are used if it fails."
+    },
+    {
+      "key": "APPLY",
+      "default": "off",
+      "prompt": "off or approve. approve = I may install the pending security updates (apt only), one run at a time, ONLY after you tap Approve on your phone for the exact list. Needs Telegram and a one-time permission step if the job does not run as root."
+    },
+    {
+      "key": "APPLY_MAX_PACKAGES",
+      "default": "25",
+      "prompt": "With APPLY=approve: at most this many packages per approved run (1-100); the rest come in the next run."
+    },
+    {
+      "key": "APPLY_TIMEOUT_MIN",
+      "default": "20",
+      "prompt": "With APPLY=approve: stop apt after this many minutes (2-120)."
+    },
+    {
+      "key": "APPLY_MIN_FREE_MB",
+      "default": "500",
+      "prompt": "With APPLY=approve: refuse to install when less than this many MB are free."
+    },
+    {
+      "key": "KEEP_SERVICES",
+      "default": "sshd,nginx",
+      "prompt": "With APPLY=approve: services that must still be running after an update, comma-separated systemd names (only those installed and running are checked). Add yours, e.g. sshd,nginx,postgresql."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: no history. state.json (last digest, alerts already sent, open approval requests with their package list), summary.json, and at most 10 small rollback notes in the playbook folder (rollback/) written before each approved install.",
+    "retention_days": 30,
+    "max_mb": 2
+  },
+  "network": [
+    "no outgoing connections of its own except ubuntu.com:443 (official Ubuntu security notices; only on Ubuntu, only package names are sent, optional with ENRICH=off)",
+    "the package manager's own refresh is done by the server's normal apt/dnf timers; this playbook never runs apt-get update",
+    "the configured notification channels (through aipb notify)",
+    "the phone approval channel (through aipb approvals; Telegram buttons by polling, no open port)",
+    "Anthropic API through Claude Code, at most once per message that is sent and only if AI_EXPLAIN=on"
+  ],
+  "autonomy_max": 2,
+  "allowlists": {
+    "note": "Informational. run.py runs nothing outside these patterns (checked in one function before every command). The AI step is level 0: it only writes text from package names, versions and CVE ids; its text is never executed and never used as a package name. Package data is matched against strict patterns before use. Level 2 exists only for the approved install, which is carried out by apply_helper.py.",
+    "collection": [
+      "apt list --upgradable   (read-only, no root)",
+      "dnf -q updateinfo list --security   /   yum -q updateinfo list security",
+      "needs-restarting -r   (dnf/yum reboot check)",
+      "systemctl show -p LoadState --value <unit>   /   systemctl is-active <unit>",
+      "apt-get -s install --only-upgrade <name=version> ...   (dry run only; safety check)",
+      "reads /var/run/reboot-required, /etc/os-release, /etc/apt/apt.conf.d/20auto-upgrades"
+    ],
+    "remediations": [
+      {
+        "action": "apply-<hash of the list>",
+        "command": "apt-get install -y --only-upgrade --no-remove --no-install-recommends -o Dpkg::Options::=--force-confold <name>=<version> ...   (run by apply_helper.py, only the approved list)",
+        "risk": "a service can misbehave after its update; the old versions are recorded first and the rollback command is sent"
+      }
+    ],
+    "privileges": "Root runs apply_helper.py directly. Any other user runs `sudo -n /usr/local/sbin/aipb-security-apply`, a root-owned copy of apply_helper.py that the owner installs ONCE after seeing the exact command (INSTALL.md step 5) together with a sudoers line allowing that single path. The helper accepts a JSON list on stdin, ignores arguments and environment, and re-verifies everything as root (security origin, exact versions, dry run shows no removal and nothing outside the list, no apt/dpkg lock holder, free disk).",
+    "only_if": "APPLY=approve, apt, the user tapped Approve for the request whose id is the hash of exactly this list, the list is unchanged when it runs, the dry run is clean, the rollback note was written, and the helper is installed (or the job is root)",
+    "never": "dist-upgrade or full upgrade, removals, packages outside the list, overwriting config files, apt-get update, reboot"
+  },
+  "ai": {
+    "when": "at most once per message that is sent (digest or alert), only if AI_EXPLAIN=on and there are important packages",
+    "sends": "package names, new versions, CVE ids and severity of the important pending updates. No hostname, no paths, no secrets (masked anyway).",
+    "fallback": "built-in one-sentence explanations per package kind; the AI result is only text and is never executed"
+  }
+}
