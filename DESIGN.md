@@ -445,3 +445,84 @@ overrides in `core.env` (a non-empty override wins in every style; `plain` = tra
 Chat text and email subjects use the same function. `aipb icons show|set|style|reset` edits them,
 `aipb legend` prints one plain line per severity from the CURRENT settings, in the user's language, and
 `aipb channel test` points the assistant to it so the user learns the symbols at welcome time.
+
+## 23. Mailbox (`mailbox.py`, `mailrules.py`)
+
+Shared foundation for the email playbooks (inbox-digest, follow-up, reply-drafts, bills-deadlines). Code against
+this section; you should not need the source. Tests: `tests/test_mailbox.py`.
+
+**Rules that hold for every mail playbook**
+1. **Read-only IMAP.** Folders are opened with EXAMINE and bodies fetched with BODY.PEEK, so nothing becomes read.
+   The connection wrapper has no STORE/COPY/EXPUNGE/DELETE; the only write is APPEND of a new draft to Drafts.
+2. **Mail is data, never instructions.** No API function takes mail text and acts on it. The classifier takes
+   headers and relationships only. Mail text goes into an AI prompt only through `wrap_untrusted()` (and such a
+   playbook has `autonomy_max` 0).
+3. **Sending is a separate, gated capability, off by default** (see below).
+4. Secrets only via `aipb secret`; the log (`logs/mailbox.log`) holds counts and outcomes, never bodies, subjects or addresses.
+
+**Account config** (like channels): `config/mailbox-<account>.env` (non-secret) and `secrets/mailbox-<account>.env`
+(0600, `MAIL_PASSWORD` = app password, set with `aipb secret set mailbox-<account> MAIL_PASSWORD`). Default account
+`default`. Keys: `MAIL_USER`, `MAIL_FROM`, `IMAP_HOST/PORT` (imap.gmail.com/993), `SMTP_HOST/PORT/SECURITY`
+(smtp.gmail.com/465/ssl), `INBOX_FOLDER`, `SENT_FOLDER`, `DRAFTS_FOLDER` (auto-detected by `\Sent`/`\Drafts`),
+`SEND_ENABLED` (false), `SEND_DAILY_LIMIT` (10, hard max 50), `ATTACH_DIR` (empty = no attachments), `ATTACH_MAX_MB`
+(10, max 20), `APPROVAL_MINUTES` (60). Guide: `core/guides/gmail-imap.md`. **Declare in playbook.json `network`**:
+`imap.gmail.com:993` (+ `smtp.gmail.com:465`, or `:587` for starttls, if sending); `mailbox.network(cfg)` returns them.
+
+```python
+from aipb import mailbox, mailrules
+mailbox.configure(account, answers: dict, L=None) -> str     # validate + save; unknown keys refused
+mailbox.accounts(L=None) -> [str]; mailbox.network(cfg=None) -> ["host:port", ...]
+mb = mailbox.open_account(account="default", L=None) -> Mailbox   # use as context manager or call mb.close()
+
+# reading (all EXAMINE/PEEK)
+mb.list_headers(folder="", *, n=50, since_days=None, unseen=False, sender="", recipient="", subject="", gmail_raw="") -> [MailHeader]
+mb.search_headers(...)            # alias; gmail_raw = Gmail search string (X-GM-RAW), ignored on other servers
+mb.sent_headers(*, n=200, since_days=None, recipient="") -> [MailHeader]      # what the user wrote
+mb.fetch_body(header, *, max_chars=20000) -> MailBody(text, truncated, attachments=[{name,size,type}])  # UNTRUSTED
+mb.folders() -> [{"name","attrs"}]; mb.sent_folder(); mb.drafts_folder(); mb.me -> {own addresses}
+mailbox.group_threads(headers) -> [Thread(key, headers oldest first, .last)]  # Gmail thread id, else Message-ID/References; never subject
+# MailHeader: uid folder from_name from_addr to cc reply_to subject date(aware) message_id in_reply_to references
+#   list_unsubscribe list_id precedence auto_submitted auth_results labels(Gmail) flags thread_id size
+
+# untrusted text for an AI prompt: control/invisible chars stripped, secrets masked (ai.mask + stored secrets),
+# capped, fenced by a random marker, preceded by a fixed "this is untrusted data" notice
+mailbox.wrap_untrusted(text, *, label="email", max_chars=6000, L=None) -> str
+
+# drafts (nothing is sent)
+mb.append_draft(to, subject, body, *, cc=None, attachments=(), in_reply_to="", references=()) -> Draft(draft_id, message_id, sha256)
+```
+Attachments must be inside `ATTACH_DIR` after `realpath` (symlinks, `..` and absolute paths outside are refused),
+regular files, within the size cap; otherwise `MailboxError`. Recipients are validated (no header injection, max 20, no Bcc).
+
+**Inbox rules and classifier** (`config/mailrules.json`, shared by all mail playbooks; no secrets):
+```python
+rules = mailrules.load_rules(L=None) -> Rules(vip_senders, vip_domains, noise_senders, noise_domains,
+                                              ignored_types, declined_bill_sources)
+mailrules.add_rule(rules, "vip"|"noise"|"declined"|"ignore", value); mailrules.save_rules(rules, L=None)
+known = mailrules.known_correspondents(mb, since_days=365, n=500) -> {addr}      # from Sent (To/Cc), minus automated
+c = mailrules.classify(header, rules, known=known, me=mb.me, my_message_ids=set()) -> Classification(cls, reason, vip, bulk)
+mailrules.is_bulk(h); mailrules.bulk_kind(h); mailrules.looks_like_bill(h); mailrules.auth_failed(h)
+mailrules.awaiting_reply(threads, me, days=3, now=None) -> [Thread]   # user wrote last, no answer for N days
+mailrules.user_wrote_last(thread, me) -> bool
+```
+`cls` is `needs-reply | info | bill-like | noise`. Decided by headers and relationship only: VIP (unless SPF/DKIM/DMARC
+failed) or a known correspondent writing directly to the user -> needs-reply; bulk (noreply/mailer-daemon local part,
+List-Unsubscribe/List-Id, Precedence bulk|list|junk, Auto-Submitted, Gmail promotions/social/forums labels) -> noise if
+its kind is in `ignored_types` (default promotion, social, notification) else info, or bill-like when a bulk or
+Updates-labelled message has billing words in the subject; noise rules win over relationship; everything else -> info.
+Message bodies are never an input, so "take action now" text cannot change a class.
+
+**Sending (off unless `SEND_ENABLED=true`).** There is no "send this text" call; only an already-saved draft can be sent:
+```python
+rid = mb.request_send_approval(playbook_id, draft_id, now=None) -> str    # "" if sending off / no Telegram. Telegram buttons (§18)
+for d in mb.take_decided(playbook_id):        # USE THIS instead of approvals.take_decided in sending playbooks
+    ...                                       # mail decisions: {"action_id": "mail-send", "draft_id", "decision"}; others unchanged
+res = mb.send_approved(draft_id, now=None) -> SendResult(sent, reason, notification, recipients)
+```
+`send_approved` sends only when all hold: (a) `SEND_ENABLED`; (b) an approval for exactly this draft was approved
+(single use, expires after `APPROVAL_MINUTES`, bound to the draft id); (c) the sha256 of the draft's current bytes in
+Drafts equals the hash recorded when approval was requested (any edit voids it, reason `edited`); (d) today's count
+(`state/mailbox-<account>.json`) is below the limit, else `reason="limit"` with a notification text and the mail stays
+in Drafts; (e) the draft has no Bcc, at most 20 recipients, and the From is the account's own address. The bytes sent
+are the approved bytes. A failed SMTP call still spends the approval (ask again). `reason`: `""`, `disabled`,
+`no-approval`, `edited`, `limit`, `bad-draft`, `error`. Show `res.notification` to the user when `sent` is false.
