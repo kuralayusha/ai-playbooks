@@ -1,0 +1,83 @@
+{
+  "id": "follow-up",
+  "name": "Follow-up (conversations waiting for an answer)",
+  "version": "0.1.0",
+  "core_min": "0.2.2",
+  "description": "Once a day it lists the email conversations that are waiting: you wrote last and nobody answered for a few days, optionally also people you know who wrote to you and got no reply, plus anything you marked with a Gmail label or asked it to follow. Decided by who the person is to you, never by what a message says. One digest, reminders that space out and stop, nothing is ever sent.",
+  "pitch": "A small script that reads your mailbox without changing it and, once a day, sends you one list: \"You wrote to Ann 3 days ago and she has not answered.\" It looks at who wrote and who answered, never at what a message says, so a mail shouting \"urgent action required\" from a stranger is ignored. It never sends mail.",
+  "customize": [
+    "Wait 5 days instead of 3 before reminding me.",
+    "Also remind me about people I know who wrote to me and got no reply.",
+    "Follow anything I label \"follow\" in Gmail, or say \"follow this\" in a session.",
+    "Remind me at most twice per conversation, then forget it.",
+    "Prepare a short follow-up draft when I ask (saved to Drafts, never sent).",
+    "Send the list at a different time, or only on weekdays (custom code)."
+  ],
+  "entry": "run.py",
+  "schedule": {
+    "cron": "47 9 * * *"
+  },
+  "timeout_seconds": 240,
+  "questions": [
+    {
+      "key": "MAIL_ACCOUNT",
+      "default": "default",
+      "prompt": "Which mail account to read (a name from the mailbox setup, normally default)."
+    },
+    {
+      "key": "CHANNELS",
+      "required": true,
+      "prompt": "Where should the list go? Comma-separated channel ids from `aipb channel list`, e.g. telegram."
+    },
+    {
+      "key": "FOLLOW_DAYS",
+      "default": "3",
+      "prompt": "How many days of silence before I remind you (1-30). Later reminders come after 2x and 4x this many days."
+    },
+    {
+      "key": "INCLUDE_INCOMING",
+      "default": "off",
+      "prompt": "on/off. Also remind me about mail from people I have written to before, sent directly to me, that I did not answer for that many days. Newsletters, noreply senders, mailing lists and promotions never count."
+    },
+    {
+      "key": "FOLLOW_LABEL",
+      "default": "follow",
+      "prompt": "Name of the Gmail label that means \"follow this conversation\" (case does not matter). Gmail only."
+    },
+    {
+      "key": "MAX_REMINDERS",
+      "default": "3",
+      "prompt": "How many reminders per conversation (1-5), then it is dropped quietly."
+    },
+    {
+      "key": "LOOKBACK_DAYS",
+      "default": "45",
+      "prompt": "How far back to look for conversations (10-120 days). Older ones are not followed."
+    },
+    {
+      "key": "DRAFTS",
+      "default": "off",
+      "prompt": "on/off. Allow the assistant to prepare a short follow-up draft in your Drafts folder when you ask for one. It is never sent."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: no history is kept. state.json holds counts, dates and hashed ids of conversations (no subjects, addresses or text) so reminders are not repeated.",
+    "retention_days": 120,
+    "max_mb": 1
+  },
+  "network": [
+    "imap.gmail.com:993 (read-only: headers of the inbox and sent folders; a body only when you ask for an AI-written draft)",
+    "the configured notification channels (through aipb notify): one message per run, only when something is waiting"
+  ],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "used": "only when DRAFTS=on and you ask for a draft: the text of YOUR OWN last message in that conversation, fenced as untrusted data, secrets masked",
+    "sends": "that one message text, nothing else; never used to decide what is followed or reminded",
+    "fallback": "a fixed template draft; the digest never uses AI"
+  }
+}
