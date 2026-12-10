@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Stand-in for `systemctl --user` (tests only): enable/start really launch the unit's ExecStart, so the whole
+systemd path of `aipb panel install` can be tested without touching a real user manager."""
+import os, shlex, signal, subprocess, sys
+
+state = os.environ["FAKE_SYSTEMCTL_DIR"]
+os.makedirs(state, exist_ok=True)
+args = [a for a in sys.argv[1:] if a != "--user"]
+cmd, rest = (args[0] if args else ""), args[1:]
+unit = next((a for a in rest if a.endswith(".service")), "")
+unit_file = os.path.join(os.environ["HOME"], ".config", "systemd", "user", unit)
+pidfile = os.path.join(state, unit + ".pid")
+with open(os.path.join(state, "calls.log"), "a") as f:
+    f.write(" ".join(args) + "\n")
+
+
+def alive():
+    try:
+        pid = int(open(pidfile).read())
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError):
+        return 0
+
+
+def start():
+    if alive():
+        return 0
+    if not os.path.isfile(unit_file):
+        sys.stderr.write(f"Failed to start {unit}: Unit file {unit} does not exist.\n")
+        return 1
+    env, exe = dict(os.environ), None
+    for line in open(unit_file):
+        line = line.strip()
+        if line.startswith("Environment="):
+            k, _, v = shlex.split(line)[0][len("Environment="):].partition("=")
+            env[k] = v
+        elif line.startswith("ExecStart="):
+            exe = shlex.split(line[len("ExecStart="):])
+    p = subprocess.Popen(exe, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    open(pidfile, "w").write(str(p.pid))
+    return 0
+
+
+def stop():
+    pid = alive()
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+    if os.path.exists(pidfile):
+        os.unlink(pidfile)
+    return 0
+
+
+if cmd in ("show-environment", "daemon-reload"):
+    sys.exit(0)
+if cmd == os.environ.get("FAKE_SYSTEMCTL_FAIL"):
+    sys.stderr.write(f"Failed: {cmd} refused on purpose.\n")
+    sys.exit(1)
+if cmd == "enable":
+    if not os.path.isfile(unit_file):
+        sys.stderr.write(f"Failed to enable unit: Unit file {unit} does not exist.\n")
+        sys.exit(1)
+    open(os.path.join(state, unit + ".enabled"), "w").close()
+    sys.exit(start() if "--now" in rest else 0)
+if cmd == "disable":
+    p = os.path.join(state, unit + ".enabled")
+    if os.path.exists(p):
+        os.unlink(p)
+    sys.exit(stop() if "--now" in rest else 0)
+if cmd == "start":
+    sys.exit(start())
+if cmd == "stop":
+    sys.exit(stop())
+if cmd == "is-active":
+    print("active" if alive() else "inactive")
+    sys.exit(0 if alive() else 3)
+sys.exit(2)

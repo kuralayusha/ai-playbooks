@@ -46,7 +46,7 @@ RUN_BUDGET = 270                # seconds; the manifest's timeout is 300
 MAX_AI_PER_RUN = 5
 DUE_SLACK = 90                  # seconds: cron may start a little early or late
 
-DEFAULTS = {"PAGES": "", "CHANNELS": "", "CHECK_EVERY": "6h", "COOLDOWN": "6h", "FAILS_BEFORE_ALERT": "3",
+DEFAULTS = {"PAGES": "", "CHECK_EVERY": "6h", "COOLDOWN": "6h", "FAILS_BEFORE_ALERT": "3",
             "NOISY_AFTER": "5", "TIMEOUT_SECONDS": "15", "AI_SUMMARY": "on", "PAUSED_UNTIL": "", "HISTORY": "none"}
 
 
@@ -216,11 +216,20 @@ def parse_pause(value: str):
         raise ConfigError(f"PAUSED_UNTIL={value!r} is not a date. Use e.g. 2026-12-24 18:00, or forever.")
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set page-watch ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("page-watch")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(cfg: dict) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in cfg.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     every = parse_span(cfg["CHECK_EVERY"], "CHECK_EVERY")
     return {"pages": parse_pages(cfg["PAGES"], every), "channels": channels, "every": every,
             "cooldown": parse_span(cfg["COOLDOWN"], "COOLDOWN", allow_zero=True),

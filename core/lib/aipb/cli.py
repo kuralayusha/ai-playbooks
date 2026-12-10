@@ -5,7 +5,8 @@ import argparse
 import json
 import sys
 
-from . import ai, approvals, catalog, channels, kb, manager, naming, notify, preflight, reminders, support, update
+from . import ai, approvals, catalog, channels, cli_delivery, cli_panel, kb, manager, naming, notify, preflight, reminders, support, update
+from . import style
 from .util import AipbError, read_env
 
 
@@ -59,6 +60,7 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("action", choices=("list", "add", "test", "remove", "discover", "questions"))
     p.add_argument("name", nargs="?")
     p.add_argument("--answers", help="KEY=VALUE file (for add)")
+    p.add_argument("--detach", action="store_true", help="for remove: also take the channel out of every route and bundle")
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("notify", help="send a message through channels")
@@ -115,6 +117,8 @@ def build() -> argparse.ArgumentParser:
     _catalog_parser(sub)
     _export_parser(sub)
     _style_parser(sub)
+    cli_delivery.parsers(sub)
+    cli_panel.parsers(sub)
     return ap
 
 
@@ -139,7 +143,7 @@ def _channel(a) -> int:
     elif a.action == "test":
         print(notify.test(a.name))
     elif a.action == "remove":
-        print(notify.remove(a.name))
+        print(notify.remove(a.name, a.detach))
     elif a.action == "discover":
         chats = notify.discover(a.name)
         if a.json:
@@ -210,8 +214,12 @@ def main(argv=None) -> int:
                     print(f"{r['id']:<24} {r['version']:<8} history={r['history']:<8} {last}{tag}")
                     sm = r.get("summary")
                     if sm and a.cmd == "status":
-                        print(f"  [{sm['status']}] {sm['line']}" + (" (stale)" if sm["stale"] else ""))
+                        print(f"  [{sm['status']}] {sm['line']}"
+                              + (" (stale)" if sm["stale"] and not r["paused"] else ""))
         elif a.cmd == "run":
+            since = manager.paused_since(manager.require_root(), a.id)
+            if since:  # the run is skipped; say so instead of looking like it worked
+                print(style.messages()("pause.run_skipped", id=a.id, since=since[:10]))
             return manager.run(a.id)
         elif a.cmd == "secret":
             print(manager.secret_set(a.name, a.key))
@@ -229,6 +237,10 @@ def main(argv=None) -> int:
             res = notify.flush_held()
             print(f"{res['status']}: {res.get('count', 0)} held message(s)")
             return 0 if res["status"] != "failed" else 5
+        elif a.cmd in cli_delivery.COMMANDS:
+            return cli_delivery.handle(a)
+        elif a.cmd in cli_panel.COMMANDS:
+            return cli_panel.handle(a)
         elif a.cmd in STYLE_CMDS:
             return _style_cmd(a)
         elif a.cmd == "remind":

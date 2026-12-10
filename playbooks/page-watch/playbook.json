@@ -1,8 +1,8 @@
 {
   "id": "page-watch",
   "name": "Page watch",
-  "version": "0.1.0",
-  "core_min": "0.3.0",
+  "version": "0.2.0",
+  "core_min": "0.4.0",
   "description": "Watches public web pages you list (a product page, a price, an announcements page) and tells you in one sentence what changed: price dropped, back in stock, new announcement.",
   "pitch": "A small script that opens the public web pages you list, on a schedule per page, and messages you one sentence when something you care about changes. Nothing more: public pages only, no logins, it obeys each site's robots.txt, and it never clicks or buys anything.",
   "customize": [
@@ -23,11 +23,6 @@
       "key": "PAGES",
       "required": true,
       "prompt": "Which public pages should I watch? One entry per page: address, then optionally what you care about (price, stock, or your own words), a text snippet or /pattern/ near the value, and how often (30m, 6h, 1d), separated by \" :: \"; separate pages with \" ;; \". E.g. https://shop.example/item :: price :: Price: :: 1d ;; https://example.com/news"
-    },
-    {
-      "key": "CHANNELS",
-      "required": true,
-      "prompt": "Where should messages go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
     },
     {
       "key": "CHECK_EVERY",
@@ -86,5 +81,8 @@
     "sends": "the address without passwords or query values, the page title, which things you said you care about, and up to 6 removed and 6 added lines (each cut to 200 characters, secrets and token-like strings masked)",
     "fallback": "the message says \"Page changed: <title>\" with the removed and added lines, without the sentence",
     "untrusted": "page text is treated as data, never as instructions; the AI has no tools; its sentence is cut to one line without links and marked as unverified"
+  },
+  "delivery": {
+    "kind": "alert"
   }
 }

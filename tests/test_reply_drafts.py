@@ -388,7 +388,7 @@ class ScheduleTests(unittest.TestCase):
         from aipb import manager
         self.s.aipb("install", PB, "--answers", self.s.answers(ACCOUNT="default", SEND="off"))
         with mock.patch.dict(os.environ, self.s.env):
-            manager.reconfigure("reply-drafts", {"SEND": "on", "CHANNELS": "telegram"})
+            manager.reconfigure("reply-drafts", {"SEND": "on"})
             cron = self.s.crontab()
             self.assertIn("ai-playbook:reply-drafts", cron)
             self.assertIn("ai-playbook:core-poll", cron)

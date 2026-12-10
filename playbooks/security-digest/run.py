@@ -41,7 +41,7 @@ except ImportError:
     approvals = None
 
 PLAYBOOK_ID = "security-digest"
-DEFAULTS = {"CHANNELS": "", "DIGEST_DAY": "mon", "DIGEST_TIME": "09:00", "DIGEST_WHEN_CLEAN": "on",
+DEFAULTS = {"DIGEST_DAY": "mon", "DIGEST_TIME": "09:00", "DIGEST_WHEN_CLEAN": "on",
             "CRITICAL_ALERTS": "on", "EXPOSED_EXTRA": "", "ENRICH": "on", "AI_EXPLAIN": "on", "APPLY": "off",
             "APPLY_MAX_PACKAGES": "25", "APPLY_TIMEOUT_MIN": "20", "APPLY_MIN_FREE_MB": "500",
             "KEEP_SERVICES": "sshd,nginx", "HISTORY": "none"}
@@ -192,11 +192,20 @@ def _list(raw: str, rx, what: str) -> list:
     return out
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set security-digest ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("security-digest")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(raw: dict, tzname: str = "UTC") -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     day = cfg["DIGEST_DAY"].strip().lower()[:3]
     if day not in DAYS:
         raise ConfigError(f"DIGEST_DAY must be a weekday such as mon or friday, got {cfg['DIGEST_DAY']!r}.")

@@ -420,13 +420,13 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(len(self.sent()), 0)
 
     def test_config_validation(self):
-        for bad in ({"CHANNELS": ""}, {"CHANNELS": "x", "UNITS": "kelvin"},
-                    {"CHANNELS": "x", "CALENDAR_URLS": "ftp://nope"}):
+        for bad in ({"UNITS": "kelvin"},
+                    {"CALENDAR_URLS": "ftp://nope"}):
             with self.assertRaises(br.ConfigError):
                 br.load_config(bad)
         with self.assertRaises(br.ConfigError):
-            br.load_config({"CHANNELS": "x"}, "Not/AZone")
-        c = br.load_config({"CHANNELS": "x", "CALENDAR_URLS": "webcal://h/a.ics, https://h/b.ics"})
+            br.load_config({}, "Not/AZone")
+        c = br.load_config({"CALENDAR_URLS": "webcal://h/a.ics, https://h/b.ics"})
         self.assertEqual(c["urls"], ["https://h/a.ics", "https://h/b.ics"])
         self.assertEqual(c["brief_minutes"], 7 * 60 + 30)
 
@@ -848,9 +848,24 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(m["autonomy_max"], 0)
         self.assertEqual(m["data"]["history_default"], "none")
         keys = {q["key"] for q in m["questions"]}
-        self.assertTrue({"CHANNELS", "BRIEF_TIME", "CALENDAR_URLS", "WEATHER_CITY", "BRIEF_AI",
+        self.assertTrue({"BRIEF_TIME", "CALENDAR_URLS", "WEATHER_CITY", "BRIEF_AI",
                          "BRIEF_AI_INCLUDE_CALENDAR"} <= keys)
         self.assertTrue(next(q for q in m["questions"] if q["key"] == "CALENDAR_URLS")["secret"])
+
+
+# v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run
+# the playbook through `aipb run` set a real route instead (Sandbox.set_route / the CHANNELS install shortcut).
+from route import use_route  # noqa: E402
+
+_ROUTE = use_route("ntfy")
+
+
+def setUpModule():
+    _ROUTE.start()
+
+
+def tearDownModule():
+    _ROUTE.stop()
 
 
 if __name__ == "__main__":

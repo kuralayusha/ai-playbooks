@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "summary": {"from": "summary.json"},
+  "widgets": [
+    {"type": "status", "title": "Server health", "source": {"summary": {}}, "field": "status"},
+    {"type": "stat", "title": "Open incidents", "source": {"incidents": {"state": "open"}}, "agg": "count",
+     "thresholds": {"warn": 1, "problem": 1}},
+    {"type": "series", "title": "Load (5 min)", "span": 2,
+     "source": {"history": "data/*.jsonl", "x": "at", "y": "load5", "window": "24h"},
+     "unit": "load", "format": "number",
+     "empty": "History is off. Turn it on in the playbook's data settings to see this chart."},
+    {"type": "series", "title": "Available memory", "span": 2,
+     "source": {"history": "data/*.jsonl", "x": "at", "y": "mem_avail_pct", "window": "24h"},
+     "style": "area", "unit": "%", "format": "percent"},
+    {"type": "bar", "title": "Disk usage", "source": {"state": "state.json", "path": "$.disks[*]"},
+     "label": "_key", "value": "pct", "format": "percent", "max": 100},
+    {"type": "kv", "title": "Limits", "items": [
+      {"label": "Disk warning", "source": {"config": ["DISK_WARN"]}, "field": "DISK_WARN", "format": "percent"},
+      {"label": "Disk critical", "source": {"config": ["DISK_CRIT"]}, "field": "DISK_CRIT", "format": "percent"},
+      {"label": "Memory warning", "source": {"config": ["MEM_WARN"]}, "field": "MEM_WARN", "format": "percent"}
+    ]},
+    {"type": "timeline", "title": "Incident history", "span": 2,
+     "source": {"incidents": {"state": "all", "limit": 20}}},
+    {"type": "form", "title": "Settings", "span": 2}
+  ],
+  "settings": ["DISK_WARN", "DISK_CRIT", "MEM_WARN", "LOAD_WARN", "SERVICES", "IGNORE_MOUNTS", "IGNORE_UNITS", "SUSTAIN_CHECKS", "AI_DIAGNOSIS", "AUTONOMY", "RESTART_ALLOW"],
+  "actions": [
+    {"id": "check-now", "label": "Check now", "run": "aipb run server-watch", "confirm": false}
+  ]
+}

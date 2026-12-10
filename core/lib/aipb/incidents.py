@@ -282,10 +282,31 @@ def update(key: str, ok: bool, *, title: str, detail="", severity: str = "critic
            history_file: str | None = None) -> Action:
     """Feed one observation of `key`. Returns what happened (and sends at most one message). Never raises."""
     try:
-        return _update(key, bool(ok), title, detail, severity, channels, remind_after_minutes, source, now,
-                       resolved_detail, state_file, send, history_file)
+        act = _update(key, bool(ok), title, detail, severity, channels, remind_after_minutes, source, now,
+                      resolved_detail, state_file, send, history_file)
     except Exception as e:
         return Action("error", error=f"{e.__class__.__name__}: {e}")
+    _event(key, title, severity, source, act)
+    return act
+
+
+EVENT_ACTIONS = {"opened": "opened", "open_retry": "opened", "escalated": "escalated", "reminder": "reminder",
+                 "resolved": "resolved", "cancelled": "cancelled"}
+
+
+def _event(key: str, title: str, severity: str, source: str, act: Action) -> None:
+    """C8: one event per message that really went out (and for an incident dropped before anyone heard of it)."""
+    action = EVENT_ACTIONS.get(act.kind)
+    if not action or (act.kind != "cancelled" and not act.delivered):
+        return
+    try:
+        from . import events, layout
+        root = _root()
+        if root and os.path.isfile(os.path.join(root, layout.MARKER)):
+            events.record("incident", source, layout.Layout(root), action=action, key=key, title=title,
+                          severity=severity, duration=round(act.duration) if act.duration is not None else None)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _update(key, ok, title, detail, severity, channels, remind, source, now, resolved_detail, spath, send,

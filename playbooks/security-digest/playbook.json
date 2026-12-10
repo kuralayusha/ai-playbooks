@@ -1,9 +1,11 @@
 {
   "id": "security-digest",
   "name": "Security digest",
-  "version": "0.1.0",
-  "core_min": "0.3.0",
-  "platforms": ["linux"],
+  "version": "0.2.0",
+  "core_min": "0.4.0",
+  "platforms": [
+    "linux"
+  ],
   "description": "Once a week (day and time you choose) sends a short summary of the SECURITY updates waiting on this server: how many, which packages, which of them touch things facing the internet (SSH, nginx, OpenSSL, the kernel ...) with a one-line plain-language reason why each matters, and whether a reboot is needed. An immediate alert comes when a high-severity update appears for an internet-facing service. Optionally it also installs exactly the listed security updates (apt only, off by default) after you tap Approve on your phone for that run; never a full upgrade, never removals, never a reboot.",
   "pitch": "A small script that looks at your server's pending security updates and sends you one calm weekly message, plus an alert if something exposed needs a fix now. It installs nothing unless you switch that on, and then only the exact list you approved on your phone.",
   "customize": [
@@ -21,11 +23,6 @@
   "timeout_seconds": 1800,
   "approvals": true,
   "questions": [
-    {
-      "key": "CHANNELS",
-      "required": true,
-      "prompt": "Where should the digest and alerts go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
-    },
     {
       "key": "DIGEST_DAY",
       "default": "mon",
@@ -126,5 +123,8 @@
     "when": "at most once per message that is sent (digest or alert), only if AI_EXPLAIN=on and there are important packages",
     "sends": "package names, new versions, CVE ids and severity of the important pending updates. No hostname, no paths, no secrets (masked anyway).",
     "fallback": "built-in one-sentence explanations per package kind; the AI result is only text and is never executed"
+  },
+  "delivery": {
+    "kind": "report"
   }
 }

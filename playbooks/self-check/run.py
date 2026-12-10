@@ -39,7 +39,7 @@ MONTH = 30 * DAY
 LOG_WARN_BYTES = 5 * 1024 * 1024
 MIN_STALE_SECONDS = 15 * 60
 HEARTBEAT_TIMEOUT = 10
-DEFAULTS = {"CHANNELS": "", "CHECK_TIME": "06:23", "MONTHLY_OK": "on", "HEARTBEAT_URL": "",
+DEFAULTS = {"CHECK_TIME": "06:23", "MONTHLY_OK": "on", "HEARTBEAT_URL": "",
             "DISK_WARN_PERCENT": "90", "AI_TEST": "on"}
 _T = None
 
@@ -110,11 +110,20 @@ def on(v: str) -> bool:
     return str(v).strip().lower() in ("on", "yes", "true", "1")
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set self-check ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("self-check")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(raw: dict) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     m = re.fullmatch(r"(\d{1,2}):(\d{2})", cfg["CHECK_TIME"].strip())
     if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
         raise ConfigError(f"CHECK_TIME={cfg['CHECK_TIME']!r} must look like 06:23 (24-hour, server time).")
@@ -340,10 +349,10 @@ def check_gc(last_gc: float, created: float, now: float) -> list:
 def check_stale(L, reg: dict, now: float, notes: list) -> list:
     out, checked = [], 0
     for pid, info in sorted(reg["playbooks"].items()):
-        if pid == "self-check":
+        if pid == "self-check" or info.get("paused"):  # a paused playbook is not "late": the user stopped it
             continue
         m = util.read_json(L.pb(pid, "code", "playbook.json")) or {}
-        cron = (m.get("schedule") or {}).get("cron")
+        cron = (info.get("schedule_override") or {}).get("cron") or (m.get("schedule") or {}).get("cron")
         if not cron:
             continue
         try:

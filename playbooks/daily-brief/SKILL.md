@@ -48,7 +48,7 @@ its last run failed), then open incidents (opened since the last brief, or older
 
 Hourly briefs show the same day's parts each time; the OVERNIGHT part then covers the time since the last
 brief. A new kind of part (stock price, commute) is custom code in `run.py`: say so, and keep it small.
-Every message goes to EVERY channel in `CHANNELS`. Texts live in `code/messages/en.json`; `aipb`'s i18n check
+Every message goes to EVERY channel of the delivery route (`aipb delivery route set daily-brief ...`). Texts live in `code/messages/en.json`; `aipb`'s i18n check
 (`i18n.check`) finds a translation that does not fit.
 
 ## AI privacy
@@ -60,7 +60,7 @@ labelled "unverified" and shows only if the call succeeded.
 
 ## Files (`<root>/playbooks/daily-brief/`)
 
-`config.env` (CHANNELS, BRIEF_TIME, BRIEF_TIMES, BRIEF_EVERY_HOURS, BRIEF_FROM, BRIEF_TO, BRIEF_DAYS, SECTIONS,
+`config.env` (BRIEF_TIME, BRIEF_TIMES, BRIEF_EVERY_HOURS, BRIEF_FROM, BRIEF_TO, BRIEF_DAYS, SECTIONS,
 WEATHER_CITY, UNITS, BRIEF_AI, BRIEF_AI_INCLUDE_CALENDAR),
 `<root>/secrets/daily-brief.env` (CALENDAR_URLS: never print, never paste into chat), `state.json`
 (`last_brief`, `last_brief_at`, `pending`, `geo`, `open_incidents`), `logs/run.log` (only

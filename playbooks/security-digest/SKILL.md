@@ -51,7 +51,7 @@ repeat the command. Without it nothing is applied and the message contains the e
 
 ## What you can change (the user just asks; edit `config.env`, applies from the next run)
 `DIGEST_DAY`, `DIGEST_TIME`, `DIGEST_WHEN_CLEAN`, `CRITICAL_ALERTS`, `EXPOSED_EXTRA`, `ENRICH`, `AI_EXPLAIN`, `APPLY`,
-`APPLY_MAX_PACKAGES`, `APPLY_TIMEOUT_MIN`, `APPLY_MIN_FREE_MB`, `KEEP_SERVICES`, `CHANNELS`. Wording and language: all text is
+`APPLY_MAX_PACKAGES`, `APPLY_TIMEOUT_MIN`, `APPLY_MIN_FREE_MB`, `KEEP_SERVICES`. Wording and language: all text is
 in `messages/en.json` (+ `tr.json`); `LANGUAGE` in `config/core.env` picks the catalog; `messages.json` in the playbook
 folder overrides single messages (same keys and `{placeholders}`).
 Turning APPLY on: confirm it needs Telegram for the buttons, then do INSTALL.md section 5 if the job is not root.

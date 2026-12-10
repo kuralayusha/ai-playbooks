@@ -1,8 +1,8 @@
 {
   "id": "ci-triage",
   "name": "CI triage",
-  "version": "0.1.0",
-  "core_min": "0.3.0",
+  "version": "0.2.0",
+  "core_min": "0.4.0",
   "description": "Watches the GitHub Actions runs of the repositories and branches you choose (polling, no webhooks). When a run fails it reads the failing job's log and tells you in plain words what probably went wrong, how sure it is and what to try; if the AI is unavailable you still get the failing step and the last log lines. Optional fix mode (off by default, per repository): you can ask for a fix from your phone; after you tap Approve it opens a draft pull request from a new branch. It never pushes to your branches, never force-pushes and never merges.",
   "pitch": "A small script that checks GitHub Actions every 5 minutes. When a run fails it reads the log and sends you the likely cause in plain words. If you turn on fix mode for a repository, it can also prepare a fix as a pull request, but only after you tap Approve on your phone, only on a new branch, and you do the merging.",
   "customize": [
@@ -20,11 +20,6 @@
   "timeout_seconds": 280,
   "approvals": true,
   "questions": [
-    {
-      "key": "CHANNELS",
-      "required": true,
-      "prompt": "Where should the failure explanations go? Comma-separated channel ids from `aipb channel list`, e.g. telegram. Fix approvals need Telegram."
-    },
     {
       "key": "REPOS",
       "required": true,
@@ -92,5 +87,8 @@
     "when": "once per reported failure (explanation, only if AI_EXPLAIN=on); once per approved fix (patch as text, whatever AI_EXPLAIN says, because you approved exactly that)",
     "sends": "repository, workflow and branch names, the failing job and step, a masked excerpt of the log (about 6,000 characters), the commit message, and for a fix the text of the (at most 6) files the log names. Secrets and token-like strings are masked first. Secret-looking files are never read.",
     "fallback": "the notification still goes out with the failing step and the last log lines; the AI result is only ever text, and a patch is validated and applied by code, never executed"
+  },
+  "delivery": {
+    "kind": "alert"
   }
 }

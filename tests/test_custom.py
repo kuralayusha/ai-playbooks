@@ -90,14 +90,13 @@ class StateTests(CustomBase):
         self.assertEqual(self.state()["files_removed"], ["run.py"])
 
     def test_values_hidden_for_secrets_and_addresses(self):
-        self.install(GREETING="hi", CHANNELS="telegram,email", TOKEN="Zq9-secret-tok-1234")
+        self.install(GREETING="hi", TOKEN="Zq9-secret-tok-1234")
         cfg = os.path.join(self.pdir, "config.env")
         write(cfg, read(cfg) + "NOTIFY_EMAIL=bob@private-mail.de\nWEBHOOK_URL=https://x.example.org/h\n"
                                "TOKEN_BACKUP=abc\n")
         st = self.state()
         shown = {c["key"]: c.get("value") for c in st["config_changed"]}
         self.assertEqual(shown["GREETING"], "hi")
-        self.assertEqual(shown["CHANNELS"], "telegram,email")
         for k in ("NOTIFY_EMAIL", "WEBHOOK_URL", "TOKEN_BACKUP"):
             self.assertIn(k, shown)
             self.assertIsNone(shown[k], k)

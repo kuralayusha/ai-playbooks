@@ -47,7 +47,7 @@ message (with fresh numbers) is built again the next day.
 | DOMAINS | empty | `example.com, myshop.io` (registered name only) |
 | MANUAL | empty | `GitHub token=2027-03-01, passport=2029-08-15` (names may contain spaces, not commas) |
 | WARN_DAYS | 30,14,7,3,1 | whole numbers, each warns once |
-| CHANNELS | required | channel ids from `aipb channel list` |
+| (channels, whether, when) | - | not a setting: `aipb delivery route set expiry-watch --mode on|ask|off --channels <ids>` (`references/delivery.md`) |
 | CERTBOT_RENEW | off | `on`/`off`, see below |
 | HISTORY | none | `none`, `summary` or `full` (full adds error text) |
 
@@ -96,7 +96,7 @@ Record any new problem and its fix in the knowledge base (manager skill).
 ## Customizing
 
 When the user asks what can be changed, or wants something different, offer it: read `pitch` and `customize`
-in `playbook.json` and answer in their own words. Settings (HOSTS, DOMAINS, MANUAL, WARN_DAYS, CHANNELS,
+in `playbook.json` and answer in their own words. Settings (HOSTS, DOMAINS, MANUAL, WARN_DAYS,
 CERTBOT_RENEW) are changed in `config.env`; wording through `messages.json` in the playbook folder (keys from
 `messages/en.json`). A different check time or a weekly summary is "custom code": a small, marked change that is
-kept across updates; tell the user so before doing it. Every message goes to every channel in CHANNELS.
+kept across updates; tell the user so before doing it. Every message goes to every channel of the delivery route (`aipb delivery show`).

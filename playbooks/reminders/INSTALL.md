@@ -46,7 +46,7 @@ Be honest about three things:
 
 ## 2. Ask the questions
 
-**Where reminders go (CHANNELS, required).** Run `aipb channel list`; ask which to use. One channel is
+**Delivery step (where reminders go; read `<root>/core/skill/references/delivery.md`).** Run `aipb channel list`; ask which to use. One channel is
 enough. Every reminder is sent to EVERY channel listed (two channels = a copy on each, which suits "phone
 and email"); it counts as delivered when at least one accepted it, and a channel that was down at that moment
 does not get a late copy. Recommend the channel the user reads fastest.
@@ -75,7 +75,6 @@ Quiet hours: if the core has quiet hours set up, reminders respect them like eve
 Write the answers to a file (KEY=VALUE per line, no quotes), e.g. `/tmp/reminders-answers.env`:
 
 ```
-CHANNELS=telegram
 SNOOZE_HINT=on
 ```
 
@@ -84,6 +83,7 @@ Then, as a real end-to-end test with the user (it should arrive within about two
 ```
 aipb install <release>/playbooks/reminders --answers /tmp/reminders-answers.env
 rm /tmp/reminders-answers.env
+aipb delivery route set reminders --mode on --channels <the channel(s) from the delivery step>
 aipb remind add "Reminders work" --in 2m
 aipb remind list
 aipb status reminders

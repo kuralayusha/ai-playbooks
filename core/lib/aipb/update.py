@@ -89,9 +89,10 @@ def _backup_dir(pdir: str, old: str) -> str:
     return path
 
 
-def _cron(m: dict | None, config: dict | None = None) -> str | None:
-    """The cron line a manifest wants given the playbook's settings (schedule_if is resolved against them)."""
-    return ((manager.effective(m or {}, config or {})).get("schedule") or {}).get("cron") or None
+def _cron(m: dict | None, config: dict | None = None, override: str | None = None) -> str | None:
+    """The cron line a manifest wants given the playbook's settings (schedule_if is resolved against them) and the
+    user's own schedule (`aipb schedule set`), which an update keeps."""
+    return ((manager.effective(m or {}, config or {}, override)).get("schedule") or {}).get("cron") or None
 
 
 def _any_cron(m: dict) -> str | None:
@@ -136,7 +137,8 @@ def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
 
         shipped_before = custom.read_record(pdir)
         # What is really scheduled now (the crontab is the truth, in case settings were edited by hand).
-        old_cron = _cron(old_m, read_env(os.path.join(pdir, "config.env")))
+        override = manager.schedule_override(reg, pid)
+        old_cron = _cron(old_m, read_env(os.path.join(pdir, "config.env")), override)
         if pid in schedule.backend().markers():
             old_cron = old_cron or _any_cron(old_m)
         else:
@@ -173,7 +175,7 @@ def update_playbook(src_dir: str, allow_downgrade: bool = False) -> list:
             write_env(cfg_path, cfg, mode)
 
             # 4. Schedule (re-evaluates schedule_if/approvals_if on the migrated settings). Journaled, so uninstall removes the new line too (undo removes by marker).
-            new_cron = _cron(m, cfg)
+            new_cron = _cron(m, cfg, override)
             if new_cron != old_cron:
                 schedule_touched = True
                 if new_cron:

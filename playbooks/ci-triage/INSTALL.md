@@ -70,7 +70,7 @@ Never print the token, never put it in a command line or an answers file you lea
 
 - **REPOS (required):** `owner/repo`, comma-separated; `owner/repo@main+develop` to name branches. No branches given =
   the repository's default branch. Example: `acme/shop@main+release,acme/docs`.
-- **CHANNELS (required):** where messages go. Recommend a phone push channel; Telegram if they want fix mode.
+- **Delivery step (required; read `<root>/core/skill/references/delivery.md`):** where messages go. Recommend a phone push channel; Telegram if they want fix mode.
 - **GITHUB_TOKEN:** step 4.
 - **FIX_REPOS (default empty = off):** repositories from REPOS where fix may be OFFERED. Recommend empty at first.
 - **PROTECTED_PATHS:** files a fix may never change. The default protects `.github/**`, CODEOWNERS, SECURITY.md,
@@ -85,7 +85,6 @@ Write the answers (KEY=VALUE per line, no quotes). Do NOT write the token into t
 file right after the install.
 
 ```
-CHANNELS=telegram
 REPOS=acme/shop@main
 FIX_REPOS=
 AI_EXPLAIN=on
@@ -95,6 +94,7 @@ HISTORY=none
 ```
 <aipb> install <rel>/playbooks/ci-triage --answers /tmp/ci-triage-answers.env
 rm /tmp/ci-triage-answers.env
+aipb delivery route set ci-triage --mode on --channels <the channel(s) from the delivery step>
 ```
 
 If the token was not set before the install (it is a required question), set it now with `<aipb> secret set

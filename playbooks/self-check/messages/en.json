@@ -28,7 +28,7 @@
   "stale.note.ok.many": "{n} playbook schedules on time",
   "stale.note.checked": "{n} playbook schedules checked",
   "channel.missing.text": "Channel {cid} (used by self-check) is not set up.",
-  "channel.missing.fix": "See `aipb channel list`; set it up again or change CHANNELS in config.env.",
+  "channel.missing.fix": "See `aipb channel list`; set it up again or point the route at another channel (`aipb delivery route set self-check ...`).",
   "channel.bad.text": "Channel {cid} is misconfigured: {error}",
   "channel.bad.fix": "Fix it with `aipb channel add {cid}`, then `aipb channel test {cid}`.",
   "channel.failed.text": "The last message on channel {cid} failed ({when}): {why}",

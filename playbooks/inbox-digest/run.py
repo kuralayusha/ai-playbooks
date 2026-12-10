@@ -39,7 +39,7 @@ except ImportError:  # run outside aipb: main() reports it
     AipbError = Exception
 
 PID = "inbox-digest"
-DEFAULTS = {"CHANNELS": "", "ACCOUNT": "default", "DIGEST_TIMES": "08:30", "DIGEST_DAYS": "daily",
+DEFAULTS = {"ACCOUNT": "default", "DIGEST_TIMES": "08:30", "DIGEST_DAYS": "daily",
             "MAX_ITEMS": "10", "DIGEST_AI": "off"}
 DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 LATEST_MINUTES = 22 * 60        # a missed last slot is caught up until 22:00 ...
@@ -123,11 +123,20 @@ def parse_days(raw: str) -> set:
     return out
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set inbox-digest ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("inbox-digest")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(raw: dict, tzname: str = "UTC") -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     parts = [p for p in re.split(r"[\s,;]+", cfg["DIGEST_TIMES"].strip()) if p]
     slots = sorted({_hhmm("DIGEST_TIMES", p) for p in parts})
     if not 1 <= len(slots) <= 2:

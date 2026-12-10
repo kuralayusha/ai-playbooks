@@ -27,6 +27,8 @@ decide, run `aipb`, and fix problems.
 | Run now | `aipb run <id>`; logs in `<root>/playbooks/<id>/logs/run.log` |
 | Secret | ask the user to run `aipb secret set <name> <KEY>` in their own terminal |
 | Set up / fix a channel (email, telegram, ntfy, webhook) | read `references/channels.md` first |
+| Where messages go, whether they are sent, at what time, several in one message (`aipb delivery ...`, `aipb sections ...`) | read `references/delivery.md` first |
+| The user tells you about their day, or says "note this down" (day log: `aipb diary ...`, notes: `aipb notes ...`) | read `<root>/playbooks/diary/code/SKILL.md` or `<root>/playbooks/notes/code/SKILL.md` first |
 | Playbook asks for approval on the phone (Telegram buttons), `aipb poll` | read `references/approvals.md` first |
 | Language of notifications, translating playbook texts, notification symbols (`aipb language`, `aipb icons`, `aipb legend`, `aipb i18n check`) | read `references/language-and-style.md` first |
 | The AI limit, cost, or whether messages are translated by the AI | read `references/ai-use.md` first |

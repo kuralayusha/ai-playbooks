@@ -38,7 +38,7 @@ try:  # shared approvals (buttons on the phone); without it the plan is sent as 
 except ImportError:
     approvals = None
 
-DEFAULTS = {"CHANNELS": "", "WATCH_MOUNTS": "/", "DISK_START": "80",
+DEFAULTS = {"WATCH_MOUNTS": "/", "DISK_START": "80",
             "ACTIONS_ALLOWED": "journal-vacuum,apt-clean,docker-prune-dangling,old-logs",
             "JOURNAL_KEEP_MB": "200", "LOG_AGE_DAYS": "14", "TMP_DIRS": "/tmp", "TMP_AGE_DAYS": "7",
             "SCAN_ROOTS": "/var,/home,/opt,/srv", "MIN_RECLAIM_MB": "50", "AI_EXPLAIN": "on", "AUTONOMY": "",
@@ -172,11 +172,20 @@ def _paths(spec: str, key: str) -> list:
     return out
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set disk-janitor ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("disk-janitor")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(cfg: dict, need_channels: bool = True) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in cfg.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if need_channels and not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels() if need_channels else []
     actions = []
     for a in cfg["ACTIONS_ALLOWED"].replace("\n", ",").split(","):
         a = a.strip()

@@ -65,7 +65,7 @@ How to answer:
 | "Friday at 17:00" | `REVIEW_DAY=friday` `REVIEW_TIME=17:00` |
 | "keep 12 weeks" / "only 2" | `KEEP_WEEKS=12` (1-52, never below 2 in effect) |
 | "let Claude write a short summary" / off | `REVIEW_AI=on` / `off` |
-| "send to Telegram and email" | `CHANNELS=telegram,email` |
+| "send to Telegram and email" | `aipb delivery route set weekly-review --mode on --channels telegram,email` |
 | "in Turkish" / own wording | `LANGUAGE=tr` in `core.env` (en, tr, de, es shipped); any line: `<root>/playbooks/weekly-review/messages.json` |
 
 Applies from the next run. Dropping the "ending in 30 days" part or adding a new part is custom code in `run.py`:
@@ -86,7 +86,7 @@ it never creates a number or an incident.
 
 ## Files (`<root>/playbooks/weekly-review/`)
 
-`config.env` (CHANNELS, REVIEW_DAY, REVIEW_TIME, KEEP_WEEKS, REVIEW_AI), `state.json` (`first_seen`, `last_slot`,
+`config.env` (REVIEW_DAY, REVIEW_TIME, KEEP_WEEKS, REVIEW_AI), `state.json` (`first_seen`, `last_slot`,
 `pending`, `events`, `weeks`; 0600), `summary.json` (one line for `aipb status`), `logs/run.log`, and
 `data/` only if HISTORY is summary or full.
 

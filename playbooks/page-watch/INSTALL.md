@@ -45,7 +45,7 @@ and read `<scheme>://<host>/robots.txt`). If it answers 403/429, needs JavaScrip
 robots.txt disallows it, tell the user before installing; do not suggest a workaround. A page with a login is out of
 scope. Max 40 pages. Addresses with `user:pass@` are refused.
 
-**Where messages go (CHANNELS, required).** Run `aipb channel list`; ask which to use (several = comma-separated).
+**Delivery step (where messages go; read `<root>/core/skill/references/delivery.md`).** Run `aipb channel list`; ask which to use (several = comma-separated).
 If none is configured, read `<root>/core/skill/references/channels.md` and set one up first (it ends with a test
 message the user must confirm). A phone push channel fits this playbook best: changes are not emergencies.
 
@@ -125,7 +125,6 @@ Write the answers to a file (KEY=VALUE per line, no quotes), e.g. `/tmp/page-wat
 
 ```
 PAGES=https://shop.example/kettle :: price :: Price: :: 1d ;; https://example.com/news
-CHANNELS=telegram
 CHECK_EVERY=6h
 COOLDOWN=6h
 HISTORY=none
@@ -137,6 +136,7 @@ Then:
 ```
 aipb install <release>/playbooks/page-watch --answers /tmp/page-watch-answers.env
 rm /tmp/page-watch-answers.env
+aipb delivery route set page-watch --mode on --channels <the channel(s) from the delivery step>
 aipb run page-watch
 aipb status page-watch
 ```

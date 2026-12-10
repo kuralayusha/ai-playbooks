@@ -44,7 +44,7 @@ except ImportError:
 
 PLAYBOOK_ID = "ci-triage"
 DEFAULT_PROTECTED = ".github/**,**/CODEOWNERS,CODEOWNERS,SECURITY.md,LICENSE*,*.lock,package-lock.json,Pipfile.lock,go.sum"
-DEFAULTS = {"CHANNELS": "", "REPOS": "", "GITHUB_TOKEN": "", "FIX_REPOS": "", "PROTECTED_PATHS": DEFAULT_PROTECTED,
+DEFAULTS = {"REPOS": "", "GITHUB_TOKEN": "", "FIX_REPOS": "", "PROTECTED_PATHS": DEFAULT_PROTECTED,
             "MAX_FIXES_PER_DAY": "3", "MAX_FIX_FILES": "3", "MAX_FIX_LINES": "60", "LOOKBACK_HOURS": "24",
             "MAX_LOG_KB": "256", "AI_EXPLAIN": "on", "HISTORY": "none"}
 RUN_BUDGET = 250                 # seconds of the manifest's 280
@@ -208,11 +208,20 @@ def parse_globs(spec: str) -> list:
     return out
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set ci-triage ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("ci-triage")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(cfg: dict, need_channels: bool = True) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in cfg.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if need_channels and not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels() if need_channels else []
     repos = parse_repos(cfg["REPOS"])
     if need_channels and not repos:
         raise ConfigError("REPOS is empty. Name at least one repository, e.g. owner/repo.")

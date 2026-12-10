@@ -1056,5 +1056,20 @@ class Manifest(unittest.TestCase):
         self.assertNotIn("shell=True", read(os.path.join(SD, "run.py")))
 
 
+# v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run
+# the playbook through `aipb run` set a real route instead (Sandbox.set_route / the CHANNELS install shortcut).
+from route import use_route  # noqa: E402
+
+_ROUTE = use_route("ntfy")
+
+
+def setUpModule():
+    _ROUTE.start()
+
+
+def tearDownModule():
+    _ROUTE.stop()
+
+
 if __name__ == "__main__":
     unittest.main()

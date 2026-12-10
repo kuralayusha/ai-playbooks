@@ -49,5 +49,5 @@ Install the backup-guard playbook from https://github.com/kuralayusha/ai-playboo
 restore drill now and then. borg and restic repositories are not opened (only the age and size of the newest file
 in the folder); run `borg check` or `restic check` for those. Age is the file's modification time.
 
-Requirements: Linux server, Python 3.9+, AI Playbooks core 0.1.0+. `pg_restore` is optional. Claude Code only for
+Requirements: Linux server, Python 3.9+, AI Playbooks core 0.4.0+. `pg_restore` is optional. Claude Code only for
 the AI hint.

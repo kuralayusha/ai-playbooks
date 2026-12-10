@@ -45,7 +45,7 @@ alert. Suggest the `uptime` playbook or an outside service watching a public add
 
 ## 3. Ask the questions
 
-**Where alerts go (CHANNELS, required).** `<aipb> channel list`; if none, set one up first (manager skill,
+**Delivery step (where alerts go; read `<root>/core/skill/references/delivery.md`).** `<aipb> channel list`; if none, set one up first (manager skill,
 `references/channels.md`, ends with a test the user confirms). Recommend two (phone push + email).
 Tell the user in one sentence: every message goes to EVERY channel selected here (not just the first); choosing
 which channel gets which kind of message is not supported, so all selected channels get all of them.
@@ -129,7 +129,6 @@ check (time, load, memory, swap, disk percentages, failed units, zombies), 30 da
 Write the answers (KEY=VALUE per line, no quotes), e.g. `/tmp/server-watch-answers.env`:
 
 ```
-CHANNELS=telegram,email
 IGNORE_UNITS=cloud-init.service
 AUTONOMY=1
 SERVICES=nginx,postgresql
@@ -141,6 +140,7 @@ HISTORY=none
 ```
 <aipb> install <rel>/playbooks/server-watch --answers /tmp/server-watch-answers.env
 rm /tmp/server-watch-answers.env
+aipb delivery route set server-watch --mode on --channels <the channel(s) from the delivery step>
 <aipb> run server-watch
 <aipb> status server-watch
 ```

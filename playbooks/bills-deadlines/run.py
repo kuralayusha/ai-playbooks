@@ -67,7 +67,7 @@ DIGEST_MAX_LINES = 15
 KINDS = ("bill", "subscription", "letter")
 CURRENCIES = ("EUR", "USD", "GBP", "TRY", "CHF", "SEK", "NOK", "DKK", "PLN", "CAD", "AUD", "JPY", "CZK")
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-DEFAULTS = {"ACCOUNT": "default", "CHANNELS": "", "REMIND_DAYS": "7,2,0", "DIGEST_DAY": "mon", "AI_EXTRACT": "off",
+DEFAULTS = {"ACCOUNT": "default", "REMIND_DAYS": "7,2,0", "DIGEST_DAY": "mon", "AI_EXTRACT": "off",
             "DISCOVERY_NOTIFY": "on", "HISTORY": "none"}
 
 # --- text catalog -----------------------------------------------------------------------------------
@@ -138,13 +138,22 @@ def parse_remind_days(spec: str) -> list:
     return sorted(set(out), reverse=True)
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set bills-deadlines ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("bills-deadlines")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(cfg: dict, need_channels: bool = True) -> dict:
     c = {**DEFAULTS, **{k: v for k, v in cfg.items() if v is not None}}
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,19}", c["ACCOUNT"]):
         raise ConfigError("ACCOUNT must be a mailbox name from `aipb`, e.g. default.")
-    channels = [x.strip() for x in c["CHANNELS"].split(",") if x.strip()]
-    if need_channels and not channels:
-        raise ConfigError("CHANNELS is empty. Give at least one channel id from `aipb channel list`.")
+    channels = route_channels() if need_channels else []
     day = c["DIGEST_DAY"].strip().lower()[:3]
     if day != "off" and day not in DAYS:
         raise ConfigError("DIGEST_DAY must be mon..sun or off.")

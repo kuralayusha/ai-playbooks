@@ -32,6 +32,10 @@ UNLIMITED_WORDS = ("unlimited", "none", "no")  # AI_DAILY_CALLS=unlimited: count
 LOG_MAX_BYTES = 256 * 1024
 MAX_OUTPUT_CHARS = 4000
 OFF_VALUES = {"0", "false", "no", "off", "disabled"}
+# Claude's own usage limit (not aipb's daily budget): logged as this reason so the panel can show when it hit.
+LIMIT_LOG_REASON = "claude usage limit"
+LIMIT_RE = re.compile(r"usage limit|rate limit|limit reached|quota|too many requests|\b429\b|session limit|"
+                      r"5-hour limit|weekly limit", re.I)
 
 # Flags for every runtime call, verified against `claude --help` (Claude Code 2.1.x):
 #   --tools ""              no built-in tools at all (Bash, Read, Edit, Web..., everything)
@@ -233,6 +237,12 @@ def _log(L: Layout, source: str, ok: bool, dur: float, chars_in: int, chars_out:
                     f"out={chars_out} reason={reason or '-'}\n")
     except OSError:
         pass
+    try:  # C8: the same outcome in the event store (sizes and outcome only, never the prompt or the answer)
+        from . import events
+        events.record("ai", source, L, ok=bool(ok), duration=round(dur, 1), chars_in=chars_in, chars_out=chars_out,
+                      reason=reason or "")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # --- the call ----------------------------------------------------------------------------------
@@ -302,8 +312,9 @@ def _ask(L: Layout, cfg: dict, prompt: str, max_input_chars: int, timeout: int) 
         return AiResult(False, "", f"could not start Claude Code: {e.strerror or e}"), "could not start", len(text)
     if rc != 0:
         detail = mask((err or out or "").strip(), sec)[-300:]
+        why = LIMIT_LOG_REASON if LIMIT_RE.search(detail) else f"exit code {rc}"
         return (AiResult(False, "", f"Claude Code exited with code {rc}" + (f": {detail}" if detail else "")),
-                f"exit code {rc}", len(text))
+                why, len(text))
     answer = mask(out.strip(), sec)
     if not answer:
         return AiResult(False, "", "empty answer"), "empty answer", len(text)

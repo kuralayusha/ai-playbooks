@@ -60,14 +60,12 @@ class CronMath(unittest.TestCase):
 
     def test_config_validation(self):
         with self.assertRaises(sc.ConfigError):
-            sc.load_config({"CHANNELS": ""})
+            sc.load_config({"CHECK_TIME": "25:00"})
         with self.assertRaises(sc.ConfigError):
-            sc.load_config({"CHANNELS": "ntfy", "CHECK_TIME": "25:00"})
+            sc.load_config({"DISK_WARN_PERCENT": "10"})
         with self.assertRaises(sc.ConfigError):
-            sc.load_config({"CHANNELS": "ntfy", "DISK_WARN_PERCENT": "10"})
-        with self.assertRaises(sc.ConfigError):
-            sc.load_config({"CHANNELS": "ntfy", "HEARTBEAT_URL": "ftp://x"})
-        self.assertEqual(sc.load_config({"CHANNELS": "ntfy"})["check_minutes"], 6 * 60 + 23)
+            sc.load_config({"HEARTBEAT_URL": "ftp://x"})
+        self.assertEqual(sc.load_config({})["check_minutes"], 6 * 60 + 23)
 
 
 class SelfCheckTests(unittest.TestCase):
@@ -271,6 +269,30 @@ class SelfCheckTests(unittest.TestCase):
         self.assertIn("uptime last ran 3 h ago", msg["message"])
         self.assertIn("silently broken", msg["message"])
 
+    def _registry_edit(self, pid, **kv):
+        path = os.path.join(self.s.root, "registry.json")
+        reg = json.loads(read(path))
+        reg["playbooks"][pid].update(kv)
+        write(path, json.dumps(reg))
+
+    def test_paused_playbook_is_not_stale(self):
+        self.install()
+        self.install_uptime()
+        now = at(2, 7)
+        self.write_last_run(now - 3 * 3600)
+        self._registry_edit("uptime", paused="2026-12-09T00:00:00+00:00")
+        self.go(now)
+        self.assertFalse([t for t in self.titles() if "problem" in t])
+
+    def test_schedule_override_sets_what_late_means(self):
+        self.install()
+        self.install_uptime()
+        now = at(2, 7)
+        self.write_last_run(now - 3 * 3600)  # late for an every-minute playbook, fine for an hourly one
+        self._registry_edit("uptime", schedule_override={"cron": "0 * * * *", "set": "2026-12-09T00:00:00+00:00"})
+        self.go(now)
+        self.assertFalse([t for t in self.titles() if "problem" in t])
+
     def test_fresh_playbook_is_fine_and_failed_last_run_is_noticed(self):
         self.install()
         self.install_uptime()
@@ -361,14 +383,6 @@ class SelfCheckTests(unittest.TestCase):
         self.assertTrue([t for t in self.titles() if "problem" in t])
         self.assertIsNone(self.state()["pending"])
 
-    def test_missing_channel_in_config(self):
-        self.install(CHANNELS="ntfy,telegram")
-        self.go(at(1, 7))
-        msg = [m for m in self.sent() if "problem" in m["title"]][0]
-        self.assertIn("Channel telegram (used by self-check) is not set up", msg["message"])
-
-    # --- heartbeat -------------------------------------------------------------------------------------
-
     def test_heartbeat_is_pinged_on_every_run(self):
         self.install(HEARTBEAT_URL=self.http.url + "/ping/abc-secret-key")
         for i in range(3):
@@ -441,6 +455,21 @@ class RepoFiles(unittest.TestCase):
         m = json.loads(read(os.path.join(SELF, "playbook.json")))
         self.assertEqual(m["autonomy_max"], 0)
         self.assertEqual(len(m["schedule"]["cron"].split()), 5)
+
+
+# v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run
+# the playbook through `aipb run` set a real route instead (Sandbox.set_route / the CHANNELS install shortcut).
+from route import use_route  # noqa: E402
+
+_ROUTE = use_route("ntfy")
+
+
+def setUpModule():
+    _ROUTE.start()
+
+
+def tearDownModule():
+    _ROUTE.stop()
 
 
 if __name__ == "__main__":

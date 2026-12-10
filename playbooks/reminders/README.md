@@ -47,5 +47,5 @@ Install the reminders playbook from https://github.com/kuralayusha/ai-playbooks
 **Honest limits:** reminders are only as reliable as your server, your phone and its silent mode; use a
 proper alarm for anything that must not be missed. Reminders are stored unencrypted on the server.
 
-Requirements: Linux server, Python 3.9+, AI Playbooks core 0.1.0+, one configured channel. Claude Code is
+Requirements: Linux server, Python 3.9+, AI Playbooks core 0.4.0+, one configured channel. Claude Code is
 used only in your session.

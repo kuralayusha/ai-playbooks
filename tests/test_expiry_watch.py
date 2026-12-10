@@ -225,8 +225,6 @@ class ExpiryUnit(unittest.TestCase):
                 ew.parse_warn_days(bad)
         with self.assertRaises(ew.ConfigError):
             ew.load_config({"CHANNELS": "ntfy"})                   # nothing to watch
-        with self.assertRaises(ew.ConfigError):
-            ew.load_config({"MANUAL": "x=2027-01-01"})             # no channel
         conf = ew.load_config({"MANUAL": "x=2027-01-01", "CHANNELS": "ntfy"})
         self.assertFalse(conf["renew"])
         self.assertEqual(conf["warn"], [30, 14, 7, 3, 1])
@@ -825,6 +823,21 @@ class CleanUninstall(unittest.TestCase):
         self.assertFalse(m["ai"]["used"])
         self.assertNotIn("aipb import ai", read(os.path.join(PLAYBOOK, "run.py")))
         self.assertNotRegex(read(os.path.join(PLAYBOOK, "run.py")), r"from aipb import .*\bai\b")
+
+
+# v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run
+# the playbook through `aipb run` set a real route instead (Sandbox.set_route / the CHANNELS install shortcut).
+from route import use_route  # noqa: E402
+
+_ROUTE = use_route("ntfy")
+
+
+def setUpModule():
+    _ROUTE.start()
+
+
+def tearDownModule():
+    _ROUTE.stop()
 
 
 if __name__ == "__main__":

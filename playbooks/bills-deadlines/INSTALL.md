@@ -48,7 +48,7 @@ and guide the user (Gmail IMAP on, app password). The password goes in through t
 list the sender and date of the last 3 mails (`mailbox.open_account().list_headers(n=3)`), and tell the user that the mails
 stay unread. Another provider: set IMAP_HOST and IMAP_PORT too and use `mailbox.network(cfg)` for preflight.
 
-**Where reminders go (CHANNELS, required).** `aipb channel list`; if none, set one up first (manager skill,
+**Delivery step (where reminders go; read `<root>/core/skill/references/delivery.md`).** `aipb channel list`; if none, set one up first (manager skill,
 `references/channels.md`, ends with a test message the user confirms). A phone channel suits reminders. Every message goes to
 EVERY channel listed.
 
@@ -88,7 +88,6 @@ Write the answers (KEY=VALUE per line, no quotes), e.g. `/tmp/bills-answers.env`
 
 ```
 ACCOUNT=default
-CHANNELS=telegram
 REMIND_DAYS=7,2,0
 DIGEST_DAY=mon
 DISCOVERY_NOTIFY=on
@@ -99,6 +98,7 @@ HISTORY=none
 ```
 aipb install <release>/playbooks/bills-deadlines --answers /tmp/bills-answers.env
 rm /tmp/bills-answers.env
+aipb delivery route set bills-deadlines --mode on --channels <the channel(s) from the delivery step>
 python3 <root>/playbooks/bills-deadlines/code/run.py discover --json
 ```
 

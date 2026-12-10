@@ -1,0 +1,51 @@
+{
+  "id": "notes",
+  "name": "Notes (note this down, in folders of your own)",
+  "version": "0.1.0",
+  "core_min": "0.4.0",
+  "category": "assistant",
+  "description": "Say \"note this\" in a Claude Code session and the assistant saves it in a collection (a folder) of your choice: business ideas, to-do, anything. Each note also lands in your day log with the time you took it, if the diary is installed. Export a collection to a file any time.",
+  "pitch": "A small notebook on your server with as many folders as you like. Plain code stores the notes; the assistant only decides which folder a note belongs in.",
+  "customize": [
+    "Make a folder for business ideas and another for things to do.",
+    "Note that down in my ideas folder, and show me what is in it.",
+    "Move this note to my to-do folder, and tick it off when it is done.",
+    "Export my business ideas as a file.",
+    "Put the notes I took today into my morning message.",
+    "Find every note about the website."
+  ],
+  "entry": "run.py",
+  "timeout_seconds": 60,
+  "questions": [],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: the notes themselves are in <root>/state/notes/ (below); the playbook folder holds nothing else.",
+    "retention_days": 30,
+    "max_mb": 1
+  },
+  "root_data": [
+    "state/notes/"
+  ],
+  "digest_sections": [
+    {
+      "id": "recent",
+      "title": "Notes from the last 24 hours"
+    }
+  ],
+  "timeline": {
+    "emits": [
+      "note.created"
+    ]
+  },
+  "network": [],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "never at run time. The assistant in your session chooses the folder and the words",
+    "sends": "nothing",
+    "fallback": "not needed"
+  }
+}

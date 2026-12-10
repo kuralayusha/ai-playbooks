@@ -55,5 +55,5 @@ and a token that can write to the repository (protect your default branch with a
 not push there). GitHub Actions only; workflow runs from forks are ignored. Very large repositories are not supported
 by fix mode (the API cannot list them in one call).
 
-Requirements: Linux server, Python 3.9+, AI Playbooks core 0.1.0+, a GitHub account, Claude Code for the AI parts,
+Requirements: Linux server, Python 3.9+, AI Playbooks core 0.4.0+, a GitHub account, Claude Code for the AI parts,
 Telegram for fix mode.

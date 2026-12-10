@@ -36,7 +36,7 @@ except ImportError:  # run outside aipb: main() reports it
     ai = i18n = layout = manager = notify = None
 
 UTC = _tz.utc
-DEFAULTS = {"CHANNELS": "", "BRIEF_TIME": "07:30", "WEATHER_CITY": "", "UNITS": "metric", "BRIEF_AI": "off",
+DEFAULTS = {"BRIEF_TIME": "07:30", "WEATHER_CITY": "", "UNITS": "metric", "BRIEF_AI": "off",
             "BRIEF_AI_INCLUDE_CALENDAR": "off", "CALENDAR_URLS": "", "BRIEF_TIMES": "", "BRIEF_EVERY_HOURS": "",
             "BRIEF_FROM": "", "BRIEF_TO": "", "BRIEF_DAYS": "daily", "SECTIONS": ""}
 ALL_SECTIONS = ("calendar", "weather", "reminders", "overnight")
@@ -180,11 +180,20 @@ def parse_sections(raw: str) -> tuple:
     return tuple(n for n in ALL_SECTIONS if n in names) if names else ALL_SECTIONS
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set daily-brief ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("daily-brief")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(raw: dict, tzname: str = "UTC") -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     slots = parse_slots(cfg)
     days = parse_days(cfg["BRIEF_DAYS"])
     sections = parse_sections(cfg["SECTIONS"])

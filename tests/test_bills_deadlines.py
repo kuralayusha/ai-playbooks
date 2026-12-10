@@ -282,8 +282,8 @@ class Parsing(unittest.TestCase):
 
     def test_config(self):
         c = bd.load_config({"CHANNELS": "a, b", "REMIND_DAYS": "2, 7,0,7"})
-        self.assertEqual((c["channels"], c["remind"]), (["a", "b"], [7, 2, 0]))
-        for bad in ({"CHANNELS": ""}, {"CHANNELS": "a", "REMIND_DAYS": "x"}, {"CHANNELS": "a", "DIGEST_DAY": "someday"},
+        self.assertEqual((c["channels"], c["remind"]), (["ntfy"], [7, 2, 0]))
+        for bad in ({"CHANNELS": "a", "REMIND_DAYS": "x"}, {"CHANNELS": "a", "DIGEST_DAY": "someday"},
                     {"CHANNELS": "a", "REMIND_DAYS": "999"}, {"CHANNELS": "a", "ACCOUNT": "Bad Name"}):
             with self.assertRaises(bd.ConfigError, msg=bad):
                 bd.load_config(bad)
@@ -700,7 +700,7 @@ class Manifest(unittest.TestCase):
         self.assertTrue(m["pitch"].strip())
         self.assertTrue(4 <= len(m["customize"]) <= 6)
         keys = {q["key"] for q in m["questions"]}
-        self.assertEqual(keys, {"ACCOUNT", "CHANNELS", "REMIND_DAYS", "DIGEST_DAY", "DISCOVERY_NOTIFY", "AI_EXTRACT"})
+        self.assertEqual(keys, {"ACCOUNT", "REMIND_DAYS", "DIGEST_DAY", "DISCOVERY_NOTIFY", "AI_EXTRACT"})
         self.assertEqual({q["key"]: q["default"] for q in m["questions"] if "default" in q}["AI_EXTRACT"], "off")
 
     def test_catalogs_complete_in_four_languages(self):
@@ -733,6 +733,21 @@ class History(Base):
         row = json.loads(read(os.path.join(self.pdir, "data", files[0])).splitlines()[0])
         self.assertEqual((row["sender"], row["amount"], row["due"]), (POWER, "84.20", "2026-12-20"))
         self.assertNotIn("excerpt", row)
+
+
+# v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run
+# the playbook through `aipb run` set a real route instead (Sandbox.set_route / the CHANNELS install shortcut).
+from route import use_route  # noqa: E402
+
+_ROUTE = use_route("ntfy")
+
+
+def setUpModule():
+    _ROUTE.start()
+
+
+def tearDownModule():
+    _ROUTE.stop()
 
 
 if __name__ == "__main__":

@@ -49,4 +49,4 @@ Install the server-watch playbook from https://github.com/kuralayusha/ai-playboo
 **Honest limit:** a server cannot report its own death. Pair it with an outside check (the `uptime` playbook
 watching a public address, or an external service) if you need to know when the whole machine is gone.
 
-Requirements: Linux server, Python 3.9+, AI Playbooks core 0.1.0+. Claude Code only for the AI explanation.
+Requirements: Linux server, Python 3.9+, AI Playbooks core 0.5.0+. Claude Code only for the AI explanation.

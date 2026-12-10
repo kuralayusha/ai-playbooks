@@ -458,8 +458,6 @@ class Config(Base):
             rc, out = self.run_pb(cfg={k: v})
             self.assertEqual(rc, 1)
             self.assertIn(k, out)
-        rc, out = self.run_pb(cfg={"CHANNELS": ""})
-        self.assertEqual(rc, 1)
 
     def test_manifest(self):
         m = json.loads(read(os.path.join(PB, "playbook.json")))
@@ -469,6 +467,21 @@ class Config(Base):
         self.assertFalse(any("smtp" in n for n in m["network"]))
         self.assertEqual({q["key"] for q in m["questions"] if "default" in q and q["key"] == "DRAFTS"}, {"DRAFTS"})
         self.assertEqual([q["default"] for q in m["questions"] if q["key"] == "DRAFTS"], ["off"])
+
+
+# v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run
+# the playbook through `aipb run` set a real route instead (Sandbox.set_route / the CHANNELS install shortcut).
+from route import use_route  # noqa: E402
+
+_ROUTE = use_route("ntfy")
+
+
+def setUpModule():
+    _ROUTE.start()
+
+
+def tearDownModule():
+    _ROUTE.stop()
 
 
 if __name__ == "__main__":

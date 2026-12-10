@@ -44,7 +44,7 @@ reported keys (30 days), open approval requests, attempt counters and the 24 h f
 
 ## What you can change (the user just asks)
 
-Settings (edit `config.env`, applies from the next run): `REPOS` (`owner/repo@branch+branch`), `CHANNELS`, `FIX_REPOS`
+Settings (edit `config.env`, applies from the next run): `REPOS` (`owner/repo@branch+branch`), `FIX_REPOS`
 (off = empty), `PROTECTED_PATHS`, `MAX_FIXES_PER_DAY`, `MAX_FIX_FILES`, `MAX_FIX_LINES`, `LOOKBACK_HOURS`, `MAX_LOG_KB`,
 `AI_EXPLAIN`, `HISTORY`. The token lives in `<root>/secrets/ci-triage.env` (`aipb secret set ci-triage GITHUB_TOKEN`;
 guide `guides/github-token.md`: **Actions Read-only**; Contents + Pull requests write ONLY for fix mode). Turning fix

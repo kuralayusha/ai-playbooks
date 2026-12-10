@@ -1,0 +1,48 @@
+/* Design tokens: the only place colours are defined (PANEL.md "Design tokens"). One hue family: black, white, greys.
+   Light and dark values are checked for WCAG 2.2 AA contrast by panel/tests/test_tokens.py; keep the three blocks in step. */
+:root {
+  --bg: #ffffff;
+  --surface: #f4f4f4;
+  --fg: #111111;
+  --fg-muted: #595959;
+  --border: #767676;
+  --focus: #000000;
+  --invert-bg: #111111;
+  --invert-fg: #ffffff;
+  --hover: #e6e6e6;
+  --rule: #d4d4d4;
+
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --space: 1rem;
+  --radius: 0.5rem;
+  --target: 2.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f0f0f;
+    --surface: #1b1b1b;
+    --fg: #f2f2f2;
+    --fg-muted: #a8a8a8;
+    --border: #8c8c8c;
+    --focus: #ffffff;
+    --invert-bg: #f2f2f2;
+    --invert-fg: #0f0f0f;
+    --hover: #2c2c2c;
+    --rule: #333333;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f0f0f;
+  --surface: #1b1b1b;
+  --fg: #f2f2f2;
+  --fg-muted: #a8a8a8;
+  --border: #8c8c8c;
+  --focus: #ffffff;
+  --invert-bg: #f2f2f2;
+  --invert-fg: #0f0f0f;
+  --hover: #2c2c2c;
+  --rule: #333333;
+}

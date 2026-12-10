@@ -43,7 +43,7 @@ backup-guard is installed, say that the review will mostly be quiet until one is
 
 ## 3. Ask the questions
 
-**Where it goes (CHANNELS, required).** `<aipb> channel list`; if none, set one up first (manager skill,
+**Delivery step (where it goes; read `<root>/core/skill/references/delivery.md`).** `<aipb> channel list`; if none, set one up first (manager skill,
 `references/channels.md`). Recommend the channel they read on a Sunday evening (e.g. telegram or email).
 
 **When (REVIEW_DAY default sunday, REVIEW_TIME default 18:00).**
@@ -97,7 +97,6 @@ Why A: it works fully without it.   Change it any time by telling me.
 Write answers to a file (KEY=VALUE per line, no quotes), e.g. `/tmp/weekly-review-answers.env`:
 
 ```
-CHANNELS=telegram
 REVIEW_DAY=sunday
 REVIEW_TIME=18:00
 KEEP_WEEKS=8
@@ -109,13 +108,14 @@ Then:
 ```
 <aipb> install <rel>/playbooks/weekly-review --answers /tmp/weekly-review-answers.env
 rm /tmp/weekly-review-answers.env
+aipb delivery route set weekly-review --mode on --channels <the channel(s) from the delivery step>
 <aipb> run weekly-review
 <aipb> status weekly-review
 python3 <root>/playbooks/weekly-review/code/run.py send-now
 ```
 
 `run` only starts watching (no message, by design). `send-now` sends a review for the last 7 days so the user
-sees what it looks like (mostly empty at first: say so); confirm they received it. If `CHANNELS` is wrong
+sees what it looks like (mostly empty at first: say so); confirm they received it. If the route is wrong (`aipb delivery show`)
 the log says so (rc=1); rc=2 means delivery failed and is retried (`<aipb> channel test <id>`).
 
 ## 5. Tell the user how to change or remove it

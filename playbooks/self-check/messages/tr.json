@@ -28,7 +28,7 @@
   "stale.note.ok.many": "{n} playbook zamanlaması zamanında",
   "stale.note.checked": "{n} playbook zamanlaması denetlendi",
   "channel.missing.text": "{cid} kanalı (self-check kullanıyor) kurulu değil.",
-  "channel.missing.fix": "`aipb channel list` çıktısına bakın; kanalı yeniden kurun ya da config.env içindeki CHANNELS değerini değiştirin.",
+  "channel.missing.fix": "`aipb channel list` çıktısına bakın; kanalı yeniden kurun ya da rotayı başka bir kanala çevirin (`aipb delivery route set self-check ...`).",
   "channel.bad.text": "{cid} kanalının ayarı hatalı: {error}",
   "channel.bad.fix": "`aipb channel add {cid}` ile düzeltin, sonra `aipb channel test {cid}` çalıştırın.",
   "channel.failed.text": "{cid} kanalındaki son mesaj gönderilemedi ({when}): {why}",

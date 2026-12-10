@@ -25,7 +25,7 @@ except ImportError:  # run outside aipb: main() reports it
 
 MAX_PER_RUN = 20
 LATE_AFTER = datetime.timedelta(minutes=5)   # under this, a reminder is simply "now"
-DEFAULTS = {"CHANNELS": "", "SNOOZE_HINT": "on"}
+DEFAULTS = {"SNOOZE_HINT": "on"}
 
 
 class ConfigError(Exception):
@@ -46,11 +46,20 @@ def read_env(path: str) -> dict:
     return out
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set reminders ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("reminders")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(raw: dict) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     return {"channels": channels, "snooze_hint": cfg["SNOOZE_HINT"].strip().lower() in ("on", "yes", "true", "1")}
 
 
@@ -94,10 +103,30 @@ def message(rec: dict, now, zone, snooze_hint: bool) -> tuple:
     return rec["text"], "\n".join(lines)
 
 
+def section(name: str) -> int:
+    """`--section upcoming`: reminders due in the next 24 hours (read-only, for bundles; DESIGN.md §24.4)."""
+    if name != "upcoming":
+        print(f"unknown section {name!r}", file=sys.stderr)
+        return 2
+    now, zone = reminders.now(), reminders.tz()
+    horizon = now + datetime.timedelta(hours=24)
+    for rec in reminders.list(upcoming=False):
+        when = reminders.effective(rec)
+        if when and when <= horizon:
+            print(f"- {reminders.describe_time(when, zone)}  {rec['text']}")
+    return 0
+
+
 def main() -> int:
     if reminders is None:
         print("error: this playbook must be run through `aipb run reminders`.")
         return 1
+    if sys.argv[1:2] == ["--section"]:
+        try:
+            return section(sys.argv[2] if len(sys.argv) > 2 else "")
+        except AipbError as e:
+            print(e.message, file=sys.stderr)
+            return 1
     pdir = os.environ.get("AIPB_PLAYBOOK_DIR") or os.path.dirname(os.environ.get("AIPB_CONFIG", "")) or "."
     try:
         cfg = load_config(read_env(os.environ.get("AIPB_CONFIG", "")))

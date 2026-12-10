@@ -61,7 +61,7 @@ are queued in `state.json` (`outbox`) until a channel accepts them ("held" count
 
 ## Settings (config.env)
 
-ACCOUNT (mailbox name, default `default`), CHANNELS, REMIND_DAYS, DIGEST_DAY (mon..sun/off), DISCOVERY_NOTIFY (on/off),
+ACCOUNT (mailbox name, default `default`), REMIND_DAYS, DIGEST_DAY (mon..sun/off), DISCOVERY_NOTIFY (on/off),
 AI_EXTRACT (off), HISTORY (none). rc=1 means a setting is invalid; the log names it.
 
 ## Troubleshooting

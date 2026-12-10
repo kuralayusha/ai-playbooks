@@ -32,8 +32,7 @@ MAX_TARGETS = 50
 RUN_BUDGET = 45                 # seconds; the manifest's timeout is 50, cron runs every minute
 
 DEFAULTS = {"FAILURES_BEFORE_ALERT": "3", "TIMEOUT_SECONDS": "10", "EXPECT_STATUS": "200-399", "KEYWORD": "",
-            "REMIND_EVERY_MINUTES": "60", "AI_DIAGNOSIS": "on", "HISTORY": "none", "TARGETS": "", "CHANNELS": "",
-            "PAUSED_UNTIL": ""}
+            "REMIND_EVERY_MINUTES": "60", "AI_DIAGNOSIS": "on", "HISTORY": "none", "TARGETS": "", "PAUSED_UNTIL": ""}
 
 HTTP_REASONS = {400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
                 405: "Method Not Allowed", 408: "Request Timeout", 429: "Too Many Requests",
@@ -160,11 +159,20 @@ def parse_pause(value: str):
     return when.timestamp()  # naive = server's local time
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set uptime ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("uptime")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(cfg: dict) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in cfg.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     return {
         "targets": parse_targets(cfg["TARGETS"]),
         "channels": channels,

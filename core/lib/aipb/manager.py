@@ -1,6 +1,7 @@
 """Core operations: init, install, uninstall, run, gc, doctor. See DESIGN.md."""
 from __future__ import annotations
 
+import contextlib
 import datetime
 import getpass
 import json
@@ -10,8 +11,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 
-from . import approvals, catalog, custom, layout, preflight, quiet, schedule, summary
+from . import ai, approvals, catalog, custom, delivery, events, layout, panelcheck, preflight, quiet, schedule, style, summary
 from .journal import Journal
 from .layout import Layout
 from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, is_within, now_iso, parse_version,
@@ -134,9 +136,48 @@ def load_manifest(src: str) -> dict:
         raise AipbError("approvals must be true or false.")
     if "schedule" in m and len(m["schedule"].get("cron", "").split()) != 5:
         raise AipbError("schedule.cron must be a 5-field cron expression.")
+    _check_delivery_keys(m)
     _check_conditionals(m)
     catalog.check_manifest(m, lambda msg: (_ for _ in ()).throw(AipbError(f"playbook.json: {msg}")))
+    _check_panel_fields(m, src)
     return m
+
+
+def _check_panel_fields(m: dict, src: str) -> None:
+    """`requires` and `panel` (DESIGN.md §26.7). Strict here because actions are registered at install; the running
+    panel is tolerant of blocks edited later."""
+    problems = []
+    msg = panelcheck.needs_core(m)
+    if msg:
+        problems.append(msg)
+    problems += panelcheck.requires_errors(m, src)
+    problems += panelcheck.panel_errors(m, src)[0]
+    if problems:
+        shown = "\n  - ".join(problems[:10]) + (f"\n  - ... and {len(problems) - 10} more" if len(problems) > 10 else "")
+        raise AipbError(f"playbook.json: `requires` or `panel` is not valid:\n  - {shown}",
+                        f"Fix it, then check with `aipb panel check {m['id']}`. See PANEL.md.")
+
+
+def _check_delivery_keys(m: dict) -> None:
+    """`delivery`, `digest_sections`, `timeline` (DESIGN.md §24, §25)."""
+    d = m.setdefault("delivery", {})
+    if not isinstance(d, dict) or d.get("kind", "alert") not in delivery.KINDS:
+        raise AipbError(f"playbook.json: delivery.kind must be one of {', '.join(delivery.KINDS)}.")
+    secs = m.setdefault("digest_sections", [])
+    if not isinstance(secs, list):
+        raise AipbError("playbook.json: digest_sections must be a list.")
+    seen = set()
+    for s_ in secs:
+        sid = s_.get("id") if isinstance(s_, dict) else None
+        if not sid or not delivery.ID_RE.match(str(sid)) or sid == "status" or sid in seen:
+            raise AipbError("playbook.json: each digest section needs a unique id (a-z, 0-9, '-'; not 'status').")
+        seen.add(sid)
+    t = m.setdefault("timeline", {})
+    if not isinstance(t, dict) or not isinstance(t.get("emits", []), list):
+        raise AipbError("playbook.json: timeline.emits must be a list of event names.")
+    if "CHANNELS" in {q.get("key") for q in m.get("questions", [])}:
+        raise AipbError("playbook.json: the CHANNELS question was removed in v0.4; channels and schedules of messages "
+                        "are set in the delivery step (`aipb delivery route set`).")
 
 
 def _check_conditionals(m: dict) -> None:
@@ -176,21 +217,29 @@ def conditions_met(spec: dict, config: dict) -> bool:
                for k, v in spec.items() if k != "schedule")
 
 
-def effective(m: dict, config: dict) -> dict:
+def effective(m: dict, config: dict, override_cron: str | None = None) -> dict:
     """The manifest with `schedule_if` / `approvals_if` resolved against the playbook's settings: a copy whose
-    "schedule" and "approvals" are what holds right now. Everything that installs or checks schedules uses this."""
+    "schedule" and "approvals" are what holds right now. Everything that installs or checks schedules uses this.
+    `override_cron`: the user's own schedule (`aipb schedule set`); it replaces the cron of whatever schedule holds."""
     out = dict(m)
     if "schedule_if" in m and conditions_met(m["schedule_if"], config):
         out["schedule"] = m["schedule_if"]["schedule"]
     if "approvals_if" in m and conditions_met(m["approvals_if"], config):
         out["approvals"] = True
+    if override_cron and out.get("schedule"):
+        out["schedule"] = dict(out["schedule"], cron=override_cron)
     return out
 
 
+def schedule_override(reg: dict, pid: str) -> str | None:
+    """The user's own cron for an installed playbook (kept in registry.json; `aipb update` keeps it), or None."""
+    return ((reg.get("playbooks", {}).get(pid) or {}).get("schedule_override") or {}).get("cron") or None
+
+
 def installed_effective(L: Layout, pid: str) -> dict:
-    """effective() for an installed playbook, from its stored manifest and config.env."""
+    """effective() for an installed playbook, from its stored manifest, config.env and schedule override."""
     m = read_json(L.pb(pid, "code", "playbook.json")) or {}
-    return effective(m, read_env(L.pb(pid, "config.env")))
+    return effective(m, read_env(L.pb(pid, "config.env")), schedule_override(read_json(L.registry) or {}, pid))
 
 
 def resolve_answers(m: dict, answers: dict) -> tuple:
@@ -278,7 +327,9 @@ def install(src: str, answers_path: str | None) -> str:
                                  "history": config["HISTORY"]}
         write_json(L.registry, reg)
         sync_poll_schedule(L)
-    return f"Installed {pid} {m['version']}."
+    hint = (f" Next: the delivery step (`aipb delivery route set {pid} --mode on --channels <id>`)."
+            if m.get("delivery", {}).get("kind") else "")
+    return f"Installed {pid} {m['version']}.{hint}"
 
 
 def _has_files(path: str) -> bool:
@@ -302,7 +353,12 @@ def _root_files(L: Layout, pid: str) -> list:
     out = []
     for rel in rels:
         p = os.path.normpath(L.p(rel))
-        if p != L.root and is_within(p, L.root) and os.path.isfile(p):
+        if p == L.root or not is_within(p, L.root):
+            continue
+        if rel.endswith("/") and os.path.isdir(p):  # a folder: every file in it is the playbook's data
+            for base, _, files in os.walk(p):
+                out += [os.path.join(base, f) for f in sorted(files)]
+        elif os.path.isfile(p):
             out.append(p)
     return out
 
@@ -321,8 +377,9 @@ def _delete_root_data(L: Layout, pid: str) -> None:
     for p in _root_files(L, pid):
         os.unlink(p)
         d = os.path.dirname(p)
-        if d != L.root and is_within(d, L.root) and not os.listdir(d):
+        while d != L.root and is_within(d, L.root) and not os.listdir(d) and os.path.basename(d) != "state":
             os.rmdir(d)
+            d = os.path.dirname(d)
 
 
 def _archive(L: Layout, pid: str) -> str | None:
@@ -371,6 +428,7 @@ def uninstall(pid: str, data: str | None, _locked: bool = False) -> list:
         reg["playbooks"].pop(pid, None)
         write_json(L.registry, reg)
         approvals.purge(L, pid)
+        notes += delivery.forget_playbook(L, pid)
         sync_poll_schedule(L)
     notes.append(f"uninstalled {pid}")
     return notes
@@ -394,11 +452,12 @@ def reconfigure(pid: str, changes: dict) -> list:
             raise AipbError(f"Cannot change: {', '.join(bad)}.", f"Settings of {pid}: {', '.join(sorted(known))}.")
         path = L.pb(pid, "config.env")
         cfg = read_env(path)
-        old_cron = (effective(m, cfg).get("schedule") or {}).get("cron")
+        ovr = schedule_override(reg, pid)
+        old_cron = (effective(m, cfg, ovr).get("schedule") or {}).get("cron")
         cfg.update({k: str(v) for k, v in changes.items()})
         mode = os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o644
         write_env(path, cfg, mode)
-        new_cron = (effective(m, cfg).get("schedule") or {}).get("cron")
+        new_cron = (effective(m, cfg, ovr).get("schedule") or {}).get("cron")
         J = Journal(L.journal(pid), L.root)
         if new_cron != old_cron:
             if new_cron:
@@ -435,9 +494,11 @@ def uninstall_all(data: str | None) -> list:
             write_json(L.registry, {"schema": 1, "core_version": "?", "playbooks": {}})
         pids = set(reg.get("playbooks", {}))
         if os.path.isdir(L.journal_dir):
-            pids |= {f[:-6] for f in os.listdir(L.journal_dir) if f.endswith(".jsonl") and f != "core.jsonl"}
+            pids |= {f[:-6] for f in os.listdir(L.journal_dir) if f.endswith(".jsonl") and not f.startswith("core")}
         for pid in sorted(pids):
             notes += uninstall(pid, data, _locked=True)
+        from . import panelctl  # the panel (if any) goes first: it keeps its own journal, core-panel
+        notes += panelctl.uninstall(L, _locked=True)
         notes += Journal(L.journal("core"), L.root).undo()
     shutil.rmtree(L.root)
     notes.append(f"removed {L.root}")
@@ -453,23 +514,48 @@ def _log(path: str, text: str) -> None:
         f.write(text if text.endswith("\n") else text + "\n")
 
 
+def playbook_env(L: Layout, pid: str, m: dict) -> dict:
+    """The environment a playbook's entry file runs in (also used to render its digest sections)."""
+    pdir = L.pb(pid)
+    return dict(os.environ, AIPB_ROOT=L.root, AIPB_PLAYBOOK_DIR=pdir,
+                AIPB_CONFIG=os.path.join(pdir, "config.env"), AIPB_SECRETS=L.secret(pid),
+                AIPB_STATE=os.path.join(pdir, "state.json"), AIPB_DATA=os.path.join(pdir, "data"),
+                AIPB_CORE_ENV=L.core_env, PYTHONDONTWRITEBYTECODE="1",
+                AIPB_AUTONOMY_MAX=str(m.get("autonomy_max", 0)),
+                PYTHONPATH=L.p("core", "lib"))  # playbooks can `from aipb import notify`
+
+
+def paused_since(L: Layout, pid: str) -> str | None:
+    """When the playbook was paused (ISO time), or None when it runs normally."""
+    return ((read_json(L.registry) or {}).get("playbooks", {}).get(pid) or {}).get("paused") or None
+
+
+def _skip_paused(L: Layout, pid: str, pdir: str, since: str) -> int:
+    """A paused playbook's run: nothing executes. The summary line says so (written once, not on every cron tick)."""
+    line = style.messages(L)("pause.summary", since=since[:10])
+    cur = summary.read(pdir)
+    if not cur or cur["line"] != line:
+        summary.write("unknown", line, pdir)
+    events.record("run", pid, L, status="paused")
+    return 0
+
+
 def run(pid: str) -> int:
     L = require_root()
     check_id(pid)
     pdir = L.pb(pid)
     if not os.path.isdir(pdir):
         raise AipbError(f"{pid} is not installed.")
+    since = paused_since(L, pid)
+    if since:
+        return _skip_paused(L, pid, pdir, since)
     m = read_json(os.path.join(pdir, "code", "playbook.json"))
     log = os.path.join(pdir, "logs", "run.log")
     try:
         with file_lock(os.path.join(pdir, ".run.lock"), blocking=False):
-            env = dict(os.environ, AIPB_ROOT=L.root, AIPB_PLAYBOOK_DIR=pdir,
-                       AIPB_CONFIG=os.path.join(pdir, "config.env"), AIPB_SECRETS=L.secret(pid),
-                       AIPB_STATE=os.path.join(pdir, "state.json"), AIPB_DATA=os.path.join(pdir, "data"),
-                       AIPB_CORE_ENV=L.core_env, PYTHONDONTWRITEBYTECODE="1",
-                       AIPB_AUTONOMY_MAX=str(m.get("autonomy_max", 0)),
-                       PYTHONPATH=L.p("core", "lib"))  # playbooks can `from aipb import notify`
+            env = playbook_env(L, pid, m)
             started = now_iso()
+            t0 = time.monotonic()
             timed_out = False
             try:
                 r = subprocess.run([sys.executable, os.path.join(pdir, "code", m["entry"])], env=env, cwd=pdir,
@@ -482,10 +568,26 @@ def run(pid: str) -> int:
             _log(log, f"--- {started} rc={rc}\n{out}")
             write_json(os.path.join(pdir, "last_run.json"),
                        {"started": started, "finished": now_iso(), "rc": rc, "timed_out": timed_out})
+            _record_run(L, pid, pdir, started, time.monotonic() - t0, rc, timed_out, out)
             return rc
     except LockBusy:
         _log(log, f"--- {now_iso()} skipped: previous run still in progress")
+        events.record("run", pid, L, status="skipped")
         return 0
+
+
+def _record_run(L: Layout, pid: str, pdir: str, started: str, seconds: float, rc: int, timed_out: bool,
+                out: str) -> None:
+    """C8: one run event (and one text event with what the run printed). Never raises."""
+    try:
+        sm = summary.read(pdir) or {}
+        events.record("run", pid, L, status="timeout" if timed_out else ("ok" if rc == 0 else "failed"), rc=rc,
+                      started=started, duration=round(seconds, 2), summary=sm.get("line"),
+                      summary_status=sm.get("status"))
+        if out and out.strip():
+            events.record("text", pid, L, text=ai.truncate(out.strip(), events.TEXT_MAX * 2))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # --- maintenance ------------------------------------------------------------------------------
@@ -521,6 +623,7 @@ def gc() -> list:
             os.unlink(os.path.join(ddir, f))
             total -= sizes[f]
             notes.append(f"{pid}: removed {f} (size cap {data.get('max_mb', 20)} MB)")
+    notes += events.gc(L)
     from . import kb  # late import: kb imports manager
     notes += kb.kb_prune(root=L.root)
     _log(L.p("logs", "core.log"), f"--- {now_iso()} gc: {len(notes)} actions")
@@ -555,7 +658,7 @@ def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
         if m is None:
             issues.append(f"{pid}: code folder is missing or broken")
             continue
-        m = effective(m, read_env(L.pb(pid, "config.env")))
+        m = effective(m, read_env(L.pb(pid, "config.env")), schedule_override(reg, pid))
         if m.get("approvals") is True:
             expected.add(POLL_MARKER)
             if POLL_MARKER not in markers:
@@ -566,8 +669,18 @@ def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
             expected.add(pid)
             if pid not in markers:
                 issues.append(f"{pid}: schedule is missing from crontab")
+    if any(b.get("enabled", True) for b in delivery.load(L)["bundles"].values()):
+        expected.add(delivery.BUNDLE_MARKER)
+        if delivery.BUNDLE_MARKER not in markers:
+            issues.append("core: the schedule that sends bundles is missing; run `aipb delivery bundle on <id>` or `bundle set` again")
+    for pid in reg["playbooks"]:
+        if pid not in delivery.load(L)["routes"] and (read_json(L.pb(pid, "code", "playbook.json")) or {}).get("delivery", {}).get("kind"):
+            issues.append(f"{pid}: no delivery route yet; run the delivery step (`aipb delivery route set {pid} ...`)")
+    from . import panelctl
+    if panelctl.is_installed(L):
+        expected |= set(panelctl.MARKERS)
     for f in os.listdir(L.journal_dir):
-        if f.endswith(".jsonl") and f != "core.jsonl" and f[:-6] not in reg["playbooks"]:
+        if f.endswith(".jsonl") and not f.startswith("core") and f[:-6] not in reg["playbooks"]:
             issues.append(f"{f[:-6]}: half-finished install; run `aipb uninstall {f[:-6]} --data delete`")
     if CORE_GC_MARKER not in markers:
         issues.append("core: daily cleanup schedule is missing")
@@ -597,6 +710,7 @@ def status(pid: str | None = None) -> list:
         last = read_json(L.pb(p, "last_run.json")) or {}
         rows.append({"id": p, "name": info["name"], "version": info["version"], "history": info.get("history"),
                      "last_run": last.get("finished"), "last_rc": last.get("rc"),
+                     "paused": bool(info.get("paused")), "paused_since": info.get("paused"),
                      "summary": summary.read(L.pb(p))}  # C4: None when the playbook wrote none
                     | _custom_fields(L, p))
     if pid and not rows:
@@ -613,7 +727,12 @@ def doctor_info(L: Layout | None = None) -> list:
     """Informational lines for `aipb doctor`; never errors. A customized playbook is the user's choice."""
     L = L or require_root()
     out = []
-    for pid in sorted(read_json(L.registry)["playbooks"]):
+    t = style.messages(L)
+    for pid, info in sorted(read_json(L.registry)["playbooks"].items()):
+        if info.get("paused"):
+            out.append(t("pause.info", id=pid, since=info["paused"][:10]))
+        if info.get("schedule_override"):
+            out.append(t("schedule.info", id=pid, cron=info["schedule_override"]["cron"]))
         st = custom.state(L, pid, show_values=False)
         if st["custom"] or st["pending_merge"]:
             out.append(f"{pid}: customized ({custom.describe(st)}); updates keep your edits")
@@ -637,6 +756,142 @@ def quiet_cmd(action: str, start: str = "", end: str = "") -> str:
     return msg
 
 
+# --- pause and schedule (`aipb pause|resume|schedule`; DESIGN.md §13) -----------------------------
+
+def _installed_entry(reg: dict, pid: str) -> dict:
+    info = reg.get("playbooks", {}).get(pid)
+    if info is None:
+        raise AipbError(f"{pid} is not installed.", "See `aipb list`.")
+    return info
+
+
+def set_paused(pid: str, paused: bool) -> str:
+    """`aipb pause <id>` / `aipb resume <id>`: a flag in registry.json. The cron line stays where it is (so uninstall
+    stays clean); `run` skips the playbook while the flag is set. Doing it twice is harmless."""
+    L = require_root()
+    check_id(pid)
+    t = style.messages(L)
+    with file_lock(L.lock):
+        reg = read_json(L.registry)
+        info = _installed_entry(reg, pid)
+        if paused:
+            if info.get("paused"):
+                return t("pause.already", id=pid, since=info["paused"][:10])
+            info["paused"] = now_iso()
+        else:
+            if not info.get("paused"):
+                return t("resume.not_paused", id=pid)
+            was = info.pop("paused")
+        write_json(L.registry, reg)
+    if not paused:  # drop the "paused" summary line now, instead of waiting for the next run
+        cur = summary.read(L.pb(pid))
+        if cur and cur["line"] == t("pause.summary", since=was[:10]):
+            with contextlib.suppress(OSError):
+                os.unlink(os.path.join(L.pb(pid), summary.FILE))
+    events.record("run", pid, L, status="paused" if paused else "resumed")
+    return t("pause.done" if paused else "resume.done", id=pid)
+
+
+def schedule_info(L: Layout, pid: str, reg: dict | None = None, count: int = 5) -> dict:
+    """What `aipb schedule show` says: the cron in force, where it comes from, and the next runs (server time)."""
+    reg = reg or read_json(L.registry) or {"playbooks": {}}
+    info = _installed_entry(reg, pid)
+    m = read_json(L.pb(pid, "code", "playbook.json")) or {}
+    cfg = read_env(L.pb(pid, "config.env"))
+    default = (effective(m, cfg).get("schedule") or {}).get("cron")
+    ovr = schedule_override(reg, pid)
+    cron = (effective(m, cfg, ovr).get("schedule") or {}).get("cron")
+    runs = []
+    if cron:
+        try:
+            runs = [d.astimezone().isoformat(timespec="minutes") for d in schedule.next_runs(cron, count)]
+        except AipbError:
+            pass
+    return {"id": pid, "cron": cron, "source": "none" if not cron else ("override" if ovr else "default"),
+            "default_cron": default, "override_set": (info.get("schedule_override") or {}).get("set"),
+            "paused": bool(info.get("paused")), "next_runs": runs,
+            "timezone": preflight._timezone()}
+
+
+AI_OVERLAP_MINUTES = 10
+AI_MANY_TIMES = 12   # a playbook that fires more often than this a day only asks the AI when something happens
+
+
+def schedule_notes(L: Layout, pid: str, cron: str, reg: dict | None = None) -> list:
+    """Advice about a schedule, as data: [{"level": "warn", "kind": "ai_overlap", "other", "time", "message"}].
+    "warn" is the panel's attention level (icon and words, never an error and never a blocker): AI jobs close together
+    can hit the AI usage limit together (DESIGN.md §26.6). A playbook that fires often only asks the AI when something
+    happens, so it is left out."""
+    reg = reg or read_json(L.registry) or {"playbooks": {}}
+    t = style.messages(L)
+    mine = schedule.daily_times(cron)
+    if len(mine) > AI_MANY_TIMES:
+        return []
+    out = []
+    for other, _ in sorted(reg["playbooks"].items()):
+        if other == pid:
+            continue
+        em = installed_effective(L, other)
+        c2 = (em.get("schedule") or {}).get("cron")
+        if not c2 or "ai" not in em:
+            continue
+        theirs = schedule.daily_times(c2)
+        if len(theirs) > AI_MANY_TIMES:
+            continue
+        for a in mine:
+            hit = next((b for b in theirs if min(abs(a - b), 1440 - abs(a - b)) <= AI_OVERLAP_MINUTES), None)
+            if hit is not None:
+                when = f"{hit // 60:02d}:{hit % 60:02d}"
+                out.append({"level": "warn", "kind": "ai_overlap", "other": other, "time": when,
+                            "message": t("schedule.warn.overlap", id=pid, other=other, time=when, minutes=AI_OVERLAP_MINUTES)})
+                break
+    return out
+
+
+def schedule_warnings(L: Layout, pid: str, cron: str, reg: dict | None = None) -> list:
+    """The messages of `schedule_notes`. Advice only; it never blocks."""
+    return [n["message"] for n in schedule_notes(L, pid, cron, reg)]
+
+
+def schedule_set(pid: str, spec: str | None, reset: bool = False) -> tuple:
+    """`aipb schedule set <id> "<cron>"` / `--reset`. Validates, changes the cron line through the journal, and keeps
+    the choice in registry.json (so `aipb update` and settings changes do not undo it). Returns (message, warnings)."""
+    L = require_root()
+    check_id(pid)
+    t = style.messages(L)
+    with file_lock(L.lock):
+        reg = read_json(L.registry)
+        info = _installed_entry(reg, pid)
+        m = read_json(L.pb(pid, "code", "playbook.json")) or {}
+        cfg = read_env(L.pb(pid, "config.env"))
+        default = (effective(m, cfg).get("schedule") or {}).get("cron")
+        if not default:
+            raise AipbError(f"{pid} has no schedule to change: it runs only when asked.",
+                            "Only playbooks that run on a schedule can be rescheduled.")
+        if reset or not spec:
+            spec = None
+        else:
+            spec = schedule.parse_cron(spec)["spec"]
+            if not schedule.next_runs(spec, 1):
+                raise AipbError("That schedule never fires (for example 31 February).")
+            if spec == default:
+                spec = None
+        old = schedule_override(reg, pid) or default
+        new = spec or default
+        if new != old:
+            Journal(L.journal(pid), L.root).schedule(pid, new, cron_command(L, f"run {pid}"))
+        if spec:
+            info["schedule_override"] = {"cron": spec, "set": now_iso(), "default": default}
+        else:
+            info.pop("schedule_override", None)
+        write_json(L.registry, reg)
+        warns = schedule_warnings(L, pid, new, reg)
+    events.record("run", pid, L, status="rescheduled", summary=new)
+    if spec:
+        return t("schedule.set", id=pid, cron=spec, old=old), warns
+    return t("schedule.reset", id=pid, cron=default), warns
+
+
 def secret_set(name: str, key: str) -> str:
     L = require_root()
     if not name.replace("-", "").isalnum() or not key.replace("_", "").isalnum():
@@ -646,12 +901,23 @@ def secret_set(name: str, key: str) -> str:
         value = getpass.getpass(f"{key} (input hidden): ")
     if not value:
         raise AipbError("Empty value; nothing saved.")
+    return secret_store(L, name, key, value)
+
+
+def secret_store(L: Layout, name: str, key: str, value: str) -> str:
+    """Write one secret value (0600). Shared by `aipb secret set` and the panel's write-only `secret.set` action;
+    the value is never returned or logged."""
+    if not name.replace("-", "").isalnum() or not key.replace("_", "").isalnum():
+        raise AipbError("Invalid secret name or key.")
+    if not value or "\n" in value or "\r" in value or "\x00" in value:
+        raise AipbError("A secret must be one non-empty line.")
     path = L.secret(name)
-    cur = read_env(path)
-    cur[key] = value
-    if not os.path.exists(path):
-        atomic_write(path, "", 0o600)
-    write_env(path, cur, 0o600)
+    with file_lock(L.lock):
+        cur = read_env(path)
+        cur[key] = value
+        if not os.path.exists(path):
+            atomic_write(path, "", 0o600)
+        write_env(path, cur, 0o600)
     return f"Saved {key} in {path} (only readable by {getpass.getuser()})."
 
 

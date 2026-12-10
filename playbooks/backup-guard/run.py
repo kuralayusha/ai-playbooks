@@ -32,7 +32,7 @@ import zipfile
 
 TYPES = ("file", "tar", "zip", "sqlite", "pg_dump", "gzip", "dir")
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-DEFAULTS = {"BACKUPS": "", "CHANNELS": "", "OPEN_TEST_DAY": "sunday", "WEEKLY_OK": "on", "MAX_TEST_MB": "2048",
+DEFAULTS = {"BACKUPS": "", "OPEN_TEST_DAY": "sunday", "WEEKLY_OK": "on", "MAX_TEST_MB": "2048",
             "AI_HINTS": "on", "TEST_TIMEOUT": "120", "HISTORY": "none"}
 MAX_BACKUPS = 30
 MAX_MATCHES = 5000          # glob results looked at per backup
@@ -179,11 +179,20 @@ def parse_day(text: str):
     raise ConfigError(f"OPEN_TEST_DAY {text!r} is not a day. Use monday..sunday, daily or off.")
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set backup-guard ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("backup-guard")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(cfg: dict) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in cfg.items() if v != ""}}
-    channels = split_list(cfg["CHANNELS"])
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     try:
         max_mb = float(cfg["MAX_TEST_MB"])
         timeout = float(cfg["TEST_TIMEOUT"])

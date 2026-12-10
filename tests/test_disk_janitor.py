@@ -812,7 +812,7 @@ class Manifest(unittest.TestCase):
         listed = {r["action"] for r in m["allowlists"]["remediations"]}
         self.assertEqual(listed, set(dj.CATALOGUE))
         keys = {q["key"] for q in m["questions"]}
-        for k in ("CHANNELS", "DISK_START", "ACTIONS_ALLOWED", "AUTONOMY"):
+        for k in ("DISK_START", "ACTIONS_ALLOWED", "AUTONOMY"):
             self.assertIn(k, keys)
 
 
@@ -864,6 +864,21 @@ class Translations(Base):
         write(os.path.join(self.pdir, "messages.json"), json.dumps({"title.plan": "FULL: {mount} {pct}"}))
         self.run_at(0)
         self.assertEqual(self.titles(), ["FULL: / 91"])
+
+
+# v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run
+# the playbook through `aipb run` set a real route instead (Sandbox.set_route / the CHANNELS install shortcut).
+from route import use_route  # noqa: E402
+
+_ROUTE = use_route("ntfy")
+
+
+def setUpModule():
+    _ROUTE.start()
+
+
+def tearDownModule():
+    _ROUTE.stop()
 
 
 if __name__ == "__main__":

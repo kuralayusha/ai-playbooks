@@ -46,4 +46,4 @@ Install the expiry-watch playbook from https://github.com/kuralayusha/ai-playboo
 **Honest limits:** it reads end dates, it does not renew domains or check that a site works (use `uptime`).
 Domain lookups go through `rdap.org`, which learns which names you watch.
 
-Requirements: Linux server, Python 3.9+, AI Playbooks core 0.1.0+. Optional: `certbot` for the renew attempt.
+Requirements: Linux server, Python 3.9+, AI Playbooks core 0.4.0+. Optional: `certbot` for the renew attempt.

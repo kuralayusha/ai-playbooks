@@ -47,7 +47,7 @@ run time budget used up (retried next run). Skips are in the log and the weekly 
 
 ## What you can change (the user just asks)
 Settings (edit `config.env`, applies from the next run): max age and minimum size per backup (`BACKUPS`), which
-backups are watched, `OPEN_TEST_DAY` (a weekday, daily, off), `WEEKLY_OK`, `MAX_TEST_MB`, `CHANNELS` (every message
+backups are watched, `OPEN_TEST_DAY` (a weekday, daily, off), `WEEKLY_OK`, `MAX_TEST_MB`, the delivery route (every message
 goes to every listed channel). Wording and language: all user-facing text lives in `messages/en.json` (+ `tr.json`
 ...); `LANGUAGE` in `config/core.env` picks the catalog, a `messages.json` in the playbook folder overrides single
 messages (same keys, same `{placeholders}`; a message that does not fit falls back to English). Check time and new backup types are
@@ -69,7 +69,7 @@ code changes: say "custom code" and keep them small. Examples live in `playbook.
 | Key | Default | Meaning |
 |---|---|---|
 | BACKUPS | - | `name\|path-or-glob\|type\|max_age_hours\|min_size_mb`, entries joined with `;` (max 30; `\|` and `;` cannot be in paths) |
-| CHANNELS | - | channel ids (`aipb channel list`) |
+| (channels, whether, when) | - | not a setting: `aipb delivery route set backup-guard --mode on|ask|off --channels <ids>` (`references/delivery.md`) |
 | OPEN_TEST_DAY | sunday | monday..sunday, `daily`, `off` |
 | WEEKLY_OK | on | one "Backups checked: N fine" message after a weekly test when nothing is wrong (retried until delivered) |
 | MAX_TEST_MB | 2048 | bigger files are not opened |

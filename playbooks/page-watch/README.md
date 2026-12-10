@@ -41,4 +41,4 @@ Install the page-watch playbook from https://github.com/kuralayusha/ai-playbooks
 their content cannot be watched. The schedule runs hourly, so one hour is the shortest practical interval.
 Some shops block servers; then the page is reported as unreachable, not worked around.
 
-Requirements: Linux server, Python 3.9+, AI Playbooks core 0.1.0+. Claude Code only for the optional AI sentence.
+Requirements: Linux server, Python 3.9+, AI Playbooks core 0.4.0+. Claude Code only for the optional AI sentence.

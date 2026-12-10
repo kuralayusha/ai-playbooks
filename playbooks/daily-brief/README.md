@@ -56,4 +56,4 @@ Install the daily-brief playbook from https://github.com/kuralayusha/ai-playbook
 **Honest limits:** the calendar link is a secret anyone holding it can read; the brief cannot see calendars that
 forbid publishing; it cannot tell you the server itself died (see `self-check` and its heartbeat).
 
-Requirements: Linux server, Python 3.9+ with time zone data, AI Playbooks core 0.1.0+, one configured channel.
+Requirements: Linux server, Python 3.9+ with time zone data, AI Playbooks core 0.5.0+, one configured channel.

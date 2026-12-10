@@ -1,0 +1,74 @@
+{
+  "id": "diary",
+  "name": "Diary (tell the assistant about your day)",
+  "version": "0.1.0",
+  "core_min": "0.4.0",
+  "category": "assistant",
+  "description": "Tell the assistant what you did today, in your own words, in any Claude Code session; it fills a day log. Times you state are used as they are, times it works out from \"an hour later\" are marked ~, and things with no time are kept as \"that day\". Other skills (notes) can write into the same log. A summary of yesterday can go out on a schedule you choose. No health, sleep or mood data.",
+  "pitch": "A day log on your server that the assistant fills from what you tell it. Plain code saves it; the assistant in your session only turns your words into times. Nothing is sent anywhere unless you set up a summary.",
+  "customize": [
+    "Start the day at 04:00 instead of 05:00 (what happens after midnight belongs to the day before).",
+    "Send me yesterday's summary at 08:00, together with my server status, in one message.",
+    "Add a category of my own (\"reading\") or take one away.",
+    "Forget entries older than 90 days, or keep everything.",
+    "Let my notes show up in the day log, but not my reminders.",
+    "Export everything I wrote to a file I can keep."
+  ],
+  "entry": "run.py",
+  "schedule": {
+    "cron": "*/10 * * * *"
+  },
+  "timeout_seconds": 60,
+  "questions": [
+    {
+      "key": "DAY_START",
+      "default": "05:00",
+      "prompt": "Local time (HH:MM, 24-hour) at which a new day starts. What you log before it belongs to the day before (00:30 is still \"yesterday evening\"). A day also closes by itself at this time."
+    },
+    {
+      "key": "ACCEPT_SOURCES",
+      "default": "user,notes,reminders",
+      "prompt": "Which sources may write into the day log: user (what you tell the assistant), notes, reminders, or * for every skill. Others are skipped, not stored."
+    },
+    {
+      "key": "CATEGORIES",
+      "default": "work,coding,learning,sport,meals,social,errands,travel,leisure,chores,idea,thought,plan,other",
+      "prompt": "Your categories, comma-separated (a-z, 0-9, '-'). Change them any time with `aipb diary categories add|rm <name>`."
+    },
+    {
+      "key": "RETENTION_DAYS",
+      "default": "",
+      "prompt": "Empty = keep everything on this server. A number (e.g. 90) = whole months that ended more than that many days ago are deleted."
+    }
+  ],
+  "data": {
+    "history_default": "none",
+    "history_contents": "none: the diary's own data is the log in <root>/state/timeline/ (below). The playbook folder holds only settings and a small state file.",
+    "retention_days": 30,
+    "max_mb": 5
+  },
+  "root_data": [
+    "state/timeline/"
+  ],
+  "digest_sections": [
+    {
+      "id": "yesterday",
+      "title": "Yesterday"
+    },
+    {
+      "id": "today",
+      "title": "Today so far"
+    }
+  ],
+  "network": [],
+  "autonomy_max": 0,
+  "allowlists": {
+    "diagnostics": [],
+    "remediations": []
+  },
+  "ai": {
+    "when": "never at run time. The assistant in your session turns your words into explicit times and entries",
+    "sends": "nothing",
+    "fallback": "not needed"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "summary": {"from": "summary.json"},
+  "widgets": [
+    {"type": "status", "title": "Overall", "source": {"summary": {}}, "field": "status"},
+    {"type": "stat", "title": "Open incidents", "source": {"incidents": {"state": "open"}}, "agg": "count",
+     "thresholds": {"warn": 1, "problem": 1}},
+    {"type": "table", "title": "Targets", "span": 2,
+     "source": {"state": "state.json", "path": "$.targets[*]"},
+     "columns": [
+       {"key": "_key", "label": "Address"},
+       {"key": "consecutive_failures", "label": "Failed in a row", "format": "number", "align": "end"},
+       {"key": "last_ok_at", "label": "Last OK", "format": "relative_time"},
+       {"key": "last_error", "label": "Last error"}
+     ],
+     "empty": "No targets yet. Set TARGETS in the settings below."},
+    {"type": "series", "title": "Response time", "span": 2,
+     "source": {"history": "data/*.jsonl", "x": "at", "y": "ms", "group": "target", "window": "24h"},
+     "unit": "ms", "format": "duration",
+     "empty": "History is off. Turn it on in the playbook's data settings to see response times."},
+    {"type": "events", "title": "Recent alerts", "span": 2,
+     "source": {"events": {"kind": ["notification"], "level": ["warning", "critical", "resolved"], "limit": 10}}},
+    {"type": "form", "title": "Settings", "span": 2}
+  ],
+  "settings": ["TARGETS", "FAILURES_BEFORE_ALERT", "TIMEOUT_SECONDS", "EXPECT_STATUS", "KEYWORD", "REMIND_EVERY_MINUTES", "AI_DIAGNOSIS"],
+  "actions": [
+    {"id": "check-now", "label": "Check now", "run": "aipb run uptime", "confirm": false}
+  ]
+}

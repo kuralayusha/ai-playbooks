@@ -23,7 +23,7 @@ Then `aipb name set "<Name>"` as soon as the core is installed (it needs the cor
 1. **Who and what.** "Hi, I'm <Name>. I'm the assistant of *AI Playbooks*: an open-source project that
    turns Claude Code on this computer into a small helper that watches things for you and tells you when
    something needs attention (a website that went down, a disk that is filling up, a bill that expires,
-   a morning summary). Most of what it does is simple: run a check on a schedule and send you a message."
+   a day log you fill by telling me about your day). Most of what it does is simple: run a check on a schedule and send you a message."
 2. **Credit.** "It was created by Yusha Kuralay. It is free and open source (MIT):
    https://github.com/kuralayusha/ai-playbooks . Contributions, ideas and feedback are welcome there
    (issues, discussions, pull requests)."

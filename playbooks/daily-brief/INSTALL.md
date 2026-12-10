@@ -46,7 +46,7 @@ Be honest about these:
 
 ## 2. Ask the questions
 
-**Channel (CHANNELS, required).** `aipb channel list`; recommend the one they read first thing.
+**Delivery step (channel; read `<root>/core/skill/references/delivery.md`).** `aipb channel list`; recommend the one they read first thing.
 
 **Time (BRIEF_TIME, default 07:30, in the server's timezone).** Check `TIMEZONE` in `<root>/config/core.env`
 matches the user's life; if not, fix it first (the day, "today's" events and reminders follow it).
@@ -126,7 +126,6 @@ Write answers to a file (KEY=VALUE per line, no quotes), e.g. `/tmp/daily-brief-
 calendar address in it if the user prefers `aipb secret set` (then leave `CALENDAR_URLS` out):
 
 ```
-CHANNELS=telegram
 BRIEF_TIME=07:30
 WEATHER_CITY=Berlin
 UNITS=metric
@@ -138,6 +137,7 @@ Then:
 ```
 aipb install <release>/playbooks/daily-brief --answers /tmp/daily-brief-answers.env
 rm /tmp/daily-brief-answers.env
+aipb delivery route set daily-brief --mode on --channels <the channel(s) from the delivery step>
 aipb secret set daily-brief CALENDAR_URLS     # the user, in their own terminal; skip if no calendar
 aipb run daily-brief
 aipb status daily-brief

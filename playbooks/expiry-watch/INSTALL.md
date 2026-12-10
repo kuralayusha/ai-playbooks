@@ -81,7 +81,7 @@ Option C — 7,1
 Why A: enough time to act without being nagged.   You can change this later by telling me.
 ```
 
-**Where warnings go (CHANNELS, required).** Run `aipb channel list`. If channels exist, ask which to use
+**Delivery step (where warnings go; read `<root>/core/skill/references/delivery.md`).** Run `aipb channel list`. If channels exist, ask which to use
 (several = comma-separated). If none is configured, read `<root>/core/skill/references/channels.md` and
 set one up first (it ends with a test message the user must confirm). Renewal warnings are easy to miss
 when they arrive once, so recommend a second channel (phone push + email) if they have it.
@@ -131,7 +131,6 @@ HOSTS=example.com,mail.example.com:993
 DOMAINS=example.com
 MANUAL=GitHub token=2027-03-01,myshop.com.tr=2027-05-20
 WARN_DAYS=30,14,7,3,1
-CHANNELS=telegram
 CERTBOT_RENEW=off
 HISTORY=none
 ```
@@ -141,6 +140,7 @@ Then:
 ```
 aipb install <release>/playbooks/expiry-watch --answers /tmp/expiry-answers.env
 rm /tmp/expiry-answers.env
+aipb delivery route set expiry-watch --mode on --channels <the channel(s) from the delivery step>
 aipb run expiry-watch
 aipb status expiry-watch
 ```

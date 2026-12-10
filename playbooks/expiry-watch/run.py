@@ -33,8 +33,7 @@ FAILS_BEFORE_ALERT = 3          # days in a row a check must fail before "I can'
 RENEW_COOLDOWN = 24 * 3600
 ICANN_LOOKUP = "https://lookup.icann.org/en/lookup?name="
 
-DEFAULTS = {"HOSTS": "", "DOMAINS": "", "MANUAL": "", "WARN_DAYS": "30,14,7,3,1", "CHANNELS": "",
-            "CERTBOT_RENEW": "off", "HISTORY": "none"}
+DEFAULTS = {"HOSTS": "", "DOMAINS": "", "MANUAL": "", "WARN_DAYS": "30,14,7,3,1", "CERTBOT_RENEW": "off", "HISTORY": "none"}
 
 # The only commands this playbook ever runs (DESIGN.md section 3, level 1 and 2). Anything else is refused.
 DIAGNOSTICS = (("systemctl", "list-timers", "--no-pager", "--all"), ("certbot", "certificates"))
@@ -171,11 +170,20 @@ def parse_warn_days(spec: str) -> list:
     return days
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set expiry-watch ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("expiry-watch")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(cfg: dict) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in cfg.items() if v != ""}}
-    channels = split_list(cfg["CHANNELS"])
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     hosts, domains, manual = parse_hosts(cfg["HOSTS"]), parse_domains(cfg["DOMAINS"]), parse_manual(cfg["MANUAL"])
     total = len(hosts) + len(domains) + len(manual)
     if total == 0:

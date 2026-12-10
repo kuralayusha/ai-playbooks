@@ -49,7 +49,7 @@ on plain Debian an exposed core service is treated as high when no rating exists
 
 ## 3. Ask the questions
 
-**Where messages go (CHANNELS, required).** `<aipb> channel list`; if none, set one up first (manager skill,
+**Delivery step (where messages go; read `<root>/core/skill/references/delivery.md`).** `<aipb> channel list`; if none, set one up first (manager skill,
 `references/channels.md`). Recommend telegram (needed for the Approve buttons) plus email. Every message goes to every
 selected channel; buttons exist only in Telegram.
 
@@ -100,7 +100,6 @@ APPLY_MAX_PACKAGES (25), APPLY_TIMEOUT_MIN (20), APPLY_MIN_FREE_MB (500). Then d
 Write the answers (KEY=VALUE per line, no quotes), e.g. `/tmp/security-digest-answers.env`:
 
 ```
-CHANNELS=telegram,email
 DIGEST_DAY=mon
 DIGEST_TIME=09:00
 APPLY=off
@@ -109,6 +108,7 @@ APPLY=off
 ```
 <aipb> install <rel>/playbooks/security-digest --answers /tmp/security-digest-answers.env
 rm /tmp/security-digest-answers.env
+aipb delivery route set security-digest --mode on --channels <the channel(s) from the delivery step>
 <aipb> run security-digest
 <aipb> status security-digest
 ```

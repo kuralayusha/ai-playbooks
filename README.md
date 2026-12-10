@@ -29,7 +29,10 @@ Examples of what it can do for you:
 - Tell you when your website or API goes down, and again when it is back.
 - Tell you when the disk is filling up, before the server stops.
 - Warn you before a certificate or domain expires.
-- Send a short summary of your day each morning, and remind you about things you tell it.
+- Remind you about things you tell it, and keep your notes in folders you name.
+- Keep a day log from what you tell it ("gym 11 to 12:30, then three hours of work"): stated times as you said them,
+  guesses marked, no time at all if you gave none. Send you a summary the next morning.
+- Bundle several reports into one message, or send them separately, at the times you choose.
 
 ## What it is not
 
@@ -54,7 +57,11 @@ welcome through GitHub issues, discussions and pull requests.
 - **Core = the assistant.** It keeps track of everything installed, fixes problems, and remembers
   what it learned about *your* server.
 - **Playbooks = its abilities.** Each one does one job (e.g. "watch my API and tell me when it's down").
-- **Channels = how it reaches you.** Email, Telegram, ... set up once, used by every playbook.
+- **Channels = how it reaches you.** Email, Telegram, ntfy, Discord/Slack webhooks, set up once, used by every playbook.
+- **Delivery = what goes where, and when.** Each playbook install asks: notify you at all? on which channel? how
+  often? Reports can be merged into one message or split up, and you can reorder or re-time them later by talking.
+- **Timeline = your day log.** The `diary` playbook and others (notes, reminders) write into one log you can read
+  back as a day or a week. It holds no health, sleep or mood data.
 
 ## Principles
 
@@ -98,10 +105,13 @@ if you agree.
 ## Repository layout
 
 ```
-core/         the assistant: aipb CLI, manager skill, channels, guides
-playbooks/    one folder per playbook
+core/         the assistant: aipb CLI, manager skill, channels, delivery, timeline, guides
+playbooks/    one folder per playbook (watchers, reports, diary, notes, reminders, ...)
+panel/        optional web view (opt-in, see PANEL.md)
+scripts/      release and catalog tooling
 tests/        unit, install/uninstall snapshot tests, CI matrix
 DESIGN.md     how and why it works this way
+ROADMAP.md    what is built and what is next
 ```
 
 ## Contributing

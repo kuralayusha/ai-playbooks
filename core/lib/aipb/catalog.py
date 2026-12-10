@@ -9,7 +9,7 @@ from __future__ import annotations
 import glob
 import os
 
-from . import layout
+from . import layout, panelcheck
 from .util import read_json
 
 CATALOG_FILE = os.path.join(layout.SOURCE_CORE, "catalog.json")
@@ -19,10 +19,15 @@ REPO_PLAYBOOKS = os.path.join(os.path.dirname(layout.SOURCE_CORE), "playbooks")
 
 def entry(m: dict) -> dict:
     """The public, catalog-sized view of one manifest. Missing optional fields stay empty."""
-    return {"id": m["id"], "name": m.get("name", m["id"]), "version": m.get("version", ""),
-            "summary": m.get("summary") or m.get("description", ""), "category": m.get("category") or "other",
-            "pitch": m.get("pitch", ""), "customize": list(m.get("customize") or []),
-            "platforms": list(m.get("platforms") or [])}
+    row = {"id": m["id"], "name": m.get("name", m["id"]), "version": m.get("version", ""),
+           "summary": m.get("summary") or m.get("description", ""), "category": m.get("category") or "other",
+           "pitch": m.get("pitch", ""), "customize": list(m.get("customize") or []),
+           "platforms": list(m.get("platforms") or []), "core_min": m.get("core_min", "")}
+    if isinstance(m.get("requires"), dict):   # structured requirements, copied as written (DESIGN.md §26.7)
+        row["requires"] = m["requires"]
+    if panelcheck.summary_for_catalog(m):     # widget types and whether there are actions; never the block itself
+        row["panel"] = panelcheck.summary_for_catalog(m)
+    return row
 
 
 def from_playbooks_dir(pdir: str) -> list:

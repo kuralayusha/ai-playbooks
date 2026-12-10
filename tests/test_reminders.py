@@ -305,7 +305,8 @@ class Delivery(Base):
         self.pdir = os.path.join(self.s.root, "playbooks", "reminders")
         os.makedirs(self.pdir)
         self.cfg = os.path.join(self.pdir, "config.env")
-        write(self.cfg, "CHANNELS=fake\nSNOOZE_HINT=on\n")
+        write(self.cfg, "SNOOZE_HINT=on\n")
+        self.s.set_route("reminders", "fake")
         self.calls = []
         self.down = False
 
@@ -342,7 +343,8 @@ class Delivery(Base):
         self.assertEqual(len(self.calls), 1, "never twice")
 
     def test_snooze_hint_can_be_off(self):
-        write(self.cfg, "CHANNELS=fake\nSNOOZE_HINT=off\n")
+        write(self.cfg, "SNOOZE_HINT=off\n")
+        self.s.set_route("reminders", "fake")
         reminders.add("x", "2026-12-07 08:00")
         self.tick("2026-12-07T08:00:00+01:00")
         self.assertNotIn("snooze", self.calls[0]["body"])
@@ -436,10 +438,12 @@ class Delivery(Base):
         self.assertEqual(self.summary()["line"], "no reminders pending")
 
     def test_bad_config_and_damaged_file_are_errors_not_crashes(self):
-        write(self.cfg, "CHANNELS=\n")
+        write(self.cfg, "SNOOZE_HINT=on\n")
+        self.s.set_route("reminders", "")
         self.tick("2026-12-08T08:00:00+01:00", expect_rc=1)
         self.assertEqual(self.summary()["status"], "problem")
-        write(self.cfg, "CHANNELS=fake\n")
+        write(self.cfg, "SNOOZE_HINT=on\n")
+        self.s.set_route("reminders", "fake")
         os.makedirs(os.path.dirname(self.file), exist_ok=True)
         write(self.file, "garbage")
         self.tick("2026-12-08T08:00:00+01:00", expect_rc=1)
@@ -560,7 +564,8 @@ class Language(Base):
 
         reminders.add("Water the plants", "2026-12-07 09:00")
         pdir = os.path.join(self.s.root, "playbooks", "reminders")
-        write(os.path.join(pdir, "config.env"), "CHANNELS=telegram, ntfy\nSNOOZE_HINT=on\n")
+        write(os.path.join(pdir, "config.env"), "SNOOZE_HINT=on\n")
+        self.s.set_route("reminders", "telegram,ntfy")
         env = {"AIPB_CONFIG": os.path.join(pdir, "config.env"), "AIPB_PLAYBOOK_DIR": pdir, "REMINDERS_NOW": "2026-12-07T09:00:00+01:00"}
         with mock.patch.dict(os.environ, env), mock.patch.object(rr.notify, "send", side_effect=fake), \
                 contextlib.redirect_stdout(io.StringIO()):

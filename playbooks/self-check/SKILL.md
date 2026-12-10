@@ -46,7 +46,7 @@ The knowledge base is pruned by `aipb gc`; self-check only reports the entry cou
 
 ## Files (`<root>/playbooks/self-check/`)
 
-`config.env` (CHANNELS, CHECK_TIME, MONTHLY_OK, DISK_WARN_PERCENT, AI_TEST), `<root>/secrets/self-check.env`
+`config.env` (CHECK_TIME, MONTHLY_OK, DISK_WARN_PERCENT, AI_TEST), `<root>/secrets/self-check.env`
 (HEARTBEAT_URL, never print it), `state.json` (last_daily, alert fingerprint, verified channels, pending,
 heartbeat), `logs/run.log` (`note:` and `PROBLEM [key]` lines).
 
@@ -77,7 +77,7 @@ Record any new problem and its fix in the knowledge base (manager skill).
 ## Customizing
 
 When the user asks what can be changed, or wants something different, offer it: read `pitch` and `customize`
-in `playbook.json` and answer in their own words. Settings (CHECK_TIME, DISK_WARN_PERCENT, CHANNELS, MONTHLY_OK,
+in `playbook.json` and answer in their own words. Settings (CHECK_TIME, DISK_WARN_PERCENT, MONTHLY_OK,
 AI_TEST, HEARTBEAT_URL) are changed in `config.env`; wording through `messages.json` in the playbook folder
 (keys from `messages/en.json`). Anything else is "custom code": a small, marked change to `run.py` that is kept
-across updates; tell the user so before doing it. Every message goes to every channel in CHANNELS.
+across updates; tell the user so before doing it. Every message goes to every channel of the delivery route (`aipb delivery show`).

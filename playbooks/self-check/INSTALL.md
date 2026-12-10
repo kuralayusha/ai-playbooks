@@ -48,7 +48,7 @@ Be honest about three things:
 
 ## 2. Ask the questions
 
-**Where messages go (CHANNELS, required).** Run `aipb channel list`; ask which to use, several allowed
+**Delivery step (where messages go; read `<root>/core/skill/references/delivery.md`).** Run `aipb channel list`; ask which to use, several allowed
 (`telegram,email`). Recommend the channel the user reads fastest.
 
 **When the daily check runs (CHECK_TIME, default 06:23, server time).**
@@ -112,7 +112,6 @@ the defaults; mention them. AI_TEST=off skips the daily "reply OK" call (the log
 Write the answers to a file (KEY=VALUE per line, no quotes), e.g. `/tmp/self-check-answers.env`:
 
 ```
-CHANNELS=telegram
 CHECK_TIME=06:23
 MONTHLY_OK=on
 ```
@@ -122,6 +121,7 @@ Then:
 ```
 aipb install <release>/playbooks/self-check --answers /tmp/self-check-answers.env
 rm /tmp/self-check-answers.env
+aipb delivery route set self-check --mode on --channels <the channel(s) from the delivery step>
 aipb run self-check
 aipb status self-check
 ```

@@ -28,7 +28,7 @@ import threading
 import time
 
 NAME_RE = re.compile(r"^[a-zA-Z0-9@._-]+$")   # service names; also must not start with "-"
-DEFAULTS = {"CHANNELS": "", "DISK_WARN": "85", "DISK_CRIT": "95", "MEM_WARN": "10", "LOAD_WARN": "2.0",
+DEFAULTS = {"DISK_WARN": "85", "DISK_CRIT": "95", "MEM_WARN": "10", "LOAD_WARN": "2.0",
             "SWAP_WARN": "80", "ZOMBIE_WARN": "10", "SERVICES": "", "IGNORE_MOUNTS": "", "SUSTAIN_CHECKS": "3",
             "AI_DIAGNOSIS": "on", "AUTONOMY": "1", "RESTART_ALLOW": "", "HISTORY": "none", "IGNORE_UNITS": ""}
 AUTONOMY_MAX = 2
@@ -119,11 +119,20 @@ def _names(spec: str, key: str) -> list:
     return out
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set server-watch ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("server-watch")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(cfg: dict) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in cfg.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels()
     warn, crit = _num(cfg, "DISK_WARN", 1, 100), _num(cfg, "DISK_CRIT", 1, 100)
     if warn >= crit:
         raise ConfigError(f"DISK_WARN ({warn}) must be lower than DISK_CRIT ({crit}).")

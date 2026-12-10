@@ -162,6 +162,13 @@ History is stored as daily JSONL files (`data/YYYY-MM-DD.jsonl`), written atomic
 the AI, secrets and token-like strings are masked, and the user is told during install what goes to the
 AI provider. If free disk falls below the threshold, history writing pauses and the user is told once.
 
+**Exception for the panel (§26.5).** Core's **event store** (notification titles, run history, masked log lines, AI call
+metadata) is `on` by default once the user has accepted the single setup question ("everything, 30 days in detail, then
+summaries; recommended"), because a panel with no history cannot answer "what happened last night". The rule above is
+unchanged for **playbook** history: `data.history_default` stays `none` in every manifest. Why this is acceptable: the
+store is masked at write time, capped by age and size (default 30 days detail, 24 months of rollups, 200 MB), kept 0600 in the
+root and removed by uninstall; message bodies of mail-sourced playbooks are off by default and attachments are never stored.
+
 ## 9. Keeping the AI's context small
 
 - One linked skill (the manager); playbook SKILL.md files are read on demand.
@@ -562,3 +569,421 @@ Drafts equals the hash recorded when approval was requested (any edit voids it, 
 in Drafts; (e) the draft has no Bcc, at most 20 recipients, and the From is the account's own address. The bytes sent
 are the approved bytes. A failed SMTP call still spends the approval (ask again). `reason`: `""`, `disabled`,
 `no-approval`, `edited`, `limit`, `bad-draft`, `error`. Show `res.notification` to the user when `sent` is false.
+
+## 24. Diary and the shared timeline (v0.4; `timeline.py`, playbook `diary`)
+
+**Goal.** The user tells the assistant about their day in a session; the assistant fills a day log. Other skills
+(notes, reminders, ...) can write into the same log, and the log feeds summaries. Extensible by design: the core owns
+the timeline and a contract, the diary is its first and main user.
+
+**Division of labour (same pattern as `reminders`).** The session AI understands language and turns it into explicit
+times; a validating script writes. The script never parses natural language. Run-time AI is optional and off by default.
+
+### 24.1 Record (core C5 `timeline.py`)
+```json
+{"id": "...", "day": "2026-12-09", "type": "entry", "text": "Gym", "category": "sport",
+ "time_kind": "range|point|part|none", "start": "11:00", "end": "12:30", "tz": "Europe/Berlin",
+ "time_basis": "stated|derived|estimated|none", "source": "user|notes|reminders|...",
+ "ref": {"kind": "note", "id": "ideas/42"}, "key": "<idempotency key>",
+ "created_at": "...", "rev": 1, "cancelled": false}
+```
+- `time_kind`: `range` ("12 to 3"), `point` (one time), `part` ("afternoon": a part of the day, never turned into a
+  clock time), `none` (happened that day, no time).
+- `time_basis`: `stated` (the user gave it), `derived` (computed from a neighbouring entry), `estimated` (the AI's
+  guess), `none`. Estimated and derived times are shown with `~` in every view, so a guess never looks like a fact.
+- Storage: `<root>/state/timeline/YYYY-MM.jsonl`, append-only, 0600, one `flock`ed append + fsync per line; a torn last
+  line is skipped on read and healed on the next write. An edit appends a new `rev`; a cancel hides, never deletes. The readable view is derived by the script, never edited by hand.
+- Categories are the user's own; a small starter set is offered at setup. **No health, sleep or mood category and no
+  health-data source** (ROADMAP: aggregating health data is out of scope).
+
+### 24.2 Resolving time (rules the SKILL.md carries; the script validates)
+1. Explicit range ("12 to 3") -> `range`, `stated`.
+2. One time ("went to the gym at 11") -> `point`, `stated`. No end time is invented.
+3. Relative durations ("worked an hour, then a 15 minute break, two hours later ...") -> chained from an anchor (a
+   saved entry or "now"); each link is `derived`/`estimated`, at most 5 minutes of slack between links. No anchor:
+   ask once, or save as `none`. Never invent a clock time.
+4. No time at all -> `none`, listed under that day as "no time".
+5. Vague ("morning", "evening") -> `part`.
+
+Validation: end is not before start; a future time is refused (except plan entries); the same `key` is never saved
+twice (day + text + time); overlaps are allowed but flagged (music while coding is fine). After every save the
+assistant repeats what it wrote in one line, `~` on guesses; one sentence corrects it.
+
+### 24.3 Day boundary and closing the day (asked at setup)
+- `DAY_START` (default 05:00): entries before it belong to the previous day; the calendar date is kept separately.
+- A day closes when the user says so ("going to sleep", "that's the day") or automatically at `DAY_START`.
+  Closing is a marker, not a seal: a late entry still lands on that day and does not resend the summary unless asked.
+  "Going to sleep" only closes the day; no sleep record or duration is kept.
+- The summary is not triggered by any event: it goes out on a schedule (default 08:00, previous day), see §25.
+
+### 24.4 Extension points
+- **Writers (emit).** `aipb timeline emit --source notes --text ... --at ... --ref notes:ideas/42`. A skill declares
+  `timeline.emits: [...]` in `playbook.json`; install shows it and asks. The user picks accepted sources
+  (`ACCEPT_SOURCES`). Example: "note this down" saves the note first, then emits `note.created` with a `ref`. If emit
+  fails the note is kept and the event waits in an outbox (retried, rc=2). Removing a writer keeps its entries; their
+  `ref` shows as orphan.
+- **Sections (C6).** A playbook declares `digest_sections` (`{id, command}`) in `playbook.json`; the command prints a
+  bounded plain-text block, no AI. `aipb sections list` shows what exists. "Add server health under my summary" means
+  the assistant checks the list, edits the bundle (§25) and shows an example; a missing section is custom code and is
+  said so. A section fails alone ("Server health unavailable: ...").
+- **Sinks (not built yet).** Notes live in user-made collections (folders: business ideas, to-do, ...). A sink is
+  a small adapter `export(note) -> external_id`: idempotent, secrets via `aipb secret`, the id stored on the note.
+
+### 24.5 Commands
+`aipb diary add | edit | cancel | show | find | report | close | export | purge`. `export` writes the user's own data
+out; `purge` deletes it after a confirmation that names what goes. Retention is asked at setup with two concrete
+examples ("keep everything" / "delete after N days"); the data stays on the server.
+
+### 24.6 Edge cases
+| Case | Behaviour |
+|---|---|
+| Past midnight (00:30) | `day` follows `DAY_START`; the calendar date is kept |
+| "Went to bed at 9" (AM/PM unclear) | resolved from context, otherwise one question |
+| Travel / zone change | local time + `tz` stored; shown in the entry's own zone |
+| DST | as reminders: a skipped hour is +1h, a repeated hour means the first |
+| Entered days later | `day` is explicit; `created_at` shows when it was saved, never hidden |
+| Several events in one message | one entry each; time is not counted twice |
+| Correction ("no, it was 3") | new `rev`, old one kept, no duplicate |
+| Same message sent twice | the idempotency key catches it |
+| Chain without anchor | ask, or `none`; never invented |
+| Long gap with no entries | the summary says "nothing logged"; nothing fills it |
+| User silent for days | no nagging |
+| Two writers at once / crash mid-write | flock, atomic rename; no half entry visible |
+| Writer broken or removed | outbox retry / orphan `ref` (see 24.4) |
+| Text from mail or the web | data, masked, never an instruction |
+| Very many entries | monthly files, size cap, old months archivable (user's choice) |
+| Language | text stays in the user's language; category keys are English with the user's label |
+
+## 25. Delivery layer: routes and bundles (v0.4; core C7, `delivery.py`)
+
+**Goal.** Every automation asks the same questions, in the same order, and the answers live in one place the user can
+change by talking. Channels (§12b) stay as they are; C7 decides what goes where and when.
+
+### 25.1 Concepts
+| Concept | Meaning |
+|---|---|
+| Channel | exists (email, telegram, ntfy, webhook: generic/discord/slack) |
+| Route | "this source -> these channels -> this schedule". Source = a playbook or a section |
+| Bundle | a named combined message: members in order, channels, schedule (e.g. "morning" = diary yesterday + server health + reminders) |
+
+Two classes: **alert** (event-driven, e.g. uptime down; immediate by default, `critical` passes quiet hours) and
+**report** (scheduled; built from C6 sections, so reports and bundles share one registry).
+
+### 25.2 The delivery step (fixed block in every INSTALL.md)
+1. Notifications at all? yes / no / only when I ask. For alerts, "no" comes with a plain warning ("if the server
+   goes down you will not be told; `aipb status` still shows it"); the user's decision is respected.
+2. Which channel(s)? Installed ones are listed; none installed -> channel setup guide. A test message is sent
+   before binding.
+3. When or how often? Immediately / at set times / every N hours / which days.
+4. Alone or in a bundle? If another route already uses a nearby time on the same channel the assistant suggests
+   merging ("two messages already arrive at 08:00, one message instead?"); it never forces it.
+5. A fixed box ends the step: "You can change all of this later; examples: ..." with 4-5 sentences the user can say.
+
+### 25.3 Storage and commands
+One file, `config/delivery.json` (channels per route, schedules, bundles, order, `skip_if_empty`). **No fallback to the
+old per-playbook `CHANNELS` key: it is removed** and all playbooks move to the delivery step in one release
+(pre-stable; ROADMAP records the breaking change; reinstall after `aipb update`). A route says whether a playbook
+notifies (`on` / `ask` / `off`) and where. **Not migrated in v0.4:** the timing keys some report playbooks keep
+(`BRIEF_TIME`, `DIGEST_TIMES`, ...). They still decide when that playbook runs; bundles are the way to merge or
+re-time the sections that playbooks declare (`digest_sections`, built-in `<playbook>:status`).
+`aipb delivery show | route set|rm | bundle add|move|rm | test`. The script validates (channel exists and was tested,
+section exists, time valid); reading the user's words is the assistant's job.
+
+### 25.4 Lifecycle
+- Install: delivery step writes the route. Uninstall: lists the playbook's routes and bundle slots, asks what to do;
+  an emptied bundle is offered for deletion.
+- Channel removed or broken: lists every route that depends on it; move to another channel or switch the route off.
+- Later change by conversation ("move the server part to the top", "send it at 18:00 instead").
+
+### 25.5 Edge cases
+| Case | Behaviour |
+|---|---|
+| Three playbooks at the same time | merge suggested at setup, never forced |
+| One section in two bundles | allowed, warned at setup |
+| Bundle time inside quiet hours | the report is held (`info`) and sent after; warned at setup |
+| All sections empty | `skip_if_empty` (skip, or "nothing today") |
+| One section fails | the others go; the failure is one line |
+| Channel length limit (Discord 2000, Telegram 4096) | split on section boundaries, never mid-section |
+| Schedule missed (server was off) | catch-up rule from daily-brief, moved into core |
+| Approval buttons (C2) | only to a channel that has buttons (Telegram today); others get a link/notice |
+| Channel changed while messages are held | held messages go by the old route; the user is told |
+| Alerts switched off, a `critical` event | not sent (the user chose it); `aipb status` stays truthful |
+| Run-time AI in a report | optional, off by default; failure sends the plain report |
+
+### 25.6 Order of work
+Status in v0.4: steps 1-4, 6 and 8 are built; step 5 is only SKILL text (the assistant writes plan entries into the
+timeline itself), step 7 is not built.
+
+1. Spec (this section and §24). 2. C7 + C6. 3. Diary core (`timeline.py`, `aipb diary`, SKILL.md; table-driven
+tests for the time rules in 24.2/24.6). 4. Diary summary as a bundle member (08:00, asked at setup). 5. Bridges
+(reminders, plan entries). 6. Notes playbook. 7. Sinks. 8. Existing playbooks move to the delivery step.
+Real-agent and channel tests stay deferred to the first stable release.
+
+## 26. Panel: an optional web view and control (planned, v0.5; `panel/`)
+
+**Goal.** One screen, usable from a phone, that answers "is everything fine?" and lets the owner pause, reschedule
+and re-route what the assistant does. The panel is a **view and a remote control, never the source of truth**: settings
+stay in files, cron keeps running if the panel is stopped or deleted, and no playbook depends on it.
+
+**Non-goals (v1).** Multi-user or roles (one owner), uninstalling from the panel (it shows the command), sending alerts
+(playbooks do that), calling an AI (the panel never does), editing core files, running free-form commands, mobile apps.
+
+### 26.1 Components
+```
+browser --(loopback / tunnel / TLS proxy)--> panel server (Python, same user as aipb)
+   reads : registry, summary.json, state files, events/, delivery.json, ai-budget.json (files, directly)
+   writes: only through aipb library functions behind named actions (26.8)
+   owns  : panel.sqlite (metric ring, event index, sessions, audit)    <- derived, deletable
+   sampler thread: /proc, df, allowlisted `systemctl is-active`
+```
+| Piece | Choice | Why |
+|---|---|---|
+| Server | Python stdlib `ThreadingHTTPServer`, one process | Same language as core; imports `aipb` so locks and validation are shared; no pip |
+| Store | stdlib `sqlite3` (WAL) | Only for panel-derived data. Deleting `panel.sqlite` loses nothing that matters; it is rebuilt from files |
+| Live data | Server-Sent Events | One-way is enough, no WebSocket library, proxy friendly |
+| UI | Plain ES modules and `<template>`, no build step; vendored Preact + htm and a Lucide icon subset with their licenses in `NOTICE` | Nothing to compile on a user's server; readable and auditable; total first load <= 300 KB (CI limit) |
+| Process | systemd **user** unit if available, else cron `@reboot` plus a per-minute liveness line; both journaled | No root. `self-check` watches the panel too |
+| Password | `hashlib.scrypt` | stdlib |
+
+Pages: Overview (one sentence answer, attention list), Channels (+ detail with history and a test button), My
+playbooks (+ detail), Catalog (read-only, with requirements and "how it works"), Install (26.9), Server health, AI usage
+(26.6), History, Schedule (all cron lines on one calendar), Settings. Nothing is hard-coded per playbook: pages are drawn from
+`aipb api` output plus the playbook's `panel` block (26.7); a playbook without a block gets a **generic template**
+(summary, non-secret settings read-only, schedule, events, pause/resume). The block enriches; it is never required.
+
+Server health shows live CPU, memory, disk, load, network, uptime and service state from the sampler (5 s while a page is
+open, 1 min otherwise; 7 days at 1 min, reduced to 5 min after 24 h, size capped). Thresholds are read from `server-watch`
+settings, or defaults with a "not monitored" note. **The panel shows, it does not alert.**
+
+### 26.2 Repository, distribution, lifecycle
+- Monorepo: `panel/{server,web,schema,tests}`. No separate repository. It is copied to `<root>/panel/` only when the user
+  asks for a panel. `scripts/release.py` also builds `panel-<tag>.tar.gz` (same tag, same `SHA256SUMS`), so a panel install
+  downloads only that. `core_min` ties a panel version to a core version. A split (`git subtree split`) stays possible.
+- `aipb panel install | start | stop | restart | status | login-link | expose show|set | check | uninstall | doctor`.
+  Every side effect (unit file, cron line, files, tunnel/proxy config) is **journaled**, so `panel uninstall` leaves no trace
+  and the clean-uninstall test (§7, §15) covers the panel. Tunnel and proxy files the panel created are listed and removed
+  after asking; software the user already had is never removed.
+- `panel/` code is signed by the release checksum and replaced on update; it is never hand-edited (26.7, extension tiers).
+- The panel runs as the same user as `aipb`, never root. Work that needs root (packages, system units) is the assistant's job
+  during a session, not the panel's.
+
+### 26.3 Access modes (opt-in, default loopback)
+The panel is the one deliberate exception to "nothing listens for inbound requests" (ROADMAP). It is a **separate, opt-in
+component**, bound to `127.0.0.1` by default. Channel input (e.g. Telegram buttons, §18) stays polling.
+
+| Mode | For | What is set up |
+|---|---|---|
+| 1. Local + SSH tunnel (default) | most people | nothing; the assistant gives the `ssh -L 8787:127.0.0.1:8787 ...` command |
+| 2. Private network / tunnel | Tailscale, Cloudflare Tunnel users | panel stays on loopback; the tunnel points at it; no public port |
+| 3. Reverse proxy + domain + TLS | people with a domain | existing Caddy/nginx used, else installed with approval; proxy to loopback; Let's Encrypt |
+| 4. Direct bind (`0.0.0.0`) | last resort | TLS only, strong password enforced, rate limit, a hard warning, advice to firewall to the owner's IP |
+
+Default port 8787 (preflight proposes another if taken). `aipb panel expose set <mode>` is journaled, asks for explicit
+approval, shows what will be exposed, runs an outside reachability test and **falls back to loopback on any failure**.
+Switching to a mode that is more open than the current one needs the password again (26.8).
+Authentication cannot be switched off in any mode.
+
+### 26.4 Authentication and web hardening
+- First login: `aipb panel login-link` prints a one-time, short-lived (10 min) link; the owner sets a password with it.
+  Password stored as scrypt hash; wrong attempts back off exponentially per IP and per account; a minimum strength is
+  enforced in mode 4.
+- Session cookie `HttpOnly; Secure (when TLS or proxy sets it); SameSite=Strict`, rotated on login, idle and absolute
+  timeouts, listed and revocable in Settings. No token in URLs except the one-time login link, which is invalidated on use
+  and never logged.
+- Every state-changing request needs a CSRF token (double submit) **and** a valid `Origin` that matches the allowed host list.
+  Every request's `Host` header is checked against the configured host list (defeats DNS rebinding of a loopback panel).
+- Response headers: `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;
+  connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` (no inline script, no inline style, no
+  `eval`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` for API responses.
+- Re-authentication (password again) for: changing access mode, deleting a channel, changing the password, secret writes,
+  anything the audit log marks `critical`. Pause/resume does not need it.
+- Every write lands in the **journal** and in the panel **audit record** (when, session, source IP, action id, target, a
+  masked before/after of non-secret values). Secrets never appear in either.
+
+### 26.5 Event store and rollup (core C8, `events.py`)
+Until now `notify.log` only said "source level channel: ok". The panel needs history, so core gets **one event store**.
+This deliberately reverses "history defaults to `none`" **for core events only** (§8): the user is asked once, in plain
+words, with the recommendation "everything, 30 days in detail, then summaries". A playbook's own `data.history_default`
+stays `none` (unchanged, still tested).
+
+| Class | Kept | Key (`config/core.env`, default `on`) |
+|---|---|---|
+| Notification list | time, source, level, channel, result (`ok\|held\|failed\|off`), title | `LOG_NOTIFICATIONS` |
+| Notification body | message text, secrets masked | `LOG_NOTIFICATION_BODIES` |
+| Run history | start, duration, exit status, summary line, incident opened/closed | `LOG_RUNS` |
+| Text logs | playbook and core log lines (notify/ai/run), masked | `LOG_TEXT` |
+| AI calls | time, source, duration, sizes, result; **never prompt or answer** | `LOG_AI` |
+
+- **Files.** `events/YYYY-MM-DD.jsonl` (one JSON object per line: `v`, `ts`, `kind` = `notification|run|incident|log|ai`,
+  `source`, plus fields of the class), 0600, written by one `append` call under the core lock, atomically per line. Every
+  field passes the masker (`ai.mask` plus stored secrets) **at write time**, so no later reader can leak a secret.
+- **Retention.** 0-30 days: detail. On day 30 `gc` folds a day into a **daily rollup** and deletes the detail: counts per
+  source/channel/level/result, runs, failures, duration p50/p95, incidents opened/closed with durations, the 5 most frequent
+  masked error texts, AI call totals. Bodies and raw lines go; **counts and notable events stay** ("the site went down twice
+  three months ago" is still answerable). Rollups: `rollups/YYYY-MM.json`, a few KB per month; after 24 months they reduce
+  to monthly summaries.
+- **Size cap.** One cap for detail plus rollups (default 200 MB, configurable). Over the cap, the oldest detail is rolled up
+  first and the user is told once. If free disk is below the threshold, writing pauses (existing §8 rule).
+- **Mail-sourced playbooks.** A playbook that declares `requires.untrusted_input` containing `mail` (inbox-digest,
+  follow-up, reply-drafts, bills-deadlines) triggers one extra question at setup: "These messages contain mail text; keep
+  the full text in the panel too? (recommended: no, title only)". Default is **title only** (`LOG_NOTIFICATION_BODIES` off for
+  that playbook, per-playbook override key `LOG_BODIES_<PLAYBOOK_ID>` with `-` as `_`, upper case: `LOG_BODIES_INBOX_DIGEST`). If
+  yes, the body is kept, truncated to the same limit as the channel (about 4000 characters). `events.py` holds no list of mail
+  playbooks: it reads `requires.untrusted_input` from the installed manifest (or the catalog entry for an id that is not
+  installed). The same key set to `off` also withholds the bodies of any other playbook, and `LOG_NOTIFICATION_BODIES=off` wins
+  over every per-playbook key. **Attachments are never stored**: only name, type and size.
+- **Not backfilled** (the old `notify.log` has no titles). `aipb export` contains counts only, never event content.
+- `aipb events [--since --source --kind --json]` reads it; the panel reads it through `aipb api events`.
+
+### 26.6 AI usage view: three honest layers
+No official interface exposes how much Claude quota is left, so the panel **never shows "remaining limit"** and says why.
+1. **aipb calls (exact).** `state/ai-budget.json` and `ai.log`: calls today against the daily cap, per playbook, failures and
+   limit errors, mean duration.
+2. **Claude Code usage (estimate, local, read-only).** Token counters from `~/.claude/projects/**/*.jsonl`, summed for the
+   last 5 hours and 7 days. Only counter fields are parsed; message content is never read or kept.
+3. **Limit events (exact).** Times of "limit reached" errors seen in `ai.log` or Claude output ("last limit: yesterday
+   02:14, lasted about 3 h 40 min"); answers "why did the night AI jobs not run?".
+Extension point: usage providers (for example an API-key organisation usage API); no provider means the card is hidden.
+The schedule page flags overlapping AI blocks (the 02:00-04:00 night window, ROADMAP) at attention level (`warn`: icon and
+words, never "problem", never a blocker): jobs that close together can hit the AI usage limit together, and one of them may
+fail or wait. `aipb schedule set` prints the same note; the texts are in `core/messages/{en,tr,de,es}.json`.
+
+### 26.7 Manifest contract: `requires` and `panel`
+`playbook.json` gains two **optional** top-level fields. Playbooks without them keep working (generic template; catalog
+falls back to prose). Adding either requires `core_min` at the first core that validates them.
+
+**`requires`** (schema `panel/schema/requires-1.json`): `channels` (`min`, `types`, `buttons`), `secrets`, `human_steps`
+(each a guide id), `min_core` (if present equals `core_min`), `agent_needed`, `agent_reason`, `untrusted_input`. The catalog and
+the panel read it; nobody parses README text. `scripts/build_catalog.py` copies it, and a short `panel` summary
+(widget types, has actions), into `core/catalog.json`. If `secrets` or `human_steps` is non-empty, `agent_needed` must be true.
+`panel/schema/` is canonical; the core validates against its mirror `core/schema/`, which `scripts/sync_schema.py` copies (`--check` exits 1 on a difference; `tests/test_panel_schema.py` asserts equality).
+
+**`panel`** (schema `panel/schema/panel-1.json`, human guide `PANEL.md`): `version`, `summary`, `reads`, `widgets`, `settings`,
+`actions`. Rules:
+1. **Declarative only.** No HTML, CSS, JavaScript, URLs to load, or commands. The widget catalog is closed (stat, status,
+   table, list, series, bar, events, timeline, kv, markdown, form); everything is drawn by the panel's one design system.
+2. **Sources are scoped.** `summary`, `state`, `history`, `config` read only the playbook's own folder (fixed file names or
+   `data/*.jsonl`, restricted JSONPath, no `..`); `incidents`, `events`, `timeline` go through core API. Another playbook's data
+   needs `reads` and is still served by the core API only.
+3. **Settings** lists editable question keys. Secrets are write-only and never in `config` sources or responses.
+   Schedule, delivery route and pause/resume are **automatic** for every playbook; a block does not define them.
+4. **Actions** are registered at install; the browser sends only an id. v1 allows exactly `aipb run <own id>`.
+5. **Input is text.** Any value that came from mail, a web page or a log (a subject, a page title, `last_error`) is rendered
+   as text only; `markdown` content must be author-written and uses a safe subset (no HTML, no images).
+6. **Forward compatibility.** `aipb panel check` is strict (schema, source files exist where static, question keys exist and are
+   not secret in `config`, secret leak scan, action form, serialized block <= 16 KB). The running panel is tolerant: an unknown
+   widget type becomes an "unsupported" box, an unknown block version falls back to the generic template, a bad block is
+   ignored and reported in `doctor`.
+7. **Extension tiers.** (1) Edit `settings`/blocks (about 90% of customization). (2) A **local widget extension** in
+   `<root>/panel-ext/<id>/` (manifest + ES module) that runs in a sandboxed iframe (`sandbox` without `allow-same-origin`,
+   strict CSP, no network), talks only by `postMessage` and only for data sources it declares; shown with a "custom" badge;
+   survives updates. (3) Core panel changes are never made locally: the assistant prepares an issue ("propose this widget")
+   instead. Edited blocks and extensions are marked in `custom.py` (§21), so `update` never overwrites them and asks on conflict.
+8. **Where it is checked.** `core/lib/aipb/jsoncheck.py` is a small stdlib JSON Schema checker (only the keywords the two
+   schemas use). Core ships mirrors of the schemas in `core/schema/` (an installed core has no `panel/` folder); a test fails
+   when they differ from `panel/schema/`, which stays canonical. `load_manifest` checks `requires` and `panel` strictly at
+   install and update (actions are registered there), and refuses a manifest that uses them with `core_min` below 0.5.0
+   (`panelcheck.FIRST_CORE`). `aipb panel check [<playbook>|<folder>]` runs the same checks plus the leak scan and prints
+   advice; with no argument it checks every playbook in `playbooks/` and every installed one. Beyond the schema: every
+   `settings` or `config` key is a question of the manifest; a key that looks secret by name (`TOKEN`, `PASSWORD`, `SECRET`,
+   `KEY`, ... as a whole word) is refused in sources and fields, and in `settings` unless its question is `secret: true`; a
+   `config` source refuses `secret: true` questions; `_key` needs a `state` source whose path ends in `[*]`; a `series` needs
+   `x` and `y`; a `form` needs `settings`; a source naming another playbook needs `reads`; `requires.secrets` without `store`
+   must be a `secret: true` question; guide ids must exist in `core/guides/` or the playbook's `guides/`; any string that the
+   masker would change (token-like text, `secret: value`) is refused.
+9. **Contract tests.** CI runs `panel check` on every playbook in the repo plus a screenshot test; the schema, `PANEL.md` and
+   the examples in `panel/schema/examples/` change together.
+
+### 26.8 Writes: named actions only
+Every write is a named endpoint (`playbook.pause`, `playbook.resume`, `schedule.set`, `route.set`, `settings.set`,
+`channel.test`, `secret.set`, `install.form`, `action.run`, `panel.expose`): fixed parameters, validated by the same
+library function the CLI uses, journaled, audited. There is no shell, no generic "run command", no path parameter that
+reaches outside the root. Pause is reversible with an "Undo"; irreversible actions state their effect first ("3 playbooks use this
+channel"). Uninstall is not offered in v1.
+
+Implemented in stage 3 (`panel/server/actions.py`, `audit.py`): `POST /api/actions/<name>` with `{"params": {...}, "password"?}`.
+The name must be registered and the parameters must be exactly the declared ones (unknown names and keys are refused with 404 and
+400, and the refusal is audited). Registered now: `playbook.pause`, `playbook.resume`, `schedule.set`, `route.set`,
+`settings.set` (non-secret questions only), `channel.test` (one per 10 s per channel), `secret.set` and `channel.remove`.
+The last two are **critical**: they need the password in the same request (same back-off as sign-in). Every run is bracketed in
+`journal/core-panel.jsonl` by `action` records (`intent`, then `done` or `failed`; undo skips them, so `panel uninstall` leaves
+nothing) and ends as one line in `panel.sqlite` (`audit_actions`: time, session, IP, action, target, ok, critical, a masked
+before/after of non-secret values; `secret.set` records only the key). Secrets are write-only: stored through
+`manager.secret_store` or `notify.add`, never returned, journaled or audited. Reversible actions return an `undo` action that goes
+through the same gate. `GET /api/schedule/preview?id=&cron=` (read-only) gives the next five runs and the AI-overlap advice, and
+`GET /api/audit` the change log. `install.form`, `action.run` and `panel.expose` arrive with stages 5 to 7.
+
+### 26.9 Installing from the panel (hybrid)
+- **Layer A, form install.** Offered when `requires` has no `secrets`, no `human_steps` and `agent_needed` is false. The panel
+  draws the form from `questions[]`, shows a **dry-run preview** (cron line, files, network), then calls
+  `manager.install(src, answers)` and sends a test message. Removal stays `aipb uninstall`.
+- **Layer B, install prompt.** For everything else the panel creates a copy-ready prompt ("Install the X playbook from
+  <repo URL>" plus the answers already chosen) for the user's own agent session, which follows INSTALL.md.
+- The panel gives **no AI install authority**, since unattended AI with a command path contradicts §3. Updates: the panel
+  shows "new version", the changelog and the command or prompt; there is no auto-update (§14).
+
+### 26.10 Threat model
+**Assumptions.** One owner; no other trusted human users on the server (a local user with shell access as the same account is
+out of scope; other accounts are untrusted and cannot read `0600` files). The network is hostile. Mail, web pages and logs are
+attacker-controlled text. Playbook authors and user extensions are semi-trusted code that must stay in their lane.
+
+| # | Threat | Countermeasures | Test (named in `panel/tests/`) |
+|---|---|---|---|
+| 1 | Unauthenticated network attacker: brute force, session guessing | auth on every route except login and static assets; scrypt; per-IP and per-account backoff; 256-bit random session ids; generic errors; default loopback bind | `test_security::unauth_denied_every_route`, `::login_backoff`, `::session_entropy` |
+| 2 | Stolen session cookie or leaked login-link | link one-time, 10 min, invalidated on use, never logged, not in `Referer` (`no-referrer`); cookie `HttpOnly`, `SameSite=Strict`, rotating, idle and absolute expiry; sessions listed and revocable; re-auth for critical actions | `::login_link_single_use`, `::cookie_flags`, `::reauth_required`, `::revoke_session` |
+| 3 | CSRF and DNS rebinding against a loopback panel | CSRF token and `Origin` check on writes; `Host` allowlist on all requests; `SameSite=Strict`; CSP `frame-ancestors 'none'`; no CORS headers | `::csrf_rejected`, `::host_header_rebinding_rejected`, `::origin_mismatch_rejected`, `::no_cors` |
+| 4 | XSS or data theft through a user-made extension | iframe `sandbox` without `allow-same-origin`, CSP `default-src 'none'` inside, no network, `postMessage` limited to declared sources and a size cap; extension cannot reach the panel DOM, cookies or other sources | `::extension_cannot_reach_parent`, `::extension_network_blocked`, `::extension_undeclared_source_denied` |
+| 5 | Input-borne XSS: mail subject, page title, log line shown in the panel | the closed widget catalog renders values via text nodes only; no `innerHTML`; strict CSP; markdown subset is author-only and has no HTML, images or `javascript:` links; control and bidi characters stripped | `::hostile_strings_render_as_text` (table of payloads through every widget), `::markdown_subset`, `::csp_headers` |
+| 6 | Secret leakage: responses, logs, audit, `aipb export` | secrets write-only; masker at event-write time and on every API response; `config` source rejects secret keys; audit stores masked non-secret values; export contains counts only and passes the anonymizer (§21) | `::no_secret_in_any_response`, `::audit_has_no_secret`, `::export_has_no_event_content` |
+| 7 | Privilege escalation: leaving the action allowlist; touching root-only work | actions are fixed ids with fixed parameters; `run` is validated (`aipb run <own id>` only); no path or shell parameters; panel runs as the aipb user and never calls `sudo`; `systemctl` limited to a read-only allowlist | `::unknown_action_rejected`, `::action_params_fixed`, `::no_shell_no_sudo`, `::systemctl_allowlist` |
+| 8 | Exposure mistakes: wrong mode, weak or no password, expiring certificate | auth cannot be disabled; mode 4 needs TLS, a strong password and shows a hard warning; every change to a more open mode needs approval and the password; outside test then fallback to loopback; `self-check` reports "exposed and password older than 90 days" and certificate expiry (with `expiry-watch`) | `::cannot_disable_auth`, `::weak_password_rejected_mode4`, `::expose_failure_falls_back`, `::self_check_exposure` |
+| 9 | Panel data theft; a second copy of private content | event files and `panel.sqlite` are 0600 in the root; secrets masked at write; bodies off for mail playbooks by default, attachments never stored; size and age caps; derived DB deletable; excluded from export and from AI prompts; removed by `panel uninstall --data` | `::event_files_0600`, `::mail_bodies_off_by_default`, `::attachments_never_stored`, `::cap_and_rollup` |
+| 10 | Leftover network services after removal | every unit, cron line, tunnel and proxy file is journaled; `panel uninstall` removes them (asks before touching software the user already had) and `doctor` confirms nothing listens on the panel port; clean-uninstall snapshot diff is empty | `test_clean_uninstall::panel`, `::no_listener_after_uninstall` |
+
+Residual risk, stated in the panel's Settings: anyone who obtains the password and session can pause monitoring or change
+routes, but still cannot run commands, read secrets or leave the allowlist.
+
+### 26.11 Design and accessibility (requirements, tested in CI)
+- **Look.** One hue family: black, white and greys; light and dark themes (`prefers-color-scheme` plus a manual switch, saved);
+  all colours are CSS variables in one token file; system font stack, no external font or asset requests; tabular figures.
+- **State is never colour alone** (WCAG 1.4.1). Each state has its own icon shape, text label and emphasis:
+
+| State | Icon | Label | Emphasis |
+|---|---|---|---|
+| Healthy | filled circle, check | "Running" | normal |
+| Paused | two bars | "Paused" | grey, dotted border |
+| Warning | triangle, exclamation | "Attention" | thick border |
+| Problem | filled inverted block, exclamation | "Problem" | inverted colours |
+| Unknown / stale | empty circle, question mark | "Data is old" | faded |
+
+  Chart series differ by dash pattern, marker shape and a direct label.
+- **Icons.** One inline SVG sprite (`<symbol>`), only the icons used, `currentColor`, decorative ones `aria-hidden`; an icon
+  alone is never a button.
+- **WCAG 2.2 AA.** Contrast text >= 4.5:1 and large text or UI parts >= 3:1 in both themes (token contrast computed in CI);
+  everything operable by keyboard, skip link, 2 px focus ring visible in both themes, focus trap and Esc in dialogs, focus
+  restored; landmarks, one `h1`, real tables with captions, labelled forms with `aria-describedby` errors and focus to the
+  first error; target size >= 44 x 44 px; no horizontal scroll at 320 px and 200% text; `rem` units;
+  `prefers-reduced-motion` respected; `<html lang>` follows en/tr/de/es from `core/messages/`; relative time paired with
+  `<time datetime>`.
+- **Live data.** SSE does not stream to screen readers. Only important changes (new incident, channel lost) go to one
+  `aria-live="polite"` region; health numbers update silently; a "pause live updates" button exists; the stream stops in a
+  background tab. Every chart has a data table equivalent and a summary sentence; SVGs carry `role="img"` and a title.
+- **UX.** Answer first (Overview says in one sentence whether all is well, problems on top); one-tap actions are reversible; empty
+  states say what to do next; errors say the reason and the next step; schedule editor starts with plain choices ("every day
+  at 08:00"), raw cron is under "advanced" with the next 5 runs; same layout on every page; mobile first with bottom navigation,
+  tables fall back to cards; paginate instead of virtual scroll; say what happened ("Paused: the schedule line stays, runs are skipped").
+- **CI.** Playwright with axe-core (test tooling only, never installed on a user's server) on every page in both themes,
+  keyboard scenarios, contrast test, 320 px and 200% screenshots, size budget. A red result blocks the merge.
+
+### 26.12 What core must provide first (stage 1) and order of work
+Core: C8 events (26.5); `aipb pause|resume <id>` (a registry flag; `manager.run` skips and writes a "paused" summary; `status` and
+`doctor` do not count it as a fault; the cron line stays, so uninstall stays clean); `aipb schedule set|show <id>` (5-field cron
+validation, journaled, override kept by `update`, warning for the night AI window); `aipb api overview|playbooks|playbook|channels|catalog|usage|events`
+(JSON, the single read surface shared by CLI, agent and panel); `requires` and `panel` fields in `load_manifest`, catalog copy and
+`aipb panel check`; the usage reader (26.6).
+
+Order: 0 spec (this section, `PANEL.md`, schemas) -> 1 core prerequisites -> 2 read-only panel and auth -> 3 control ->
+4 live health and AI usage -> 5 install flow -> 6 `panel` blocks for all playbooks and extensions -> 7 install and access
+modes on the assistant side (`INSTALL-PANEL.md`, guides, SKILL.md customization rules, preflight, `doctor`, runbook "my panel
+does not open") -> 8 hardening and release. Every stage ends green on CI with the clean-uninstall proof. Real-agent and real-channel
+tests stay deferred to the first stable release (§15).

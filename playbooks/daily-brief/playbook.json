@@ -1,8 +1,8 @@
 {
   "id": "daily-brief",
   "name": "Daily brief",
-  "version": "0.1.0",
-  "core_min": "0.3.0",
+  "version": "0.2.0",
+  "core_min": "0.5.0",
   "description": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day by default (or at times, hours and days you choose), every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
   "pitch": "One automatic message at a time you choose, built from your calendar, the weather, your reminders and what happened on the server. It is just a scheduled notification.",
   "customize": [
@@ -19,11 +19,6 @@
   },
   "timeout_seconds": 240,
   "questions": [
-    {
-      "key": "CHANNELS",
-      "required": true,
-      "prompt": "Where should the brief go? Comma-separated channel ids from `aipb channel list`, e.g. telegram."
-    },
     {
       "key": "BRIEF_TIME",
       "default": "07:30",
@@ -108,5 +103,132 @@
     "when": "only if BRIEF_AI=on: one call per brief to write 3 priorities",
     "sends": "weather line, today's reminders, overnight status lines, and the number of calendar events; event titles and times only if BRIEF_AI_INCLUDE_CALENDAR=on. Secrets and token-like strings are masked by aipb; names and personal text are not",
     "fallback": "the brief is sent without the priorities and says why"
+  },
+  "delivery": {
+    "kind": "report"
+  },
+  "requires": {
+    "channels": {
+      "min": 1
+    },
+    "secrets": [
+      {
+        "key": "CALENDAR_URLS",
+        "label": "Secret iCal address of your calendar (optional part of the brief)",
+        "guide": "calendar-ics"
+      }
+    ],
+    "human_steps": [
+      {
+        "guide": "calendar-ics",
+        "summary": "Copy the secret iCal address from your calendar settings (only if you want the calendar part)."
+      }
+    ],
+    "agent_needed": true,
+    "agent_reason": "The calendar part needs a secret address copied from your calendar settings."
+  },
+  "panel": {
+    "version": 1,
+    "summary": {
+      "from": "summary.json"
+    },
+    "widgets": [
+      {
+        "type": "status",
+        "title": "Daily brief",
+        "source": {
+          "summary": {}
+        },
+        "field": "status"
+      },
+      {
+        "type": "kv",
+        "title": "What it sends",
+        "items": [
+          {
+            "label": "Parts",
+            "source": {
+              "config": [
+                "SECTIONS"
+              ]
+            },
+            "field": "SECTIONS"
+          },
+          {
+            "label": "Weather city",
+            "source": {
+              "config": [
+                "WEATHER_CITY"
+              ]
+            },
+            "field": "WEATHER_CITY"
+          },
+          {
+            "label": "Days",
+            "source": {
+              "config": [
+                "BRIEF_DAYS"
+              ]
+            },
+            "field": "BRIEF_DAYS"
+          },
+          {
+            "label": "AI priorities",
+            "source": {
+              "config": [
+                "BRIEF_AI"
+              ]
+            },
+            "field": "BRIEF_AI"
+          }
+        ]
+      },
+      {
+        "type": "events",
+        "title": "Recent briefs",
+        "span": 2,
+        "source": {
+          "events": {
+            "kind": [
+              "notification"
+            ],
+            "limit": 7
+          }
+        },
+        "empty": "No brief has been sent yet."
+      },
+      {
+        "type": "markdown",
+        "title": "About",
+        "content": "One message a day built from your calendar, the weather, your reminders and the overnight server status. The calendar address is private, so you set it with `aipb secret set daily-brief CALENDAR_URLS`; it is never shown here."
+      },
+      {
+        "type": "form",
+        "title": "Settings",
+        "span": 2
+      }
+    ],
+    "settings": [
+      "BRIEF_TIME",
+      "BRIEF_TIMES",
+      "BRIEF_EVERY_HOURS",
+      "BRIEF_FROM",
+      "BRIEF_TO",
+      "BRIEF_DAYS",
+      "SECTIONS",
+      "CALENDAR_URLS",
+      "WEATHER_CITY",
+      "UNITS",
+      "BRIEF_AI",
+      "BRIEF_AI_INCLUDE_CALENDAR"
+    ],
+    "actions": [
+      {
+        "id": "send-now",
+        "label": "Send now",
+        "run": "aipb run daily-brief",
+        "confirm": true
+      }
+    ]
   }
 }

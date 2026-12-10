@@ -1,8 +1,8 @@
 {
   "id": "reply-drafts",
   "name": "Mail drafts (the assistant writes, you send)",
-  "version": "0.1.0",
-  "core_min": "0.3.0",
+  "version": "0.2.0",
+  "core_min": "0.5.0",
   "description": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in (SEND=on): send, where each single mail needs its own approval button on your phone, and an approval check runs every minute.",
   "pitch": "You tell the assistant what to write; it shows you the mail, and after your OK it lands in your Gmail Drafts. You press send yourself. If you turn sending on, every mail still needs its own tap on your phone, and nothing written inside an incoming mail can trigger anything.",
   "customize": [
@@ -25,11 +25,6 @@
       "key": "SEND",
       "default": "off",
       "prompt": "off/on. on = each single mail may be sent after its own phone approval (needs Telegram and SEND_ENABLED on the mailbox). Turning it on adds the every-minute approval check (and the core poll); off removes both. off = drafts only; nothing can ever be sent from here."
-    },
-    {
-      "key": "CHANNELS",
-      "default": "",
-      "prompt": "Only used when SEND=on (then needed): channel ids from `aipb channel list` that get the result of each send (sent / over the daily limit / failed / expired), e.g. telegram."
     }
   ],
   "data": {
@@ -64,5 +59,33 @@
   },
   "approvals_if": {
     "SEND": "on"
+  },
+  "delivery": {
+    "kind": "alert"
+  },
+  "requires": {
+    "channels": {
+      "min": 1,
+      "buttons": true
+    },
+    "secrets": [
+      {
+        "key": "MAIL_PASSWORD",
+        "store": "mailbox-default",
+        "label": "Mailbox app password",
+        "guide": "gmail-app-password"
+      }
+    ],
+    "human_steps": [
+      {
+        "guide": "gmail-imap",
+        "summary": "Turn on IMAP and create an app password for the mailbox."
+      }
+    ],
+    "agent_needed": true,
+    "agent_reason": "Needs a mailbox login and AI judgement while setting up the inbox rules.",
+    "untrusted_input": [
+      "mail"
+    ]
   }
 }

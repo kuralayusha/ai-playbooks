@@ -1,8 +1,8 @@
 {
   "id": "uptime",
   "name": "Uptime alerts",
-  "version": "0.1.0",
-  "core_min": "0.1.0",
+  "version": "0.2.0",
+  "core_min": "0.5.0",
   "description": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
   "pitch": "A small script that checks your websites every minute and sends you a message when one stops answering, a reminder while it stays down, and a message when it is back. Nothing more: it only looks, it never changes anything on your server.",
   "customize": [
@@ -23,11 +23,6 @@
       "key": "TARGETS",
       "required": true,
       "prompt": "Which addresses should I watch? Comma-separated, e.g. https://example.com, https://api.example.com/health."
-    },
-    {
-      "key": "CHANNELS",
-      "required": true,
-      "prompt": "Where should alerts go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
     },
     {
       "key": "FAILURES_BEFORE_ALERT",
@@ -85,5 +80,130 @@
     "when": "once per DOWN alert, never on every check",
     "sends": "the address without passwords or query values, the error text, HTTP status, response time, how many other targets are up/down",
     "fallback": "the alert is sent without the diagnosis"
+  },
+  "delivery": {
+    "kind": "alert"
+  },
+  "requires": {
+    "channels": {
+      "min": 1
+    },
+    "agent_needed": false
+  },
+  "panel": {
+    "version": 1,
+    "summary": {
+      "from": "summary.json"
+    },
+    "widgets": [
+      {
+        "type": "status",
+        "title": "Overall",
+        "source": {
+          "summary": {}
+        },
+        "field": "status"
+      },
+      {
+        "type": "stat",
+        "title": "Open incidents",
+        "source": {
+          "incidents": {
+            "state": "open"
+          }
+        },
+        "agg": "count",
+        "thresholds": {
+          "warn": 1,
+          "problem": 1
+        }
+      },
+      {
+        "type": "table",
+        "title": "Targets",
+        "span": 2,
+        "source": {
+          "state": "state.json",
+          "path": "$.targets[*]"
+        },
+        "columns": [
+          {
+            "key": "_key",
+            "label": "Address"
+          },
+          {
+            "key": "consecutive_failures",
+            "label": "Failed in a row",
+            "format": "number",
+            "align": "end"
+          },
+          {
+            "key": "last_ok_at",
+            "label": "Last OK",
+            "format": "relative_time"
+          },
+          {
+            "key": "last_error",
+            "label": "Last error"
+          }
+        ],
+        "empty": "No targets yet. Set TARGETS in the settings below."
+      },
+      {
+        "type": "series",
+        "title": "Response time",
+        "span": 2,
+        "source": {
+          "history": "data/*.jsonl",
+          "x": "at",
+          "y": "ms",
+          "group": "target",
+          "window": "24h"
+        },
+        "unit": "ms",
+        "format": "duration",
+        "empty": "History is off. Turn it on in the playbook's data settings to see response times."
+      },
+      {
+        "type": "events",
+        "title": "Recent alerts",
+        "span": 2,
+        "source": {
+          "events": {
+            "kind": [
+              "notification"
+            ],
+            "level": [
+              "warning",
+              "critical",
+              "resolved"
+            ],
+            "limit": 10
+          }
+        }
+      },
+      {
+        "type": "form",
+        "title": "Settings",
+        "span": 2
+      }
+    ],
+    "settings": [
+      "TARGETS",
+      "FAILURES_BEFORE_ALERT",
+      "TIMEOUT_SECONDS",
+      "EXPECT_STATUS",
+      "KEYWORD",
+      "REMIND_EVERY_MINUTES",
+      "AI_DIAGNOSIS"
+    ],
+    "actions": [
+      {
+        "id": "check-now",
+        "label": "Check now",
+        "run": "aipb run uptime",
+        "confirm": false
+      }
+    ]
   }
 }

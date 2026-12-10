@@ -1,8 +1,8 @@
 {
   "id": "expiry-watch",
   "name": "Expiry watch",
-  "version": "0.1.0",
-  "core_min": "0.1.0",
+  "version": "0.2.0",
+  "core_min": "0.4.0",
   "description": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
   "pitch": "A small script that looks at your website certificates, domain registrations and any dates you list by hand once a day, and reminds you before they run out. Nothing more: it does not renew domains or check that a site works.",
   "customize": [
@@ -40,11 +40,6 @@
       "prompt": "How many days before the end I should warn you, comma-separated. Each step warns once. Default 30,14,7,3,1: first warning a month ahead, last one the day before."
     },
     {
-      "key": "CHANNELS",
-      "required": true,
-      "prompt": "Where should warnings go? Comma-separated channel ids from `aipb channel list`, e.g. telegram,email."
-    },
-    {
       "key": "CERTBOT_RENEW",
       "default": "off",
       "prompt": "on/off. When a certificate of THIS server is within the first warning step, should I run `certbot renew --quiet` myself (at most once a day) and tell you the result? Default off: I only warn."
@@ -75,5 +70,8 @@
   "ai": {
     "used": false,
     "note": "No AI calls at all. Messages are built from fixed text, so results are deterministic and work even if Claude Code is not available."
+  },
+  "delivery": {
+    "kind": "alert"
   }
 }

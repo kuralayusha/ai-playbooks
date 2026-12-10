@@ -29,7 +29,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PB_ID = "reply-drafts"
-DEFAULTS = {"ACCOUNT": "default", "SEND": "off", "CHANNELS": ""}
+DEFAULTS = {"ACCOUNT": "default", "SEND": "off"}
 QUOTE_CHARS = 4000
 _SECRETS: list = []   # stored secret values, masked out of everything `find` prints
 
@@ -85,7 +85,17 @@ def load_config() -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
     return {"account": cfg["ACCOUNT"].strip() or "default",
             "send": cfg["SEND"].strip().lower() in ("on", "yes", "true", "1"),
-            "channels": [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]}
+            "channels": _route_channels()}
+
+
+def _route_channels() -> list:
+    """Channels of this playbook's delivery route (DESIGN.md §25); empty when there is none yet."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("reply-drafts")
+    except AipbError:
+        return []
 
 
 def poll_installed() -> bool:

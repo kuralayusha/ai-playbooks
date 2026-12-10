@@ -82,7 +82,7 @@ Option B needs **Telegram** (the only channel with buttons). Run `aipb channel l
 configured, say plainly: "Sending needs Telegram, because the approval is a button on your phone. Without it I
 can only do drafts." Offer to set it up (`<root>/core/skill/references/channels.md`); if the user declines, stay on A.
 Do not enable sending without an approval channel. For B also ask `SEND_DAILY_LIMIT` (default 10, max 50),
-`APPROVAL_MINUTES` (default 60) and `CHANNELS` (usually `telegram`).
+`APPROVAL_MINUTES` (default 60), then run the delivery step (`<root>/core/skill/references/delivery.md`): the result channel, usually `telegram`.
 
 Save the mailbox answers (`ATTACH_DIR`, and for B `SEND_ENABLED=true`, `SEND_DAILY_LIMIT`, `APPROVAL_MINUTES`) with
 `mailbox.configure("default", {...}, None)`. For A leave `SEND_ENABLED` false (it is the default).
@@ -94,7 +94,7 @@ One manifest covers both cases: the every-minute approval check and the core app
 
 `aipb install <release>/playbooks/reply-drafts --answers <answers>` with `ACCOUNT=default` and
 - **Drafts only (A):** `SEND=off`. No schedule is installed, no approval check is added.
-- **With sending (B):** `SEND=on` and `CHANNELS=<ids>`. This adds the every-minute check and the core approval
+- **With sending (B):** `SEND=on` and, after the install, `aipb delivery route set reply-drafts --mode on --channels <ids>`. This adds the every-minute check and the core approval
   poll, and nothing else.
 
 Write the answers file as KEY=VALUE lines, no quotes, in `<work>`; delete it afterwards.
@@ -112,8 +112,8 @@ outside the folder). `aipb doctor` checks the schedule (B only). Log: `<root>/lo
 - Use: just say it in a session ("draft a mail to ...", "reply to the mail from ..."). I always show the full
   mail here first and save it only after your OK. The rules I follow: `<root>/playbooks/reply-drafts/code/SKILL.md`.
 - Change: attachments folder, daily limit, approval time, sending on/off, tone preferences: just ask me.
-  Turning sending on/off later changes `SEND` (and `CHANNELS`) in the playbook's settings; the approval check and
-  poll are added or removed to match (`manager.reconfigure("reply-drafts", {"SEND": "on", "CHANNELS": "telegram"})`
+  Turning sending on/off later changes `SEND` in the playbook's settings (the channel is its delivery route); the approval check and
+  poll are added or removed to match (`manager.reconfigure("reply-drafts", {"SEND": "on"})`
   from `<root>/core/lib`, or an update, which re-checks the setting). Drafts in Gmail are not touched. Updates keep
   your `SEND` setting, so nothing has to be repeated.
 - Remove: `aipb uninstall reply-drafts --data delete`. This removes the playbook, its schedule and, if no other

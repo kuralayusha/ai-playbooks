@@ -8,6 +8,8 @@ for safety and cleanliness is high. Please read [DESIGN.md](DESIGN.md) first.
 - **New playbook?** Open an issue with the "Playbook proposal" template first. We agree on scope before code.
   A playbook does one job. If your idea only changes *where* something is delivered or a parameter, it is
   an option on an existing playbook, not a new one.
+- **New panel widget or data source?** Open an issue with the "Widget proposal" template first. Read
+  [PANEL.md](PANEL.md); the widget set is deliberately closed and playbooks never ship HTML or JavaScript to the panel.
 - **Core change?** Open an issue describing the problem. Core changes need a maintainer review (CODEOWNERS).
 - **Bug from your server?** Use `aipb kb report <slug>` or the bug template, and attach the output of
   `aipb export` (see below). Remove hostnames, IPs, emails and tokens you still see.
@@ -27,7 +29,7 @@ for safety and cleanliness is high. Please read [DESIGN.md](DESIGN.md) first.
    outside the playbook's own folder. This is what makes uninstall reliable.
 4. **Tests pass on the CI matrix**, including the **clean-uninstall test**: the snapshot diff after
    install → run → uninstall must be empty.
-5. **Data:** history defaults to `none`. Secrets never appear in logs or AI prompts (there is a test for this).
+5. **Data:** a playbook's history defaults to `none` (core's event store for the panel is separate, DESIGN.md §8 and §26.5). Secrets never appear in logs or AI prompts (there is a test for this).
 6. **Questions follow the format** in DESIGN.md §11: plain words, each option with "what happens" and an
    example, a recommendation with the reason, and how to change it later.
 7. **Human steps have a guide** in `core/guides/` (or the playbook's `guides/`): direct links, click-by-click,
@@ -35,6 +37,10 @@ for safety and cleanliness is high. Please read [DESIGN.md](DESIGN.md) first.
 8. **Size limits:** SKILL.md ≤ 150 lines, INSTALL.md ≤ 200 lines.
 9. **Unattended autonomy:** playbooks reading untrusted input (email, web pages, user content) are capped
    at level 0. Level 2 remediations must be an explicit allowlist, with attempt limits.
+10. **Panel block (when it has one):** `playbook.json` may carry a `panel` block and a structured `requires` block
+    (see [PANEL.md](PANEL.md)). If present, they validate against `panel/schema/` (`aipb panel check`), contain no
+    HTML, scripts or commands, expose no secret key through a source or `config`, and keep `core_min` consistent. A
+    playbook without a block is fine; the panel uses a generic template. Playbooks cannot add widget types.
 
 ## Playbook INSTALL.md
 
@@ -63,6 +69,9 @@ This playbook's files are in `<rel>/playbooks/<name>/`.
 ## 3. Ask
 <Each question from playbook.json in the DESIGN.md §11 format. Secrets: `<aipb> secret set ...`.>
 <Channel: if `<aipb> channel list` shows none configured, set one up (manager skill, references/channels.md).>
+<Delivery: a playbook that sends messages declares `delivery.kind` (alert or report) and has no CHANNELS question.
+After the install, run the delivery step (manager skill, references/delivery.md): notify at all? which channel?
+when? alone or in a bundle? It ends with `<aipb> delivery route set <id> --mode on --channels ...`.>
 
 ## 4. Install and test
 `<aipb> install <rel>/playbooks/<name> --answers <file>`, then `<aipb> run <id>`; confirm the user got
@@ -72,6 +81,14 @@ the test notification.
 Tell the user how to change settings and how to remove it (`<aipb> uninstall <id> --data ...`).
 Delete the download: `rm -rf <work>`.
 ````
+
+## Panel changes
+
+Changes under `panel/` need maintainer review (CODEOWNERS). Keep `panel/schema/`, its mirror `core/schema/`, `PANEL.md` and the examples in step (edit only `panel/schema/`, then run
+`python3 scripts/sync_schema.py`; `--check` exits 1 if the mirror is stale),
+add a hostile-input test for every new rendered value (mail subjects, page titles and log lines are attacker text), and
+keep the Playwright + axe-core run green in both themes (test tooling only; the panel itself has no build step and no
+dependencies beyond its vendored libraries). See DESIGN.md section 26.
 
 ## Releases (maintainers)
 

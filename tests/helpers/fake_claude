@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in for the Claude Code CLI in ai.py tests.
 
-FAKE_CLAUDE_MODE   answer (default) | sleep | fail | empty
+FAKE_CLAUDE_MODE   answer (default) | sleep | fail | limit | empty
 FAKE_CLAUDE_ANSWER text printed in answer mode
 FAKE_CLAUDE_SLEEP  seconds to sleep in sleep mode (default 30)
 FAKE_CLAUDE_ARGS   if set, argv (without argv[0]) is written there as JSON, so tests can see the prompt
@@ -16,6 +16,9 @@ if mode == "sleep":
     time.sleep(float(os.environ.get("FAKE_CLAUDE_SLEEP", "30")))
 elif mode == "fail":
     sys.stderr.write("Error: Invalid API key. Please run /login\n")
+    sys.exit(1)
+elif mode == "limit":
+    sys.stderr.write("Claude AI usage limit reached|1760000000\n")
     sys.exit(1)
 elif mode == "empty":
     pass

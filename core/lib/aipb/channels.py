@@ -78,6 +78,10 @@ class Channel:
     def validate(self) -> None:
         pass
 
+    def max_chars(self) -> int:
+        """Longest text this channel takes in one message; delivery.py splits bundles on section boundaries."""
+        return 4000
+
     def send(self, msg: Message) -> None:
         raise NotImplementedError
 
@@ -100,6 +104,9 @@ class Email(Channel):
     def validate(self):
         if not str(self.cfg.get("SMTP_PORT", "")).isdigit():
             raise ChannelError("SMTP_PORT must be a number, e.g. 465.")
+
+    def max_chars(self) -> int:
+        return 100_000
 
     def send(self, msg: Message) -> None:
         c = self.cfg
@@ -151,6 +158,9 @@ class Telegram(Channel):
                    "`aipb channel discover telegram`."},
     ]
     LIMIT = 4096
+
+    def max_chars(self) -> int:
+        return self.LIMIT
 
     def api(self) -> str:
         return os.environ.get("AIPB_TELEGRAM_API", "https://api.telegram.org")
@@ -224,6 +234,9 @@ class Ntfy(Channel):
     TAGS = {"info": ["information_source"], "warning": ["warning"], "critical": ["rotating_light"],
             "resolved": ["white_check_mark"]}
 
+    def max_chars(self) -> int:
+        return 3800
+
     def send(self, msg: Message) -> None:
         payload = {"topic": self.cfg["NTFY_TOPIC"], "title": f"[{msg.host}] {msg.title}",
                    "message": (msg.body or msg.title)[:3800], "priority": self.PRIORITY[msg.severity],
@@ -252,6 +265,9 @@ class Webhook(Channel):
     def validate(self):
         if not self.cfg.get("WEBHOOK_URL", "").startswith(("https://", "http://")):
             raise ChannelError("WEBHOOK_URL must start with https://")
+
+    def max_chars(self) -> int:
+        return {"discord": 2000, "slack": 3900}.get(self.cfg.get("WEBHOOK_FORMAT", "generic"), 10_000)
 
     def send(self, msg: Message) -> None:
         fmt = self.cfg.get("WEBHOOK_FORMAT", "generic")

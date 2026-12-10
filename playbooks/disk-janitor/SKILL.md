@@ -44,7 +44,7 @@ the rest the message offers `sudo python3 <code>/run.py --apply old-logs`.
 
 ## What you can change (the user just asks)
 Settings (edit `config.env`, applies from the next run): `DISK_START`, `WATCH_MOUNTS`, `ACTIONS_ALLOWED`,
-`JOURNAL_KEEP_MB`, `LOG_AGE_DAYS`, `MIN_RECLAIM_MB`, `AUTONOMY`, `CHANNELS` (every message goes to every listed
+`JOURNAL_KEEP_MB`, `LOG_AGE_DAYS`, `MIN_RECLAIM_MB`, `AUTONOMY`, the delivery route (every message goes to every listed
 channel; the Approve/Later buttons exist only in Telegram, other channels get the plan as text with the command to run
 yourself). Wording and language: all user-facing text lives in `messages/en.json` (+ `tr.json` ...); `LANGUAGE` in
 `config/core.env` picks the catalog, a `messages.json` in the playbook folder overrides single messages (same keys,
@@ -60,7 +60,7 @@ and `.risk` messages, an allowlisted command and an estimate; it still needs App
 | `logs/run.log` | per run: level, disks, decisions, notify results |
 
 ## Settings (config.env)
-CHANNELS, WATCH_MOUNTS (`/`), DISK_START (80), ACTIONS_ALLOWED (journal-vacuum,apt-clean,docker-prune-dangling,
+WATCH_MOUNTS (`/`), DISK_START (80), ACTIONS_ALLOWED (journal-vacuum,apt-clean,docker-prune-dangling,
 old-logs), JOURNAL_KEEP_MB (200), LOG_AGE_DAYS (14), TMP_DIRS (/tmp; must be named like tmp/temp), TMP_AGE_DAYS (7),
 SCAN_ROOTS (/var,/home,/opt,/srv), MIN_RECLAIM_MB (50), AI_EXPLAIN (on), AUTONOMY. rc=1 = invalid setting, named
 in the log. Test hooks (`DISK_JANITOR_*`) are documented at the top of `run.py`.

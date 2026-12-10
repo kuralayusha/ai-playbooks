@@ -34,7 +34,7 @@ follow `<root>/core/guides/gmail-imap.md`: the user types the app password thems
 `aipb secret set mailbox-default MAIL_PASSWORD` (never paste it in chat), then call `mailbox.configure("default",
 {"MAIL_USER": "<address>"})` and confirm by listing the subjects of the last 3 mails (nothing becomes read).
 
-**Where the list goes (CHANNELS, required).** `aipb channel list`; recommend the channel they read fastest.
+**Delivery step (where the list goes; read `<root>/core/skill/references/delivery.md`).** `aipb channel list`; recommend the channel they read fastest.
 
 **Days to wait (FOLLOW_DAYS, default 3).**
 ```
@@ -84,6 +84,7 @@ user's screen only: do not save it or copy it into the knowledge base.
 ```
 aipb install <release>/playbooks/follow-up --answers /tmp/follow-up-answers.env
 rm /tmp/follow-up-answers.env
+aipb delivery route set follow-up --mode on --channels <the channel(s) from the delivery step>
 aipb run follow-up
 aipb status follow-up
 ```

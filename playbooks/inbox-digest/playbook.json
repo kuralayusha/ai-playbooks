@@ -1,8 +1,8 @@
 {
   "id": "inbox-digest",
   "name": "Inbox digest",
-  "version": "0.1.0",
-  "core_min": "0.3.0",
+  "version": "0.2.0",
+  "core_min": "0.5.0",
   "description": "One or two messages a day that sort your inbox for you: who is waiting for a reply and for how long, which mail looks like a bill, how many other messages there are and how much of it is noise. Reads only the headers (sender, subject, date), never marks, moves or deletes mail. Also owns the shared inbox rules (important senders, noise, ignored kinds) that the other mail playbooks use. Optional AI one-line summaries of the needs-reply items.",
   "pitch": "A scheduled notification built from your inbox headers: at the times you choose it lists who is waiting for your answer, what looks like a bill, and counts the rest. A message is never listed twice. It does not read message bodies unless you turn the AI summaries on, and it never changes your mailbox.",
   "customize": [
@@ -19,11 +19,6 @@
   },
   "timeout_seconds": 240,
   "questions": [
-    {
-      "key": "CHANNELS",
-      "required": true,
-      "prompt": "Where should the digest go? Comma-separated channel ids from `aipb channel list`, e.g. telegram."
-    },
     {
       "key": "ACCOUNT",
       "default": "default",
@@ -73,5 +68,32 @@
     "when": "only if DIGEST_AI=on: one call per digest to write one-line summaries of the needs-reply items",
     "sends": "sender name and subject of the needs-reply items that are listed, through mailbox.wrap_untrusted (secrets and token-like strings masked; names and subjects are not). Never message bodies. The digest is classified before and without the AI",
     "fallback": "the plain deterministic list (sender, subject, how long waiting) with a note that summaries are unavailable. The AI never decides a class or an action"
+  },
+  "delivery": {
+    "kind": "report"
+  },
+  "requires": {
+    "channels": {
+      "min": 1
+    },
+    "secrets": [
+      {
+        "key": "MAIL_PASSWORD",
+        "store": "mailbox-default",
+        "label": "Mailbox app password",
+        "guide": "gmail-app-password"
+      }
+    ],
+    "human_steps": [
+      {
+        "guide": "gmail-imap",
+        "summary": "Turn on IMAP and create an app password for the mailbox."
+      }
+    ],
+    "agent_needed": true,
+    "agent_reason": "Needs a mailbox login and a person to turn on IMAP and create an app password.",
+    "untrusted_input": [
+      "mail"
+    ]
   }
 }

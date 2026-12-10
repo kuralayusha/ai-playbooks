@@ -44,4 +44,4 @@ Install the self-check playbook from https://github.com/kuralayusha/ai-playbooks
 
 **Honest limit:** without the heartbeat, a dead server stays silent.
 
-Requirements: Linux server, Python 3.9+, AI Playbooks core 0.1.0+, one configured channel.
+Requirements: Linux server, Python 3.9+, AI Playbooks core 0.4.0+, one configured channel.

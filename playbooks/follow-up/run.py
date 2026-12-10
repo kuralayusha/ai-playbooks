@@ -54,7 +54,7 @@ except ImportError:  # run outside aipb: main() reports it
     ai = mailbox = mailrules = notify = AipbError = None
 
 MAX_ITEMS = 10
-DEFAULTS = {"MAIL_ACCOUNT": "default", "CHANNELS": "", "FOLLOW_DAYS": "3", "INCLUDE_INCOMING": "off",
+DEFAULTS = {"MAIL_ACCOUNT": "default", "FOLLOW_DAYS": "3", "INCLUDE_INCOMING": "off",
             "FOLLOW_LABEL": "follow", "MAX_REMINDERS": "3", "LOOKBACK_DAYS": "45", "DRAFTS": "off"}
 SOURCES = ("sent", "incoming", "label", "manual")
 _T = None
@@ -124,11 +124,20 @@ def _int(cfg: dict, key: str, lo: int, hi: int) -> int:
     return v
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set follow-up ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("follow-up")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(raw: dict, need_channels: bool = True) -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
-    if need_channels and not channels:
-        raise ConfigError("CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    channels = route_channels() if need_channels else []
     on = lambda k: cfg[k].strip().lower() in ("on", "yes", "true", "1")  # noqa: E731
     return {"account": cfg["MAIL_ACCOUNT"].strip() or "default", "channels": channels,
             "days": _int(cfg, "FOLLOW_DAYS", 1, 30), "incoming": on("INCLUDE_INCOMING"),

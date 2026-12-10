@@ -46,7 +46,7 @@ suggest a free external check of this server (any outside uptime service pinging
 Check each one quickly (`curl -sS -o /dev/null -w '%{http_code}\n' <url>`); if one fails right now,
 tell the user before installing, it would alert within minutes.
 
-**Where alerts go (CHANNELS, required).** Run `aipb channel list`.
+**Delivery step (where alerts go; read `<root>/core/skill/references/delivery.md`).** Run `aipb channel list`.
 - If one or more channels are configured, ask which to use (several = comma-separated, e.g.
   `telegram,email`).
 - If none is configured, read `<root>/core/skill/references/channels.md` and set one up with the user
@@ -121,7 +121,6 @@ Write the answers to a file (KEY=VALUE per line, no quotes), e.g. `/tmp/uptime-a
 
 ```
 TARGETS=https://myshop.com,https://api.myshop.com/health
-CHANNELS=telegram
 FAILURES_BEFORE_ALERT=3
 HISTORY=none
 AI_DIAGNOSIS=on
@@ -132,6 +131,7 @@ Then:
 ```
 aipb install <release>/playbooks/uptime --answers /tmp/uptime-answers.env
 rm /tmp/uptime-answers.env
+aipb delivery route set uptime --mode on --channels <the channel(s) from the delivery step>
 aipb run uptime
 aipb status uptime
 ```

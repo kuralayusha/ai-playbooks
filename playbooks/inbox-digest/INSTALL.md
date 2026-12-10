@@ -41,7 +41,7 @@ Test: `<py> inbox --since 1d` (see step 4 for `<py>`); "cannot log in" means a w
 
 ## 3. Ask the questions
 
-**Channel (CHANNELS, required).** `aipb channel list`; recommend the one they read first.
+**Delivery step (channel; read `<root>/core/skill/references/delivery.md`).** `aipb channel list`; recommend the one they read first.
 
 ```
 When should the digest arrive?
@@ -125,12 +125,12 @@ Why A: the list is already enough.   Change it any time by telling me.
 
 Answers file (KEY=VALUE per line, no quotes), e.g. `/tmp/inbox-digest-answers.env`:
 ```
-CHANNELS=telegram
 ACCOUNT=default
 DIGEST_TIMES=08:30
 DIGEST_AI=off
 ```
 Then: `aipb install <release>/playbooks/inbox-digest --answers /tmp/inbox-digest-answers.env`, `rm` the file,
+`aipb delivery route set inbox-digest --mode on --channels <the channel(s) from the delivery step>`,
 `aipb run inbox-digest`, `aipb status inbox-digest`. The first run sends a digest at once (the last 24 hours) with a
 note that the next ones come at the chosen times. Confirm the user got it; read `<root>/playbooks/inbox-digest/logs/run.log`
 (only counts: `digest built: needs= bills= info= noise= shown=`). An empty or noise-only first digest sends nothing:

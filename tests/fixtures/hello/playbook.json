@@ -19,11 +19,6 @@
       "key": "TOKEN",
       "secret": true,
       "required": false
-    },
-    {
-      "key": "CHANNELS",
-      "default": "",
-      "required": false
     }
   ],
   "data": {

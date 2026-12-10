@@ -45,18 +45,45 @@ class Sandbox:
             os.makedirs(d)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("AIPB_")}
         self.env.update(HOME=self.home, AIPB_ROOT=self.root, AIPB_BIN_DIR=self.bindir, AIPB_TEST="1",
-                        PYTHONDONTWRITEBYTECODE="1")
+                        PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=os.path.join(self.root, "core", "lib"))
         if REAL_CRON:
             self.original_crontab = self.crontab()
         else:
             self.env.update(AIPB_CRONTAB=FAKE_CRON, FAKE_CRONTAB_FILE=self.cronfile)
 
     def aipb(self, *args, env=None, check=True):
+        """Run aipb. Test shortcut for installs: a `CHANNELS=a,b` line in the answers file does not go to the
+        playbook (v0.4 removed that setting); it is cut out and, after a successful install, becomes that
+        playbook's delivery route (mode on). Same effect as the delivery step, without a channel check."""
+        route = None
+        if args and args[0] == "install" and "--answers" in args:
+            route = self._take_channels(args[args.index("--answers") + 1])
         e = dict(self.env, **(env or {}))
         r = subprocess.run([sys.executable, AIPB, *args], env=e, capture_output=True, text=True, timeout=60)
         if check and r.returncode != 0:
             raise AssertionError(f"aipb {' '.join(args)} failed rc={r.returncode}\n{r.stdout}\n{r.stderr}")
+        if route and r.returncode == 0:
+            with open(os.path.join(args[1], "playbook.json")) as f:
+                self.set_route(json.load(f)["id"], route)
         return r
+
+    @staticmethod
+    def _take_channels(path):
+        if not os.path.isfile(path):
+            return None
+        lines = open(path).read().splitlines(keepends=True)
+        got = [l.split("=", 1)[1].strip() for l in lines if l.startswith("CHANNELS=")]
+        if got:
+            open(path, "w").write("".join(l for l in lines if not l.startswith("CHANNELS=")))
+        return got[0] if got and got[0] else None
+
+    def set_route(self, pid, channels, mode="on"):
+        """Write a delivery route straight into config/delivery.json (no channel check)."""
+        path = os.path.join(self.root, "config", "delivery.json")
+        d = json.load(open(path)) if os.path.exists(path) else {"schema": 1, "routes": {}, "bundles": {}}
+        d["routes"][pid] = {"mode": mode, "channels": [c for c in channels.split(",") if c], "kind": "alert"}
+        with open(path, "w") as f:
+            json.dump(d, f)
 
     def crontab(self) -> str:
         if REAL_CRON:
@@ -208,10 +235,10 @@ class CoreTests(unittest.TestCase):
         # hello has autonomy_max 0 and no AUTONOMY question, so use server-watch (max 2)
         sw = os.path.join(REPO, "playbooks", "server-watch")
         self.s.aipb("init", "--scope", "user")
-        r = self.s.aipb("install", sw, "--answers", self.s.answers(CHANNELS="ntfy", AUTONOMY="3"), check=False)
+        r = self.s.aipb("install", sw, "--answers", self.s.answers(AUTONOMY="3"), check=False)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("AUTONOMY", r.stderr)
-        r = self.s.aipb("install", sw, "--answers", self.s.answers(CHANNELS="ntfy", AUTONOMY="1"), check=False)
+        r = self.s.aipb("install", sw, "--answers", self.s.answers(AUTONOMY="1"), check=False)
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_orphan_schedule_detected_and_fixed(self):

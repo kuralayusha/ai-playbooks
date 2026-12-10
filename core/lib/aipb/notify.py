@@ -9,7 +9,7 @@ import json
 import os
 import uuid
 
-from . import channels, layout, quiet, style
+from . import channels, events, layout, quiet, style
 
 try:  # optional: a missing or broken AI module must never stop an alert
     from . import translate
@@ -74,15 +74,26 @@ def add(cid: str, answers: dict) -> str:
     return f"Channel {cid} saved. Next: `aipb channel test {cid}`."
 
 
-def remove(cid: str) -> str:
+def remove(cid: str, detach: bool = False) -> str:
+    """Remove a channel. Routes and bundles that send to it are listed first and the removal is refused until the
+    user decides (`detach=True` = take the channel out of all of them; one left without a channel is switched off)."""
+    from . import delivery
     L = _layout()
     channels.get(cid)
+    users = delivery.users_of_channel(L, cid)
+    if users and not detach:
+        raise AipbError(f"{cid} is still used by: {', '.join(users)}.",
+                        "Ask the user: move them to another channel (`aipb delivery route set` / `bundle set`), "
+                        "or remove the channel with --detach (what only used this channel is switched off).")
+    extra = ""
+    if users:
+        extra = " " + "; ".join(delivery.detach_channel(L, cid)) + "."
     gone = False
     for p in _paths(L, cid):
         if os.path.exists(p):
             os.unlink(p)
             gone = True
-    return f"Channel {cid} removed." if gone else f"Channel {cid} was not set up."
+    return (f"Channel {cid} removed." if gone else f"Channel {cid} was not set up.") + extra
 
 
 def _mask(text: str, secrets: list) -> str:
@@ -106,6 +117,10 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
     so one broken channel can't stop the others. During quiet hours (quiet.py) only `critical` (or quiet_ok=True)
     is delivered; the rest is held for the digest and every channel answers "held"."""
     L = _layout()
+    if getattr(channel_ids, "mode", "on") != "on":  # delivery route set to off/ask: the user chose "no push" (§25)
+        _log(L, f"{source or '-'} {severity} not sent (route is {channel_ids.mode})")
+        events.notification("-", "off", source, severity, title, body, link, L)
+        return {"-": "off"}
     if isinstance(channel_ids, str):
         channel_ids = [c.strip() for c in channel_ids.split(",") if c.strip()]
     if not channel_ids:
@@ -115,6 +130,8 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
         if quiet.is_quiet(L):
             if severity != "critical" and not quiet_ok:
                 _hold(L, channel_ids, title, body, severity, link, source)
+                for cid in channel_ids:
+                    events.notification(cid, "held", source, severity, title, body, link, L)
                 return {cid: "held" for cid in channel_ids}
         else:
             _flush_quietly(L)  # first send after quiet hours ended
@@ -138,6 +155,7 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
         except Exception as e:  # a bug in one channel must not hide the alert from the others
             results[cid] = _mask(f"Unexpected error: {e.__class__.__name__}: {e}", secrets)
         _log(L, f"{source or '-'} {severity} {cid}: {'ok' if results[cid] == 'ok' else 'FAILED ' + results[cid]}")
+        events.notification(cid, results[cid], source, severity, msg.title, msg.body, link, L)
     return results
 
 
@@ -149,11 +167,12 @@ def is_held(result) -> bool:
 
 def delivered(result) -> bool:
     """True when the message is the user's business now: at least one channel answered "ok", or it was "held"
-    (accepted; it arrives in the digest after quiet hours). A playbook that retries on failure must use this:
+    (accepted; it arrives in the digest after quiet hours), or the route is off ("off": the user chose no push; nothing
+    to retry). A playbook that retries on failure must use this:
     retrying a held message would only hold it again, every run. Use `== "ok"` only when it matters that the
     text really reached a person now (e.g. a channel test)."""
     vals = list(result.values()) if isinstance(result, dict) else []
-    return any(v == "ok" for v in vals) or is_held(result)
+    return any(v == "ok" for v in vals) or is_held(result) or (bool(vals) and all(v == "off" for v in vals))
 
 
 def test(cid: str) -> str:

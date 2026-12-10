@@ -41,4 +41,4 @@ Install the uptime playbook from https://github.com/kuralayusha/ai-playbooks
 **Honest limit:** a server cannot report its own death. If the machine running this goes offline, no
 alert can come from it. Add an external check that watches this server from the outside if that matters.
 
-Requirements: Linux server, Python 3.9+, AI Playbooks core 0.1.0+. Claude Code only for the AI diagnosis.
+Requirements: Linux server, Python 3.9+, AI Playbooks core 0.5.0+. Claude Code only for the AI diagnosis.

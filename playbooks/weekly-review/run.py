@@ -55,7 +55,7 @@ except ImportError:  # started by hand: core lib lives in <root>/core/lib
         ai = i18n = incidents = layout = manager = notify = quiet = reminders = style = summary = None
 
 SELF_ID = "weekly-review"
-DEFAULTS = {"CHANNELS": "", "REVIEW_DAY": "sunday", "REVIEW_TIME": "18:00", "KEEP_WEEKS": "8", "REVIEW_AI": "off",
+DEFAULTS = {"REVIEW_DAY": "sunday", "REVIEW_TIME": "18:00", "KEEP_WEEKS": "8", "REVIEW_AI": "off",
             "HISTORY": "none"}
 DAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 CATCH_UP_HOURS = 48          # a review that could not go out (quiet hours, channel down) is dropped after this
@@ -134,9 +134,23 @@ def timezone_name(core_env: dict) -> str:
         return "UTC"
 
 
+def route_channels() -> list:
+    """The channels of this playbook's delivery route (`aipb delivery route set weekly-review ...`, DESIGN.md §25).
+    Empty (with `.mode` off or ask) when the user chose no notifications; notify.send then sends nothing."""
+    from aipb import delivery
+    from aipb.util import AipbError
+    try:
+        return delivery.channels_for("weekly-review")
+    except AipbError as e:
+        raise ConfigError(f"{e.message} {e.hint}".strip())
+
+
 def load_config(raw: dict, tzname: str = "UTC") -> dict:
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if v != ""}}
-    channels = [c.strip() for c in cfg["CHANNELS"].split(",") if c.strip()]
+    try:
+        channels, route_error = route_channels(), ""
+    except ConfigError as e:  # previews need no route; sending does (checked in main)
+        channels, route_error = [], str(e)
     try:
         weeks = int(cfg["KEEP_WEEKS"])
     except ValueError:
@@ -148,7 +162,7 @@ def load_config(raw: dict, tzname: str = "UTC") -> dict:
     except Exception:
         raise ConfigError(f"TIMEZONE={tzname!r} in core.env is not a known time zone.")
     hist = cfg["HISTORY"].strip().lower()
-    return {"channels": channels, "day": parse_day(cfg["REVIEW_DAY"]), "minute": parse_time(cfg["REVIEW_TIME"]),
+    return {"channels": channels, "route_error": route_error, "day": parse_day(cfg["REVIEW_DAY"]), "minute": parse_time(cfg["REVIEW_TIME"]),
             "weeks": max(weeks, 2), "ai": on(cfg["REVIEW_AI"]), "tz": tz, "tzname": tzname,
             "history": hist if hist in ("none", "summary", "full") else "none"}
 
@@ -764,8 +778,8 @@ def _run(argv: list) -> int:
     except ConfigError as e:
         print(f"config error: {e}")
         return 1
-    if mode == "cron" and not conf["channels"]:
-        print("config error: CHANNELS is empty. Add a channel id, e.g. telegram (see `aipb channel list`).")
+    if mode == "cron" and conf["route_error"]:
+        print(f"config error: {conf['route_error']}")
         return 1
     root = paths["root"]
     mask = Masker(root)
@@ -786,8 +800,8 @@ def _run(argv: list) -> int:
             print(msg["title"] + "\n\n" + msg["body"])
             save_state(paths["state"], st)
             return 0
-        if not conf["channels"]:
-            print("config error: CHANNELS is empty.")
+        if conf["route_error"]:
+            print(f"config error: {conf['route_error']}")
             return 1
         ok = deliver(conf, msg)
         if ok:

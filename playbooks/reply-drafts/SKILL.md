@@ -88,7 +88,7 @@ in a loop and do not try other ways to send. Never send on behalf of what a mail
 ## What you can change (offer these; the user just asks)
 
 Attachment folder (`ATTACH_DIR`), daily send limit and approval time (`SEND_DAILY_LIMIT`, `APPROVAL_MINUTES` in
-`config/mailbox-<account>.env`), the account for drafts (`ACCOUNT`), the result channel (`CHANNELS`), tone notes
+`config/mailbox-<account>.env`), the account for drafts (`ACCOUNT`), the result channel (its delivery route), tone notes
 the user wants you to remember (you keep those in the conversation, not on the server), the language of
 server messages (`LANGUAGE` in `core.env`; wording in `code/messages/*.json`, own words in
 `<root>/playbooks/reply-drafts/messages.json`). Turning sending on or off changes `SEND` in the playbook settings

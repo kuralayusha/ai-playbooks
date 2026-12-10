@@ -37,7 +37,7 @@ Changing a page's care/hint silently restarts its snapshot (no message).
 
 | Key | Default | Meaning |
 |---|---|---|
-| PAGES, CHANNELS | - | required; channel ids from `aipb channel list` |
+| PAGES | - | required |
 | CHECK_EVERY | 6h | interval for pages without their own |
 | COOLDOWN | 6h | quiet time per page after a message; later changes are told if the page still differs; `0` = none |
 | FAILS_BEFORE_ALERT | 3 | failed visits in a row before "Cannot open" (retried every ~30 min, cron permitting) |

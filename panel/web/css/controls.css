@@ -1,0 +1,12 @@
+/* Stage 3 controls. Colours come from tokens.css only. */
+.pause-ctl { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.stack { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; }
+dialog.reauth { border: 3px solid var(--fg); border-radius: var(--radius); background: var(--bg); color: var(--fg); padding: 1.25rem; max-width: min(28rem, calc(100vw - 2rem)); }
+dialog.reauth::backdrop { background: var(--fg); opacity: 0.6; }
+.sch-form .sch-preview { margin-bottom: 1rem; }
+.sch-form h3 { margin-top: 0.5rem; }
+.note ul.plain li, .field-error ul.plain li { border-bottom: 0; padding: 0.2rem 0; }
+.note .row, .field-error .row { margin-top: 0.4rem; }
+input[type="time"], input[type="number"] { font: inherit; color: var(--fg); min-height: var(--target); padding: 0.4rem 0.6rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); max-width: 100%; }
+input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--fg); }
+.choice input[type="checkbox"] { flex: none; }

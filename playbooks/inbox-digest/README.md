@@ -44,4 +44,4 @@ Needs a Gmail (or other IMAP) app password: guide `core/guides/gmail-imap.md`.
 **Honest limits:** classes are guesses from headers; a real person you never wrote to is "other", and a bill
 that does not look like one is missed. The preview and your rules are how you tune it.
 
-Requirements: Linux server, Python 3.9+ with time zone data, AI Playbooks core 0.1.0+, one configured channel.
+Requirements: Linux server, Python 3.9+ with time zone data, AI Playbooks core 0.5.0+, one configured channel.

@@ -920,7 +920,7 @@ class Problems(Base):
         for kv, needle in ((dict(REPOS="nonsense"), "REPOS"), (dict(FIX_REPOS="acme/other"), "not in REPOS"),
                            (dict(REPOS="acme/shop@bad..branch"), "branch"), (dict(MAX_FIXES_PER_DAY="99"), "MAX_FIXES_PER_DAY"),
                            (dict(PROTECTED_PATHS="/etc/*"), "PROTECTED_PATHS"), (dict(AI_EXPLAIN="maybe"), "AI_EXPLAIN"),
-                           (dict(CHANNELS=""), "CHANNELS"), (dict(REPOS="acme/shop,ACME/shop"), "twice")):
+                           (dict(REPOS="acme/shop,ACME/shop"), "twice")):
             self.configure(**kv)
             with self.assertRaises(ct.ConfigError) as cm:
                 ct.load_config({**ct.read_env(os.environ["AIPB_CONFIG"]), "GITHUB_TOKEN": TOKEN})
@@ -1135,6 +1135,21 @@ class EndToEndPhone(unittest.TestCase):
         self.s.aipb("run", "ci-triage")
         self.assertEqual(self.gh.writes(), [])
         self.assertEqual(len(self.texts()), 2)
+
+
+# v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run
+# the playbook through `aipb run` set a real route instead (Sandbox.set_route / the CHANNELS install shortcut).
+from route import use_route  # noqa: E402
+
+_ROUTE = use_route("ntfy")
+
+
+def setUpModule():
+    _ROUTE.start()
+
+
+def tearDownModule():
+    _ROUTE.stop()
 
 
 if __name__ == "__main__":

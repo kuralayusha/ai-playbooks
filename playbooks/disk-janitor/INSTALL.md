@@ -42,7 +42,7 @@ is on the fixed list, the real cause (a growing database, backups) is shown to y
 
 ## 3. Ask the questions
 
-**Where messages go (CHANNELS, required).** `<aipb> channel list`; if none, set one up first (manager skill,
+**Delivery step (where messages go; read `<root>/core/skill/references/delivery.md`).** `<aipb> channel list`; if none, set one up first (manager skill,
 `references/channels.md`). Recommend telegram (needed for buttons) plus email.
 Say it plainly: every message goes to EVERY channel the user selects, but the Approve and Later buttons exist only in
 Telegram. What happens in each case:
@@ -120,7 +120,6 @@ choose or run anything. If it fails, the plan is sent without it. If on, run `<a
 Write the answers (KEY=VALUE per line, no quotes), e.g. `/tmp/disk-janitor-answers.env`:
 
 ```
-CHANNELS=telegram,email
 DISK_START=80
 ACTIONS_ALLOWED=journal-vacuum,apt-clean,old-logs
 AI_EXPLAIN=on
@@ -129,6 +128,7 @@ AI_EXPLAIN=on
 ```
 <aipb> install <rel>/playbooks/disk-janitor --answers /tmp/disk-janitor-answers.env
 rm /tmp/disk-janitor-answers.env
+aipb delivery route set disk-janitor --mode on --channels <the channel(s) from the delivery step>
 <aipb> run disk-janitor
 <aipb> status disk-janitor
 ```

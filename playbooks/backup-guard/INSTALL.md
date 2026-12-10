@@ -96,7 +96,7 @@ Full example: `site|/var/backups/site-*.tar.gz|tar|26|50;db|/var/backups/db/*.du
 Check every entry yourself before installing: `ls -l <pattern>` shows what matches and the newest one; do a
 dry run of the open test on it (run step 6 once). Names must be unique; a path may not contain `..`, `|` or `;`.
 
-**Where alerts go (CHANNELS, required).** `<aipb> channel list`; if none, set one up (manager skill,
+**Delivery step (where alerts go; read `<root>/core/skill/references/delivery.md`).** `<aipb> channel list`; if none, set one up (manager skill,
 `references/channels.md`). Recommend a phone push channel.
 Every message goes to EVERY channel the user selects here, so choose only the ones they will actually read.
 
@@ -141,7 +141,6 @@ Write the answers (KEY=VALUE per line, no quotes), e.g. `/tmp/backup-guard-answe
 
 ```
 BACKUPS=site|/var/backups/site-*.tar.gz|tar|26|50;db|/var/backups/db/*.dump|pg_dump|26|5
-CHANNELS=telegram
 OPEN_TEST_DAY=sunday
 WEEKLY_OK=on
 MAX_TEST_MB=2048
@@ -152,6 +151,7 @@ HISTORY=none
 ```
 <aipb> install <rel>/playbooks/backup-guard --answers /tmp/backup-guard-answers.env
 rm /tmp/backup-guard-answers.env
+aipb delivery route set backup-guard --mode on --channels <the channel(s) from the delivery step>
 <aipb> run backup-guard
 <aipb> status backup-guard
 ```

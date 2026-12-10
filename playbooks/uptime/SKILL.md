@@ -30,8 +30,7 @@ of their public addresses from outside (any hosted uptime service), or a heartbe
 user asks what is possible, or seems unsure, offer 3-4 of them; they are all done by editing `config.env`
 (threshold, addresses, EXPECT_STATUS, KEYWORD, reminders, pause) except the ones marked "custom code" (e.g.
 another check interval, a morning summary): those are a small, honest change to `run.py` or the schedule; say
-so, make it, and it is marked as customized and kept across updates. Every message goes to every channel in
-CHANNELS; there is no per-severity routing (core quiet hours hold only non-critical messages).
+so, make it, and it is marked as customized and kept across updates. Every message goes to every channel of the delivery route (`aipb delivery show`); there is no per-severity routing (core quiet hours hold only non-critical messages).
 
 ## Files
 
@@ -51,7 +50,7 @@ CHANNELS; there is no per-severity routing (core quiet hours hold only non-criti
 | Key | Default | Meaning |
 |---|---|---|
 | TARGETS | — | comma-separated addresses; `https://` added if missing; max 50 |
-| CHANNELS | — | comma-separated channel ids (`aipb channel list`) |
+| (channels, whether, when) | - | not a setting: `aipb delivery route set uptime --mode on|ask|off --channels <ids>` (`references/delivery.md`) |
 | FAILURES_BEFORE_ALERT | 3 | failed checks in a row before DOWN (~minutes) |
 | TIMEOUT_SECONDS | 10 | wait per check, 1-30 |
 | EXPECT_STATUS | 200-399 | HTTP codes that count as working, e.g. `200,204` or `200-299,401` |
@@ -106,7 +105,7 @@ questions like "how often was it down this week" or "average response time" from
 - `aipb status uptime`: last run time and rc. No recent run → `aipb doctor` (schedule missing?).
 - rc=2 → delivery failed: read `<root>/logs/notify.log`, then `aipb channel test <id>`.
 - `incidents.json` has an entry with `announced: false` → the down message was not delivered yet; it retries every minute.
-- PAUSED_UNTIL set? CHANNELS still matches a configured channel?
+- PAUSED_UNTIL set? Does `aipb delivery show` list a channel that is still configured (`aipb channel list`)?
 
 ## AI diagnosis
 

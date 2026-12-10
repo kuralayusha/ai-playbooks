@@ -33,7 +33,7 @@ their incident. Skipped mounts: tmpfs, overlay, squashfs, proc/sys/dev/run, dock
 user asks what is possible, offer 3-4 of them. They are done by editing `config.env` (thresholds, SERVICES,
 RESTART_ALLOW, AUTONOMY, SUSTAIN_CHECKS, IGNORE_MOUNTS, IGNORE_UNITS) except the ones marked "custom code" (another
 interval, a daily summary): those are a small, honest change to `run.py` or the schedule; say so, make it, and
-it is marked as customized and kept across updates. Every message goes to every channel in CHANNELS; there is no
+it is marked as customized and kept across updates. Every message goes to every channel of the playbook's delivery route (`aipb delivery show`); there is no
 per-severity routing (core quiet hours hold only non-critical messages).
 
 **IGNORE_UNITS** (comma list, e.g. `cloud-init.service`; `cloud-init` also matches) hides units that were already
@@ -54,7 +54,7 @@ unit count in the log; ask to remove one from the list and it alerts again.
 
 | Key | Default | Meaning |
 |---|---|---|
-| CHANNELS | - | channel ids (`aipb channel list`) |
+| (channels, whether, when) | - | not a setting: `aipb delivery route set server-watch --mode on|ask|off --channels <ids>` (`references/delivery.md`) |
 | DISK_WARN / DISK_CRIT | 85 / 95 | percent used (also inodes) |
 | MEM_WARN | 10 | alert when available memory is below this percent |
 | LOAD_WARN | 2.0 | 5-min load average per core |

@@ -13,7 +13,8 @@ remove, change or report something. Speak the user's language, plain words, shor
    Empty `pitch`/`customize`: use `summary`.
 2. Explain how to use the assistant: "Just say '<Name>, ...' in any Claude Code session on this computer.
    Tell me what you want in your own words. Anything I set up can be changed by asking: times, wording,
-   where messages arrive, how often, language, quiet hours."
+   where messages arrive, how often, whether several reports come in one message or separately, language,
+   quiet hours. I can also keep a day log and notes for you." (Delivery changes: references/delivery.md.)
 3. Say how to **update**, **remove** and **give feedback** (below), one line each.
 4. Offer the next step: "Want me to add one of these?"
 
@@ -26,7 +27,9 @@ remove, change or report something. Speak the user's language, plain words, shor
    (`sha256sum -c SHA256SUMS`; stop on mismatch), extract. Then `aipb update-core <rel>/core`, and for each
    installed playbook `aipb update <rel>/playbooks/<id>` (the user's settings and your name are kept; a
    failed update restores the old version). Finish with `aipb doctor`; delete the temp folder.
-4. Other than this, never update on your own.
+4. Before the pre-1.0 releases the release notes say when a playbook has to be reinstalled (for example v0.4 moved
+   the channel choice into the delivery step). Say so plainly and offer it; do not do it unasked.
+5. Other than this, never update on your own.
 
 ## Remove
 

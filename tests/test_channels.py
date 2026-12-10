@@ -155,7 +155,8 @@ class ChannelTests(unittest.TestCase):
 
     def test_playbook_can_notify(self):
         self.add("telegram", BOT_TOKEN="good-token", CHAT_ID="4242")
-        self.s.aipb("install", HELLO, "--answers", self.s.answers(CHANNELS="telegram", GREETING="selam"))
+        self.s.aipb("install", HELLO, "--answers", self.s.answers(GREETING="selam"))
+        self.s.aipb("delivery", "route", "set", "hello", "--mode", "on", "--channels", "telegram")
         self.s.aipb("run", "hello")
         text = self.http.requests[-1]["json"]["text"]
         self.assertIn("Hello says selam", text)
