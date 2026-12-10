@@ -157,12 +157,19 @@ def _pidinfo(L: Layout):
             pid, port = (int(x) for x in f.read().split()[:2])
     except (OSError, ValueError):
         return None
-    try:
-        with open(f"/proc/{pid}/cmdline", "rb") as f:
-            cmd = f.read().decode(errors="replace")
-    except OSError:
-        return None
+    cmd = _cmdline(pid)
     return (pid, port) if "main.py" in cmd and "serve" in cmd else None
+
+
+def _cmdline(pid: int) -> str:
+    """The command line of a running process, "" if there is none. macOS has no /proc, so ask `ps` there."""
+    try:
+        if os.path.isdir("/proc/self"):
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                return f.read().decode(errors="replace")
+        return subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def _probe(port: int) -> dict | None:

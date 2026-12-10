@@ -146,7 +146,7 @@ class RecordTests(EventsBase):
         self.assertIn("f.pdf", raw)
 
     def test_record_never_raises(self):
-        self.assertFalse(events.record("notification", "x", L=Layout("/nonexistent/root"), title="t"))
+        self.assertFalse(events.record("notification", "x", L=Layout(os.devnull + "/root"), title="t"))
         self.assertFalse(events.record("bogus", "x", L=Layout(self.s.root)))
 
     def test_long_values_are_capped(self):

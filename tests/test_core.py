@@ -5,6 +5,7 @@ Set AIPB_TEST_REAL_CRON=1 (CI containers) to use the real crontab instead of the
 import datetime
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -33,6 +34,16 @@ def write(p, text):
         f.write(text)
 
 
+def drop_dead_sandboxes(crontab: str) -> str:
+    """The real crontab is shared by every test: drop lines that belong to a sandbox that no longer exists."""
+    keep = []
+    for line in crontab.splitlines(True):
+        m = re.search(r"[^\s=:'\"]*/aipb-test-[A-Za-z0-9_]+", line)
+        if not m or os.path.isdir(m.group(0)):
+            keep.append(line)
+    return "".join(keep)
+
+
 class Sandbox:
     def __init__(self):
         self.dir = tempfile.mkdtemp(prefix="aipb-test-")
@@ -47,7 +58,8 @@ class Sandbox:
         self.env.update(HOME=self.home, AIPB_ROOT=self.root, AIPB_BIN_DIR=self.bindir, AIPB_TEST="1",
                         PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=os.path.join(self.root, "core", "lib"))
         if REAL_CRON:
-            self.original_crontab = self.crontab()
+            self.original_crontab = drop_dead_sandboxes(self.crontab())
+            self._write_real_crontab(self.original_crontab)
         else:
             self.env.update(AIPB_CRONTAB=FAKE_CRON, FAKE_CRONTAB_FILE=self.cronfile)
 
@@ -122,12 +134,16 @@ class Sandbox:
         return self.answers_file
 
     def cleanup(self):
-        if REAL_CRON:
-            if self.original_crontab:
-                subprocess.run(["crontab", "-"], input=self.original_crontab, text=True, check=True)
-            else:
-                subprocess.run(["crontab", "-r"], capture_output=True)
         shutil.rmtree(self.dir, ignore_errors=True)
+        if REAL_CRON:  # after the folder is gone, so no line of this sandbox survives
+            self._write_real_crontab(drop_dead_sandboxes(self.original_crontab))
+
+    @staticmethod
+    def _write_real_crontab(text: str):
+        if text.strip():
+            subprocess.run(["crontab", "-"], input=text, text=True, check=True)
+        else:
+            subprocess.run(["crontab", "-r"], capture_output=True)
 
 
 class CoreTests(unittest.TestCase):
