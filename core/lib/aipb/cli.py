@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-from . import ai, approvals, catalog, channels, cli_delivery, cli_panel, kb, manager, naming, notify, preflight, reminders, support, update
+from . import ai, approvals, catalog, channels, cli_delivery, kb, manager, naming, notify, preflight, reminders, support, update
 from . import style
 from .util import AipbError, read_env
 
@@ -118,8 +118,47 @@ def build() -> argparse.ArgumentParser:
     _export_parser(sub)
     _style_parser(sub)
     cli_delivery.parsers(sub)
-    cli_panel.parsers(sub)
+    _schedule_parsers(sub)
     return ap
+
+
+def _schedule_parsers(sub) -> None:
+    sub.add_parser("pause", help="stop a playbook from running until you resume it").add_argument("id")
+    sub.add_parser("resume", help="let a paused playbook run again").add_argument("id")
+    p = sub.add_parser("schedule", help="when a playbook runs: show | set <id> \"<cron>\" | set <id> --reset")
+    p.add_argument("action", choices=("show", "set"))
+    p.add_argument("id")
+    p.add_argument("cron", nargs="?", help='5 fields, e.g. "30 8 * * 1-5"')
+    p.add_argument("--reset", action="store_true", help="go back to the playbook's own schedule")
+    p.add_argument("--json", action="store_true")
+
+
+def _schedule(a) -> int:
+    L = manager.require_root()
+    t = style.messages(L)
+    if a.action == "set":
+        if a.reset == bool(a.cron):
+            raise AipbError("Give a schedule or --reset.", 'Example: aipb schedule set uptime "*/5 * * * *"')
+        msg, warns = manager.schedule_set(a.id, a.cron, a.reset)
+        print(msg)
+        for w in warns:
+            print(f"note: {w}")
+        return 0
+    info = manager.schedule_info(L, a.id)
+    if a.json:
+        _print_json(info)
+        return 0
+    if not info["cron"]:
+        print(t("schedule.none", id=a.id))
+        return 0
+    print(t("schedule.show", id=a.id, cron=info["cron"], source=t("schedule.source." + info["source"])))
+    if info["source"] == "override":
+        print(t("schedule.default", cron=info["default_cron"]))
+    if info["paused"]:
+        print(t("schedule.paused"))
+    if info["next_runs"]:
+        print(t("schedule.next", times=", ".join(x.replace("T", " ") for x in info["next_runs"]), tz=info["timezone"]))
+    return 0
 
 
 def _channel(a) -> int:
@@ -173,7 +212,14 @@ def _kb(a) -> int:
 
 
 def main(argv=None) -> int:
-    a = build().parse_args(argv)
+    parser = build()
+    a, extra = parser.parse_known_args(argv)
+    if extra and a.cmd == "secret":  # never repeat what was typed: it is most likely the secret itself
+        print("error: do not type the secret on the command line. Run `aipb secret set <name> <KEY>` and paste it "
+              "when asked.\nIf you just typed it into a chat, make a new password afterwards.", file=sys.stderr)
+        return 2
+    if extra:
+        parser.error("unrecognized arguments: " + " ".join(extra))
     try:
         if a.cmd == "version":
             print(manager.core_version())
@@ -239,8 +285,10 @@ def main(argv=None) -> int:
             return 0 if res["status"] != "failed" else 5
         elif a.cmd in cli_delivery.COMMANDS:
             return cli_delivery.handle(a)
-        elif a.cmd in cli_panel.COMMANDS:
-            return cli_panel.handle(a)
+        elif a.cmd in ("pause", "resume"):
+            print(manager.set_paused(a.id, a.cmd == "pause"))
+        elif a.cmd == "schedule":
+            return _schedule(a)
         elif a.cmd in STYLE_CMDS:
             return _style_cmd(a)
         elif a.cmd == "remind":

@@ -70,6 +70,7 @@ have produced, without installing anything or writing any state:
 
 ```
 AIPB_ROOT=<root> PYTHONPATH=<root>/core/lib AIPB_CONFIG=/tmp/follow-up-answers.env \
+  AIPB_PLAYBOOK_DIR=<release>/playbooks/follow-up \
   python3 <release>/playbooks/follow-up/run.py preview --days 30
 ```
 

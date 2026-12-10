@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import tarfile
@@ -75,7 +74,7 @@ class ReleaseTests(unittest.TestCase):
     def test_checksum_file_matches(self):
         with open(os.path.join(self.out, "SHA256SUMS")) as f:
             lines = f.read().splitlines()
-        self.assertEqual([l.split("  ")[1] for l in lines], [os.path.basename(self.tarball), f"panel-{self.tag}.tar.gz"])
+        self.assertEqual([l.split("  ")[1] for l in lines], [os.path.basename(self.tarball)])
         for line in lines:
             digest, name = line.split("  ")
             with open(os.path.join(self.out, name), "rb") as f:
@@ -97,47 +96,6 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotEqual(self.release("latest", out=out).returncode, 0)
 
     # --- installing from the released copy -----------------------------------------------------
-
-    def test_panel_installs_from_its_own_tarball(self):
-        """The panel asset holds only the panel, and a core installed from the release can install it (loopback only)."""
-        with tarfile.open(os.path.join(self.out, f"panel-{self.tag}.tar.gz")) as t:
-            rel = [n for n in t.getnames() if n != f"panel-{self.tag}"]
-            self.assertIn(f"panel-{self.tag}/panel/server/main.py", rel)
-            self.assertIn(f"panel-{self.tag}/panel/web/index.html", rel)
-            self.assertIn(f"panel-{self.tag}/panel/NOTICE", rel)
-            self.assertTrue(all(n.startswith(f"panel-{self.tag}/panel") for n in rel), rel[:5])
-            self.assertFalse([n for n in rel if "/panel/tests" in n])
-        with tarfile.open(self.tarball) as t:
-            self.assertFalse([n for n in t.getnames() if "/panel/tests" in n])
-        s = Sandbox()
-        s.env["AIPB_SYSTEMCTL"] = "/nonexistent"
-        extract = tempfile.mkdtemp(prefix="aipb-extract-")
-        try:
-            for path in (self.tarball, os.path.join(self.out, f"panel-{self.tag}.tar.gz")):
-                with tarfile.open(path) as t:
-                    t.extractall(extract, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
-
-            def aipb(binary, *args):
-                r = subprocess.run([sys.executable, binary, *args], env=s.env, capture_output=True, text=True, timeout=90)
-                self.assertEqual(r.returncode, 0, f"aipb {' '.join(args)}\n{r.stdout}\n{r.stderr}")
-                return r
-
-            aipb(os.path.join(extract, f"ai-playbooks-{self.tag}", "core", "bin", "aipb"), "init", "--scope", "user")
-            installed = os.path.join(s.root, "core", "bin", "aipb")
-            with socket.socket() as sock:
-                sock.bind(("127.0.0.1", 0))
-                port = sock.getsockname()[1]
-            try:
-                aipb(installed, "panel", "install", "--from", os.path.join(extract, f"panel-{self.tag}"), "--port", str(port))
-                shutil.rmtree(extract)
-                self.assertTrue(json.loads(aipb(installed, "panel", "status", "--json").stdout)["running"])
-                for name in ("core/INSTALL-PANEL.md", "core/guides/panel-tailscale.md", "core/skill/references/panel.md"):
-                    self.assertTrue(os.path.isfile(os.path.join(s.root, name)), name)
-            finally:
-                aipb(installed, "uninstall", "--all", "--data", "delete")
-        finally:
-            shutil.rmtree(extract, ignore_errors=True)
-            s.cleanup()
 
     def test_install_from_extracted_release(self):
         s = Sandbox()

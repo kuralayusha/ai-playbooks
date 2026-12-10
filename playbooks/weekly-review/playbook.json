@@ -3,7 +3,6 @@
   "name": "Weekly review",
   "version": "0.3.0",
   "core_min": "0.5.0",
-  "requires": {"channels": {"min": 1}, "agent_needed": false},
   "description": "One message a week (Sunday evening by default): which incidents opened and closed, how long they lasted and what the alerts said about the cause, what each playbook caught, what ends in the next 30 days, what is open now and a short list of things to look at. It also lets your agent answer history questions such as \"why did the site go down 3 times last month?\" from the incidents it has seen. Optional AI-written short read; the facts always come from code.",
   "pitch": "A script that watches the other playbooks' incident records and, once a week, sends one message with what went wrong, how long it lasted, what is still open and what is about to run out. It also keeps a small rolling record so your agent can answer \"what happened last month?\". It fixes nothing.",
   "customize": [
@@ -63,116 +62,5 @@
   },
   "delivery": {
     "kind": "report"
-  },
-  "panel": {
-    "version": 1,
-    "summary": {"from": "summary.json"},
-    "widgets": [
-      {
-        "type": "status",
-        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
-        "source": {"summary": {}},
-        "field": "status"
-      },
-      {
-        "type": "table",
-        "title": {"en": "Weeks reviewed", "tr": "İncelenen haftalar", "de": "Ausgewertete Wochen", "es": "Semanas revisadas"},
-        "span": 2,
-        "source": {"state": "state.json", "path": "$.weeks[*]"},
-        "sort": {"key": "sent", "order": "desc"},
-        "columns": [
-          {
-            "key": "sent",
-            "label": {"en": "Sent", "tr": "Gönderildi", "de": "Gesendet", "es": "Enviado"},
-            "format": "time"
-          },
-          {
-            "key": "opened",
-            "label": {"en": "Opened incidents", "tr": "Açılan", "de": "Geöffnet", "es": "Abiertos"},
-            "format": "number",
-            "align": "end"
-          },
-          {
-            "key": "closed",
-            "label": {"en": "Closed incidents", "tr": "Kapanan", "de": "Geschlossen", "es": "Cerrados"},
-            "format": "number",
-            "align": "end"
-          },
-          {
-            "key": "open_now",
-            "label": {"en": "Still open", "tr": "Hâlâ açık", "de": "Noch offen", "es": "Aún abiertos"},
-            "format": "number",
-            "align": "end"
-          },
-          {
-            "key": "total_s",
-            "label": {
-              "en": "Time in incidents",
-              "tr": "Olayda geçen süre",
-              "de": "Zeit in Vorfällen",
-              "es": "Tiempo en incidentes"
-            },
-            "format": "duration",
-            "align": "end"
-          }
-        ],
-        "empty": {
-          "en": "No review has been sent yet.",
-          "tr": "Henüz haftalık değerlendirme gönderilmedi.",
-          "de": "Noch keine Auswertung gesendet.",
-          "es": "Aún no se ha enviado ninguna revisión."
-        }
-      },
-      {
-        "type": "table",
-        "title": {"en": "Incidents it saw", "tr": "Gördüğü olaylar", "de": "Gesehene Vorfälle", "es": "Incidentes vistos"},
-        "span": 2,
-        "source": {"state": "state.json", "path": "$.events[*]"},
-        "sort": {"key": "opened", "order": "desc"},
-        "columns": [
-          {"key": "pid", "label": {"en": "Playbook", "tr": "Playbook", "de": "Playbook", "es": "Playbook"}},
-          {"key": "title", "label": {"en": "What", "tr": "Ne", "de": "Was", "es": "Qué"}},
-          {"key": "sev", "label": {"en": "Severity", "tr": "Önem", "de": "Schwere", "es": "Gravedad"}},
-          {
-            "key": "opened",
-            "label": {"en": "Opened", "tr": "Açıldı", "de": "Geöffnet", "es": "Abierto"},
-            "format": "relative_time"
-          },
-          {
-            "key": "closed",
-            "label": {"en": "Closed", "tr": "Kapandı", "de": "Erledigt", "es": "Cerrada"},
-            "format": "relative_time"
-          }
-        ],
-        "empty": {
-          "en": "No incidents so far.",
-          "tr": "Şimdiye kadar olay yok.",
-          "de": "Bisher keine Vorfälle.",
-          "es": "Sin incidentes por ahora."
-        }
-      },
-      {
-        "type": "events",
-        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
-        "span": 2,
-        "source": {"events": {"kind": ["notification"], "limit": 10}},
-        "empty": {
-          "en": "No messages yet.",
-          "tr": "Henüz mesaj yok.",
-          "de": "Noch keine Nachrichten.",
-          "es": "Aún no hay mensajes."
-        }
-      },
-      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
-    ],
-    "settings": ["REVIEW_DAY", "REVIEW_TIME", "KEEP_WEEKS", "REVIEW_AI"],
-    "actions": [
-      {
-        "id": "run-now",
-        "label": {"en": "Run now", "tr": "Şimdi çalıştır", "de": "Jetzt ausführen", "es": "Ejecutar ahora"},
-        "run": "aipb run {playbook}",
-        "confirm": true
-      }
-    ]
   }
 }

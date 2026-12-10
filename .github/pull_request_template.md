@@ -16,6 +16,5 @@
 - [ ] Questions use plain words with an example for each option
 - [ ] Human steps have a guide with direct links and a "last verified" date
 - [ ] SKILL.md ≤ 150 lines, INSTALL.md ≤ 200 lines
-- [ ] If the playbook has a `panel` block: `aipb panel check` passes, no secret keys in sources or `config` (see PANEL.md)
 - [ ] If AI helped write this: I ran the tests and I understand every line
 - [ ] Commits are signed off (`git commit -s`)

@@ -93,6 +93,8 @@ For A follow `<root>/core/skill/references/delivery.md` (which channel? at what 
 parts such as the server status or your reminders?), e.g.
 `aipb delivery bundle set morning --title "Morning" --channels telegram --times 08:00 --members diary:yesterday`
 and show `aipb delivery bundle preview morning`. Ask only; do not set a channel up without a yes.
+The daily brief (`daily-brief`) sends its own message and cannot take extra parts: never offer to add the diary to
+it. If it is installed, say that the diary summary arrives as a second message.
 
 Check: `aipb doctor`; read `<root>/playbooks/diary/logs/run.log` on trouble (rc=1 = the log cannot be read;
 rc=2 = entries from other tools are queued and could not be written yet).

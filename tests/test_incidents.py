@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "helpers"))
@@ -37,6 +38,10 @@ class IncidentUnit(unittest.TestCase):
         self.dir = tempfile.mkdtemp(prefix="inc-test-")
         self.path = os.path.join(self.dir, "incidents.json")
         self.tx = Sender()
+        # never read a real install on the machine running the tests (its language would change the texts)
+        env = mock.patch.dict(os.environ, {"AIPB_ROOT": os.path.join(self.dir, "no-install")})
+        env.start()
+        self.addCleanup(env.stop)
 
     def tearDown(self):
         import shutil

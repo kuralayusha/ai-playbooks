@@ -21,7 +21,6 @@ jobs:
         run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git openssl
       - uses: actions/checkout@v5
       - run: python3 -m unittest discover -s tests -v
-      - run: python3 -m unittest discover -s panel/tests -t panel/tests
 
   release:
     needs: test
@@ -39,5 +38,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            "dist/ai-playbooks-$GITHUB_REF_NAME.tar.gz" "dist/panel-$GITHUB_REF_NAME.tar.gz" dist/SHA256SUMS \
+            "dist/ai-playbooks-$GITHUB_REF_NAME.tar.gz" dist/SHA256SUMS \
             --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

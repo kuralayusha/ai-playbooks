@@ -86,6 +86,17 @@ class Channel:
         raise NotImplementedError
 
 
+def _smtp_login(s, user: str, password: str) -> None:
+    """One PLAIN attempt when the server offers it. `login()` would try the next mechanism after a refusal, and Gmail
+    answers that by dropping the connection, which hides the "wrong password" reply."""
+    s.ehlo_or_helo_if_needed()
+    if "PLAIN" in s.esmtp_features.get("auth", "").upper().split():
+        s.user, s.password = user, password
+        s.auth("PLAIN", s.auth_plain)
+    else:
+        s.login(user, password)
+
+
 class Email(Channel):
     id, name, guide = "email", "Email (SMTP)", "gmail-app-password.md"
     network = ["smtp.gmail.com:465"]
@@ -128,7 +139,7 @@ class Email(Channel):
                 if sec == "starttls":
                     s.starttls(context=ctx)
                 if c.get("SMTP_USER") and c.get("SMTP_PASSWORD"):
-                    s.login(c["SMTP_USER"], c["SMTP_PASSWORD"])
+                    _smtp_login(s, c["SMTP_USER"], c["SMTP_PASSWORD"])
                 s.send_message(m)
         except smtplib.SMTPAuthenticationError:
             raise ChannelError("The mail server rejected the username or password.",

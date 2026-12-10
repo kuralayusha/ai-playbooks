@@ -137,12 +137,12 @@ def parsers(sub) -> None:
     ns = p.add_subparsers(dest="ncmd", required=True)
     x = ns.add_parser("add", help='aipb notes add "text" [--collection ideas] [--tag x]')
     x.add_argument("text")
-    x.add_argument("--collection", default=notes.DEFAULT)
+    x.add_argument("--collection", help="default: the folder chosen with `notes collections default`")
     x.add_argument("--tag", action="append", default=[])
     x.add_argument("--at", help='when it was taken, "YYYY-MM-DD HH:MM" or "HH:MM" (default now)')
     x.add_argument("--json", action="store_true")
     x = ns.add_parser("collections")
-    x.add_argument("action", nargs="?", default="list", choices=("list", "add", "rm"))
+    x.add_argument("action", nargs="?", default="list", choices=("list", "add", "rm", "default"))
     x.add_argument("name", nargs="?", default="")
     x.add_argument("--yes", action="store_true")
     x = ns.add_parser("list")
@@ -296,6 +296,8 @@ def _notes(a) -> int:
     elif c == "collections":
         if a.action == "add":
             print(notes.create(a.name))
+        elif a.action == "default":
+            print(notes.set_default(a.name) if a.name else notes.default_collection(layout.Layout(layout.find_root())))
         elif a.action == "rm":
             print(notes.remove_collection(a.name, a.yes))
         else:

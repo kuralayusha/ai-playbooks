@@ -11,57 +11,10 @@
         "Change the wording of any message, or its language (messages.json / the LANGUAGE setting).",
         "Check at another time of day, or for a kind of backup it does not know yet (custom code: a small change to the script)."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "backup-guard",
       "name": "Backup guard",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "form",
-          "series",
-          "stat",
-          "status",
-          "table",
-          "timeline"
-        ]
-      },
       "pitch": "A small script that looks at the backups you already have every morning and once a week opens the newest one to prove it is readable. It makes no backups and changes nothing.",
       "platforms": [],
-      "questions": [
-        {
-          "key": "BACKUPS",
-          "prompt": "The backups to watch, one entry each as name|path-or-glob|type|max_age_hours|min_size_mb, entries separated by ';'. Types: file, tar, zip, sqlite, pg_dump, gzip, dir. E.g. site|/var/backups/site-*.tar.gz|tar|26|50;db|/var/backups/db/*.dump|pg_dump|26|5.",
-          "required": true
-        },
-        {
-          "default": "sunday",
-          "key": "OPEN_TEST_DAY",
-          "prompt": "Day of the week for the open test (monday..sunday), or daily, or off. The open test reads each newest backup completely, so pick a quiet day. Default sunday."
-        },
-        {
-          "default": "on",
-          "key": "WEEKLY_OK",
-          "prompt": "on/off. After a weekly open test where everything is fine, send ONE short message saying so. Silence can mean 'fine' or 'broken'; this message tells you which."
-        },
-        {
-          "default": "2048",
-          "key": "MAX_TEST_MB",
-          "prompt": "Backups bigger than this many MB are not opened (reading them could take too long); they are still checked for age and size, and the weekly message says they were skipped. 2048 = 2 GB."
-        },
-        {
-          "default": "on",
-          "key": "AI_HINTS",
-          "prompt": "on/off. When a problem opens, add a short AI guess at the likely cause (disk full, cron stopped, permissions). Compact facts (names, sizes, ages, free disk %) go to Anthropic through Claude Code."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        }
-      },
       "summary": "Does a backup exist, is it fresh, and does it actually open? Every day it checks that the newest backup you name is recent and not suspiciously small; once a week it opens each one (read-only, nothing is extracted) to prove it is not corrupt. It never makes or changes backups.",
       "version": "0.3.0"
     },
@@ -76,73 +29,10 @@
         "Let the AI helper read mails the program cannot (off by default; answers are marked unverified).",
         "Add a second language for the messages, or reword them in my own words."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "bills-deadlines",
       "name": "Bills and deadlines",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A small script that reads the mail of the senders you approved, finds amounts and due dates with plain pattern matching (an AI helper is optional and its answers are marked unverified), and reminds you before they are due. It never pays anything and never opens a link.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "default",
-          "key": "ACCOUNT",
-          "prompt": "Name of the mailbox account set up with the Gmail IMAP guide (`aipb` mailbox, default name: default)."
-        },
-        {
-          "default": "7,2,0",
-          "key": "REMIND_DAYS",
-          "prompt": "How many days before a due date I remind you, comma-separated. Each step is sent once. Default 7,2,0: a week ahead, two days ahead, and on the day."
-        },
-        {
-          "default": "mon",
-          "key": "DIGEST_DAY",
-          "prompt": "Day of the weekly list of upcoming items and of the check for new sources to follow: mon, tue, wed, thu, fri, sat, sun, or off."
-        },
-        {
-          "default": "on",
-          "key": "DISCOVERY_NOTIFY",
-          "prompt": "on/off. Once a week, tell me when new senders look like bills, subscriptions or official letters. It only tells you; it never follows a sender by itself."
-        },
-        {
-          "default": "off",
-          "key": "AI_EXTRACT",
-          "prompt": "on/off. When plain pattern matching finds no amount or date in a mail of a sender you follow, let an AI helper try. The mail text then goes to your AI provider, and the result is marked unverified."
-        }
-      ],
-      "requires": {
-        "agent_needed": true,
-        "agent_reason": "Needs a mailbox login and AI judgement while setting up which senders count as bills.",
-        "channels": {
-          "min": 1
-        },
-        "human_steps": [
-          {
-            "guide": "gmail-imap",
-            "summary": "Turn on IMAP and create an app password for the mailbox."
-          }
-        ],
-        "secrets": [
-          {
-            "guide": "gmail-app-password",
-            "key": "MAIL_PASSWORD",
-            "label": "Mailbox app password",
-            "store": "mailbox-default"
-          }
-        ],
-        "untrusted_input": [
-          "mail"
-        ]
-      },
       "summary": "Finds the senders in your mail that send bills, subscription receipts and official letters, asks you once per sender whether to follow it, and then reminds you before each due date (7, 2 and 0 days by default, and once when overdue). Notices price changes of subscriptions and sends one weekly list. Read-only: it never opens links, attachments or payment pages and never changes your mailbox.",
       "version": "0.3.0"
     },
@@ -157,80 +47,10 @@
         "Turn the AI explanation off: you then get the failing step and the last log lines only.",
         "Change the wording of any message, or its language (messages.json / the LANGUAGE setting)."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "ci-triage",
       "name": "CI triage",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "stat",
-          "status",
-          "table",
-          "timeline"
-        ]
-      },
       "pitch": "A small script that checks GitHub Actions every 5 minutes. When a run fails it reads the log and sends you the likely cause in plain words. If you turn on fix mode for a repository, it can also prepare a fix as a pull request, but only after you tap Approve on your phone, only on a new branch, and you do the merging.",
       "platforms": [],
-      "questions": [
-        {
-          "key": "REPOS",
-          "prompt": "Repositories to watch, comma-separated: owner/repo, or owner/repo@main+develop to name branches (default: the repository's default branch). E.g. acme/shop@main+release,acme/docs.",
-          "required": true
-        },
-        {
-          "key": "GITHUB_TOKEN",
-          "prompt": "A fine-grained GitHub token. Set it with `aipb secret set ci-triage GITHUB_TOKEN` (never paste it into the chat). Permissions: Actions: Read-only; plus Contents and Pull requests: Read and write ONLY if you turn on fix mode. Guide: guides/github-token.md.",
-          "required": true,
-          "secret": true
-        },
-        {
-          "default": "",
-          "key": "FIX_REPOS",
-          "prompt": "Fix mode, off by default: repositories (from REPOS) where I may OFFER to prepare a fix as a pull request. Empty = never. Even then nothing happens until you tap Approve on your phone for that run, and your branches are never touched."
-        },
-        {
-          "default": ".github/**,**/CODEOWNERS,CODEOWNERS,SECURITY.md,LICENSE*,*.lock,package-lock.json,Pipfile.lock,go.sum",
-          "key": "PROTECTED_PATHS",
-          "prompt": "Files a fix may never change, comma-separated patterns (* matches anything). Workflow files, .git and secret files (.env, *.pem, *.key ...) are always protected on top of this list."
-        },
-        {
-          "default": "3",
-          "key": "MAX_FIXES_PER_DAY",
-          "prompt": "Fix mode: at most this many fix attempts per 24 hours across all repositories (0-20). A run gets one attempt at most."
-        },
-        {
-          "default": "on",
-          "key": "AI_EXPLAIN",
-          "prompt": "on/off. Add an AI explanation of the likely cause (the failing job's log excerpt, secrets masked, goes to Anthropic through Claude Code). Off = failing step and last log lines only. The AI only writes text."
-        }
-      ],
-      "requires": {
-        "agent_needed": true,
-        "agent_reason": "Needs a GitHub token that only you can create.",
-        "channels": {
-          "min": 1
-        },
-        "human_steps": [
-          {
-            "guide": "github-token",
-            "summary": "Create a fine-grained GitHub token for the repositories you want watched."
-          }
-        ],
-        "secrets": [
-          {
-            "guide": "github-token",
-            "key": "GITHUB_TOKEN",
-            "label": "Fine-grained GitHub token"
-          }
-        ],
-        "untrusted_input": [
-          "web"
-        ]
-      },
       "summary": "Watches the GitHub Actions runs of the repositories and branches you choose (polling, no webhooks). When a run fails it reads the failing job's log and tells you in plain words what probably went wrong, how sure it is and what to try; if the AI is unavailable you still get the failing step and the last log lines. Optional fix mode (off by default, per repository): you can ask for a fix from your phone; after you tap Approve it opens a draft pull request from a new branch. It never pushes to your branches, never force-pushes and never merges.",
       "version": "0.3.0"
     },
@@ -245,105 +65,10 @@
         "Put it in my language, or rename the headings (CALENDAR, WEATHER ...) in my own words.",
         "Add a part that is not there yet, for example a stock price or my commute time (custom code)."
       ],
-      "delivery": "report",
-      "history_default": "none",
       "id": "daily-brief",
       "name": "Daily brief",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "kv",
-          "markdown",
-          "status"
-        ]
-      },
       "pitch": "One automatic message at a time you choose, built from your calendar, the weather, your reminders and what happened on the server. It is just a scheduled notification.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "07:30",
-          "key": "BRIEF_TIME",
-          "prompt": "Local time (HH:MM, 24-hour, in the server's timezone from core.env) after which the brief is sent, once per day. If the server was off then, it is sent when it is back (until 20:00). BRIEF_TIMES or BRIEF_EVERY_HOURS replace this."
-        },
-        {
-          "default": "",
-          "key": "BRIEF_TIMES",
-          "prompt": "Optional. Several times a day instead of BRIEF_TIME, e.g. 07:00,18:00 (HH:MM, 24-hour). A missed time is caught up until the next one."
-        },
-        {
-          "default": "",
-          "key": "BRIEF_EVERY_HOURS",
-          "prompt": "Optional. A whole number 1-12: send every N hours between BRIEF_FROM and BRIEF_TO instead of at fixed times. Not together with BRIEF_TIMES."
-        },
-        {
-          "default": "",
-          "key": "BRIEF_FROM",
-          "prompt": "Optional, with BRIEF_EVERY_HOURS: first time of the day (HH:MM, default 07:00)."
-        },
-        {
-          "default": "",
-          "key": "BRIEF_TO",
-          "prompt": "Optional, with BRIEF_EVERY_HOURS: last time of the day (HH:MM, default 22:00)."
-        },
-        {
-          "default": "daily",
-          "key": "BRIEF_DAYS",
-          "prompt": "daily, weekdays, weekends, or a list like mon,wed,fri. The brief is only sent on these days."
-        },
-        {
-          "default": "",
-          "key": "SECTIONS",
-          "prompt": "Optional. Which parts to show, from calendar,weather,reminders,overnight, e.g. weather,calendar. Empty = all (a part that is not set up is skipped anyway)."
-        },
-        {
-          "key": "CALENDAR_URLS",
-          "prompt": "Optional. One or more secret iCal addresses (Google, Apple, Outlook), separated by spaces. Anyone with the address can read that calendar, so set it with `aipb secret set daily-brief CALENDAR_URLS`. Guide: core/guides/calendar-ics.md.",
-          "secret": true
-        },
-        {
-          "default": "",
-          "key": "WEATHER_CITY",
-          "prompt": "Optional. City for the weather, e.g. Berlin or Istanbul. Leave empty for no weather."
-        },
-        {
-          "default": "metric",
-          "key": "UNITS",
-          "prompt": "metric (degrees Celsius) or imperial (degrees Fahrenheit)."
-        },
-        {
-          "default": "off",
-          "key": "BRIEF_AI",
-          "prompt": "on/off. Let Claude write 3 priorities for the day from the brief's facts (labelled unverified). Off by default: it sends the facts to the AI provider."
-        },
-        {
-          "default": "off",
-          "key": "BRIEF_AI_INCLUDE_CALENDAR",
-          "prompt": "on/off, only matters if BRIEF_AI is on. on = event titles and times go to the AI provider too. off = the AI only learns how many events there are."
-        }
-      ],
-      "requires": {
-        "agent_needed": true,
-        "agent_reason": "The calendar part needs a secret address copied from your calendar settings.",
-        "channels": {
-          "min": 1
-        },
-        "human_steps": [
-          {
-            "guide": "calendar-ics",
-            "summary": "Copy the secret iCal address from your calendar settings (only if you want the calendar part)."
-          }
-        ],
-        "secrets": [
-          {
-            "guide": "calendar-ics",
-            "key": "CALENDAR_URLS",
-            "label": "Secret iCal address of your calendar (optional part of the brief)"
-          }
-        ]
-      },
       "summary": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day by default (or at times, hours and days you choose), every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
       "version": "0.3.0"
     },
@@ -358,53 +83,10 @@
         "Let my notes show up in the day log, but not my reminders.",
         "Export everything I wrote to a file I can keep."
       ],
-      "delivery": "",
-      "history_default": "none",
       "id": "diary",
       "name": "Diary (tell the assistant about your day)",
-      "panel": {
-        "has_actions": false,
-        "version": 1,
-        "widgets": [
-          "form",
-          "markdown",
-          "status",
-          "timeline"
-        ]
-      },
       "pitch": "A day log on your server that the assistant fills from what you tell it. Plain code saves it; the assistant in your session only turns your words into times. Nothing is sent anywhere unless you set up a summary.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "05:00",
-          "key": "DAY_START",
-          "prompt": "Local time (HH:MM, 24-hour) at which a new day starts. What you log before it belongs to the day before (00:30 is still \"yesterday evening\"). A day also closes by itself at this time."
-        },
-        {
-          "default": "user,notes,reminders",
-          "key": "ACCEPT_SOURCES",
-          "prompt": "Which sources may write into the day log: user (what you tell the assistant), notes, reminders, or * for every skill. Others are skipped, not stored."
-        },
-        {
-          "default": "work,coding,learning,sport,meals,social,errands,travel,leisure,chores,idea,thought,plan,other",
-          "key": "CATEGORIES",
-          "prompt": "Your categories, comma-separated (a-z, 0-9, '-'). Change them any time with `aipb diary categories add|rm <name>`."
-        },
-        {
-          "default": "",
-          "key": "RETENTION_DAYS",
-          "prompt": "Empty = keep everything on this server. A number (e.g. 90) = whole months that ended more than that many days ago are deleted."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 0
-        },
-        "untrusted_input": [
-          "user"
-        ]
-      },
       "summary": "Tell the assistant what you did today, in your own words, in any Claude Code session; it fills a day log. Times you state are used as they are, times it works out from \"an hour later\" are marked ~, and things with no time are kept as \"that day\". Other skills (notes) can write into the same log. A summary of yesterday can go out on a schedule you choose. No health, sleep or mood data.",
       "version": "0.2.0"
     },
@@ -419,90 +101,12 @@
         "Change the wording of any message, or its language (messages.json / the LANGUAGE setting).",
         "Add a new kind of cleanup, e.g. one build-cache folder (custom code: it joins the fixed list and still needs your Approve)."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "disk-janitor",
       "name": "Disk janitor",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "bar",
-          "events",
-          "form",
-          "kv",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A small script that checks your disks every 15 minutes. When one gets fuller than you set, it works out what is big and sends you a plan of safe cleanups from a fixed list. It deletes something only after you tap Approve on Telegram, and it cannot run anything that is not on that list.",
       "platforms": [
         "linux"
       ],
-      "questions": [
-        {
-          "default": "/",
-          "key": "WATCH_MOUNTS",
-          "prompt": "Disks to watch, comma-separated mount points, e.g. / or /,/var. Default is just /."
-        },
-        {
-          "default": "80",
-          "key": "DISK_START",
-          "prompt": "Start proposing a cleanup when a watched disk is this percent full (30-99). 80 means: on a 100 GB disk, when 20 GB are left."
-        },
-        {
-          "default": "journal-vacuum,apt-clean,docker-prune-dangling,old-logs",
-          "key": "ACTIONS_ALLOWED",
-          "prompt": "Cleanup actions I may ever offer, comma-separated. Known: journal-vacuum, apt-clean, docker-prune-dangling, old-logs, tmp-old, npm-cache, pip-cache. Anything not listed is never offered."
-        },
-        {
-          "default": "200",
-          "key": "JOURNAL_KEEP_MB",
-          "prompt": "journal-vacuum: how big the system journal may stay after cleaning, in MB. 200 keeps roughly the last weeks of a quiet server."
-        },
-        {
-          "default": "14",
-          "key": "LOG_AGE_DAYS",
-          "prompt": "old-logs: rotated logs (*.gz, *.1, *.2 ...) under /var/log older than this many days may be deleted."
-        },
-        {
-          "default": "/tmp",
-          "key": "TMP_DIRS",
-          "prompt": "tmp-old: temporary folders to clean, comma-separated, e.g. /tmp,/var/tmp. Only folders named like tmp/temp are accepted."
-        },
-        {
-          "default": "7",
-          "key": "TMP_AGE_DAYS",
-          "prompt": "tmp-old: files not changed for this many days (and not open) may be deleted."
-        },
-        {
-          "default": "/var,/home,/opt,/srv",
-          "key": "SCAN_ROOTS",
-          "prompt": "Folders to measure (read-only, one level deep) to show what is big. Folders that do not exist are skipped."
-        },
-        {
-          "default": "50",
-          "key": "MIN_RECLAIM_MB",
-          "prompt": "Do not offer an action that would free less than this many MB."
-        },
-        {
-          "default": "on",
-          "key": "AI_EXPLAIN",
-          "prompt": "on/off. Add a short AI explanation of what probably grew (the findings, folder names and sizes, go to Anthropic through Claude Code, with secrets masked). The AI only writes words; it never chooses or runs a command."
-        },
-        {
-          "default": "",
-          "key": "AUTONOMY",
-          "prompt": "Empty, 0, 1 or 2. 0 = send the plan as text only. 1 = also look around read-only. 2 = plus Approve buttons on your phone; an approved action is run. Empty = 2 if Telegram is set up, otherwise 1."
-        }
-      ],
-      "requires": {
-        "agent_needed": true,
-        "agent_reason": "Some cleanups need a one-time root permission that the assistant checks and sets up with you.",
-        "channels": {
-          "min": 1
-        }
-      },
       "summary": "When a disk gets fuller than you set (default 80%), finds what is big, proposes a cleanup from a fixed list of safe actions with the size it would free, the risk in plain words and the exact command, and applies one ONLY after you tap Approve on your phone. Then tells you how much space was freed. Without a phone approval channel it only sends the plan and the command for you to run yourself.",
       "version": "0.3.0"
     },
@@ -517,58 +121,10 @@
         "Check at 18:00 instead of the morning (custom code: a small change to the schedule).",
         "Send one weekly list of everything ending within 90 days instead of single warnings (custom code)."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "expiry-watch",
       "name": "Expiry watch",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A small script that looks at your website certificates, domain registrations and any dates you list by hand once a day, and reminds you before they run out. Nothing more: it does not renew domains or check that a site works.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "",
-          "key": "HOSTS",
-          "prompt": "Websites/servers whose HTTPS certificate I should watch. Comma-separated; add :port if it is not 443. E.g. example.com, mail.example.com:993. Leave empty if none."
-        },
-        {
-          "default": "",
-          "key": "DOMAINS",
-          "prompt": "Domain names whose registration I should watch (the thing you pay a registrar for every year). Comma-separated, e.g. example.com, myshop.io. .tr domains have no automatic lookup: use MANUAL for them. Leave empty if none."
-        },
-        {
-          "default": "",
-          "key": "MANUAL",
-          "prompt": "Anything else with an end date, as name=YYYY-MM-DD, comma-separated. E.g. GitHub token=2027-03-01, passport=2029-08-15, myshop.com.tr=2027-05-20. Leave empty if none."
-        },
-        {
-          "default": "30,14,7,3,1",
-          "key": "WARN_DAYS",
-          "prompt": "How many days before the end I should warn you, comma-separated. Each step warns once. Default 30,14,7,3,1: first warning a month ahead, last one the day before."
-        },
-        {
-          "default": "off",
-          "key": "CERTBOT_RENEW",
-          "prompt": "on/off. When a certificate of THIS server is within the first warning step, should I run `certbot renew --quiet` myself (at most once a day) and tell you the result? Default off: I only warn."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        },
-        "untrusted_input": [
-          "web"
-        ]
-      },
       "summary": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
       "version": "0.3.0"
     },
@@ -583,84 +139,10 @@
         "Prepare a short follow-up draft when I ask (saved to Drafts, never sent).",
         "Send the list at a different time, or only on weekdays (custom code)."
       ],
-      "delivery": "report",
-      "history_default": "none",
       "id": "follow-up",
       "name": "Follow-up (conversations waiting for an answer)",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "markdown",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A small script that reads your mailbox without changing it and, once a day, sends you one list: \"You wrote to Ann 3 days ago and she has not answered.\" It looks at who wrote and who answered, never at what a message says, so a mail shouting \"urgent action required\" from a stranger is ignored. It never sends mail.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "default",
-          "key": "MAIL_ACCOUNT",
-          "prompt": "Which mail account to read (a name from the mailbox setup, normally default)."
-        },
-        {
-          "default": "3",
-          "key": "FOLLOW_DAYS",
-          "prompt": "How many days of silence before I remind you (1-30). Later reminders come after 2x and 4x this many days."
-        },
-        {
-          "default": "off",
-          "key": "INCLUDE_INCOMING",
-          "prompt": "on/off. Also remind me about mail from people I have written to before, sent directly to me, that I did not answer for that many days. Newsletters, noreply senders, mailing lists and promotions never count."
-        },
-        {
-          "default": "follow",
-          "key": "FOLLOW_LABEL",
-          "prompt": "Name of the Gmail label that means \"follow this conversation\" (case does not matter). Gmail only."
-        },
-        {
-          "default": "3",
-          "key": "MAX_REMINDERS",
-          "prompt": "How many reminders per conversation (1-5), then it is dropped quietly."
-        },
-        {
-          "default": "45",
-          "key": "LOOKBACK_DAYS",
-          "prompt": "How far back to look for conversations (10-120 days). Older ones are not followed."
-        },
-        {
-          "default": "off",
-          "key": "DRAFTS",
-          "prompt": "on/off. Allow the assistant to prepare a short follow-up draft in your Drafts folder when you ask for one. It is never sent."
-        }
-      ],
-      "requires": {
-        "agent_needed": true,
-        "agent_reason": "Needs a mailbox login and AI judgement while setting up which threads to follow.",
-        "channels": {
-          "min": 1
-        },
-        "human_steps": [
-          {
-            "guide": "gmail-imap",
-            "summary": "Turn on IMAP and create an app password for the mailbox."
-          }
-        ],
-        "secrets": [
-          {
-            "guide": "gmail-app-password",
-            "key": "MAIL_PASSWORD",
-            "label": "Mailbox app password",
-            "store": "mailbox-default"
-          }
-        ],
-        "untrusted_input": [
-          "mail"
-        ]
-      },
       "summary": "Once a day it lists the email conversations that are waiting: you wrote last and nobody answered for a few days, optionally also people you know who wrote to you and got no reply, plus anything you marked with a Gmail label or asked it to follow. Decided by who the person is to you, never by what a message says. One digest, reminders that space out and stop, nothing is ever sent.",
       "version": "0.3.0"
     },
@@ -675,80 +157,16 @@
         "Add one-line AI summaries under the mails that need a reply (off by default).",
         "Group the digest by sender instead of by kind (custom code: a small change to the message builder)."
       ],
-      "delivery": "report",
-      "history_default": "none",
       "id": "inbox-digest",
       "name": "Inbox digest",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "kv",
-          "stat",
-          "status"
-        ]
-      },
       "pitch": "A scheduled notification built from your inbox headers: at the times you choose it lists who is waiting for your answer, what looks like a bill, and counts the rest. A message is never listed twice. It does not read message bodies unless you turn the AI summaries on, and it never changes your mailbox.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "default",
-          "key": "ACCOUNT",
-          "prompt": "Which configured mailbox account to read (`mailbox.accounts()`; the one you set up with the Gmail guide). Default: default."
-        },
-        {
-          "default": "08:30",
-          "key": "DIGEST_TIMES",
-          "prompt": "Local time(s) of the digest, 24-hour HH:MM, comma-separated, one or two, e.g. 08:30 or 08:30,17:30. A missed time is caught up until the next one; quiet hours of the core are respected."
-        },
-        {
-          "default": "daily",
-          "key": "DIGEST_DAYS",
-          "prompt": "daily, weekdays, weekends, or a list like mon,wed,fri."
-        },
-        {
-          "default": "10",
-          "key": "MAX_ITEMS",
-          "prompt": "At most this many mails are listed by name (needs-reply first, then bill-like); the rest is a count ('and 4 more'). Number from 1 to 30."
-        },
-        {
-          "default": "off",
-          "key": "DIGEST_AI",
-          "prompt": "on/off. Let Claude write a one-line summary under each needs-reply item from its sender name and subject (never the body). Off by default: it sends those names and subjects to the AI provider."
-        }
-      ],
-      "requires": {
-        "agent_needed": true,
-        "agent_reason": "Needs a mailbox login and a person to turn on IMAP and create an app password.",
-        "channels": {
-          "min": 1
-        },
-        "human_steps": [
-          {
-            "guide": "gmail-imap",
-            "summary": "Turn on IMAP and create an app password for the mailbox."
-          }
-        ],
-        "secrets": [
-          {
-            "guide": "gmail-app-password",
-            "key": "MAIL_PASSWORD",
-            "label": "Mailbox app password",
-            "store": "mailbox-default"
-          }
-        ],
-        "untrusted_input": [
-          "mail"
-        ]
-      },
       "summary": "One or two messages a day that sort your inbox for you: who is waiting for a reply and for how long, which mail looks like a bill, how many other messages there are and how much of it is noise. Reads only the headers (sender, subject, date), never marks, moves or deletes mail. Also owns the shared inbox rules (important senders, noise, ignored kinds) that the other mail playbooks use. Optional AI one-line summaries of the needs-reply items.",
       "version": "0.3.0"
     },
     {
       "category": "assistant",
-      "core_min": "0.5.0",
+      "core_min": "0.6.0",
       "customize": [
         "Make a folder for business ideas and another for things to do.",
         "Note that down in my ideas folder, and show me what is in it.",
@@ -757,31 +175,12 @@
         "Put the notes I took today into my morning message.",
         "Find every note about the website."
       ],
-      "delivery": "",
-      "history_default": "none",
       "id": "notes",
       "name": "Notes (note this down, in folders of your own)",
-      "panel": {
-        "has_actions": false,
-        "version": 1,
-        "widgets": [
-          "markdown"
-        ]
-      },
       "pitch": "A small notebook on your server with as many folders as you like. Plain code stores the notes; the assistant only decides which folder a note belongs in.",
       "platforms": [],
-      "questions": [],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 0
-        },
-        "untrusted_input": [
-          "user"
-        ]
-      },
       "summary": "Say \"note this\" in a Claude Code session and the assistant saves it in a collection (a folder) of your choice: business ideas, to-do, anything. Each note also lands in your day log with the time you took it, if the diary is installed. Export a collection to a file any time.",
-      "version": "0.2.0"
+      "version": "0.2.1"
     },
     {
       "category": "other",
@@ -794,73 +193,10 @@
         "Stop watching the old page, and mute this one for now.",
         "Send everything as one evening summary instead of single messages (custom code)."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "page-watch",
       "name": "Page watch",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A small script that opens the public web pages you list, on a schedule per page, and messages you one sentence when something you care about changes. Nothing more: public pages only, no logins, it obeys each site's robots.txt, and it never clicks or buys anything.",
       "platforms": [],
-      "questions": [
-        {
-          "key": "PAGES",
-          "prompt": "Which public pages should I watch? One entry per page: address, then optionally what you care about (price, stock, or your own words), a text snippet or /pattern/ near the value, and how often (30m, 6h, 1d), separated by \" :: \"; separate pages with \" ;; \". E.g. https://shop.example/item :: price :: Price: :: 1d ;; https://example.com/news",
-          "required": true
-        },
-        {
-          "default": "6h",
-          "key": "CHECK_EVERY",
-          "prompt": "How often to look at a page that has no interval of its own: 30m, 6h, 1d. The schedule runs hourly, so one hour is the shortest practical interval."
-        },
-        {
-          "default": "6h",
-          "key": "COOLDOWN",
-          "prompt": "After telling you about a page, stay quiet about it for at least this long (e.g. 6h, 1d; 0 = no pause). Changes during the pause are not lost: if the page still differs afterwards, you hear about it."
-        },
-        {
-          "default": "3",
-          "key": "FAILS_BEFORE_ALERT",
-          "prompt": "How many failed visits in a row before I tell you a page cannot be opened (once; and once when it works again)."
-        },
-        {
-          "default": "5",
-          "key": "NOISY_AFTER",
-          "prompt": "If a page looks different on this many visits in a row, it probably changes by itself (a clock, ads). I mute it, tell you once, and suggest how to narrow it down. 3-100."
-        },
-        {
-          "default": "on",
-          "key": "AI_SUMMARY",
-          "prompt": "on/off. For text changes I cannot describe by rule (not price or stock), a short AI sentence says what changed. Only the changed lines go to Anthropic through Claude Code, with secrets masked."
-        },
-        {
-          "default": "15",
-          "key": "TIMEOUT_SECONDS",
-          "prompt": "How long to wait for a page before the visit counts as failed (3-60 seconds)."
-        },
-        {
-          "default": "",
-          "key": "PAUSED_UNTIL",
-          "prompt": "Leave empty. To pause all watching set a server-time date like 2026-12-24 18:00, or forever; empty again to resume."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        },
-        "untrusted_input": [
-          "web"
-        ]
-      },
       "summary": "Watches public web pages you list (a product page, a price, an announcements page) and tells you in one sentence what changed: price dropped, back in stock, new announcement.",
       "version": "0.3.0"
     },
@@ -875,38 +211,10 @@
         "Show the times and the text in my language (and reword the lines in my own words).",
         "Only remind me inside working hours, or add a checklist to a reminder (custom code)."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "reminders",
       "name": "Reminders (say it in a session, get it on time)",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "markdown",
-          "status"
-        ]
-      },
       "pitch": "You tell the assistant \"remind me ...\" and the server sends that text to your phone or inbox at the exact time. It is a small list plus a check every minute; no AI runs at that moment.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "on",
-          "key": "SNOOZE_HINT",
-          "prompt": "on/off. Add one line to each reminder saying how to snooze it (tell the assistant in a Claude Code session, or run `aipb remind snooze <id> 60`)."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        },
-        "untrusted_input": [
-          "user"
-        ]
-      },
       "summary": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
       "version": "0.3.0"
     },
@@ -921,60 +229,10 @@
         "Show the notifications in my language (LANGUAGE) and reword them (messages.json).",
         "Add my own signature or a standard closing line to every draft (custom code)."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "reply-drafts",
       "name": "Mail drafts (the assistant writes, you send)",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "kv",
-          "markdown",
-          "status"
-        ]
-      },
       "pitch": "You tell the assistant what to write; it shows you the mail, and after your OK it lands in your Gmail Drafts. You press send yourself. If you turn sending on, every mail still needs its own tap on your phone, and nothing written inside an incoming mail can trigger anything.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "default",
-          "key": "ACCOUNT",
-          "prompt": "Which mailbox account (see `mailbox.accounts()`) the drafts go to. Default is the account set up with the Gmail IMAP guide."
-        },
-        {
-          "default": "off",
-          "key": "SEND",
-          "prompt": "off/on. on = each single mail may be sent after its own phone approval (needs Telegram and SEND_ENABLED on the mailbox). Turning it on adds the every-minute approval check (and the core poll); off removes both. off = drafts only; nothing can ever be sent from here."
-        }
-      ],
-      "requires": {
-        "agent_needed": true,
-        "agent_reason": "Needs a mailbox login and AI judgement while setting up the inbox rules.",
-        "channels": {
-          "buttons": true,
-          "min": 1
-        },
-        "human_steps": [
-          {
-            "guide": "gmail-imap",
-            "summary": "Turn on IMAP and create an app password for the mailbox."
-          }
-        ],
-        "secrets": [
-          {
-            "guide": "gmail-app-password",
-            "key": "MAIL_PASSWORD",
-            "label": "Mailbox app password",
-            "store": "mailbox-default"
-          }
-        ],
-        "untrusted_input": [
-          "mail"
-        ]
-      },
       "summary": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in (SEND=on): send, where each single mail needs its own approval button on your phone, and an approval check runs every minute.",
       "version": "0.3.0"
     },
@@ -989,96 +247,12 @@
         "Skip the weekly message when nothing is pending, or turn off the CVE lookup and the AI one-liners.",
         "Change the wording or language of any message (messages.json / the LANGUAGE setting)."
       ],
-      "delivery": "report",
-      "history_default": "none",
       "id": "security-digest",
       "name": "Security digest",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "kv",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A small script that looks at your server's pending security updates and sends you one calm weekly message, plus an alert if something exposed needs a fix now. It installs nothing unless you switch that on, and then only the exact list you approved on your phone.",
       "platforms": [
         "linux"
       ],
-      "questions": [
-        {
-          "default": "mon",
-          "key": "DIGEST_DAY",
-          "prompt": "Weekday of the weekly message: mon, tue, wed, thu, fri, sat or sun."
-        },
-        {
-          "default": "09:00",
-          "key": "DIGEST_TIME",
-          "prompt": "Time of the weekly message (HH:MM, 24-hour, server timezone from core.env). If the server was off then, it is sent when it is back."
-        },
-        {
-          "default": "on",
-          "key": "DIGEST_WHEN_CLEAN",
-          "prompt": "on/off. Send the weekly message even when no security update is pending (a short all-clear shows it still works)."
-        },
-        {
-          "default": "on",
-          "key": "CRITICAL_ALERTS",
-          "prompt": "on/off. Send an immediate alert when a high-severity security update appears for an internet-facing service (once per package version)."
-        },
-        {
-          "default": "",
-          "key": "EXPOSED_EXTRA",
-          "prompt": "Optional. Extra package names (wildcards allowed) you want treated as internet-facing, comma-separated, e.g. myapp-server,libmyapp*."
-        },
-        {
-          "default": "on",
-          "key": "ENRICH",
-          "prompt": "on/off. On Ubuntu, look up CVE ids and severity for the important packages at ubuntu.com/security (official source). Only package names are sent. If it fails, the digest goes out without it."
-        },
-        {
-          "default": "on",
-          "key": "AI_EXPLAIN",
-          "prompt": "on/off. Let the AI write a one-line 'why it matters' for important packages. It sees only package names, versions and CVE ids (never hostnames or secrets), writes text only, and built-in sentences are used if it fails."
-        },
-        {
-          "default": "off",
-          "key": "APPLY",
-          "prompt": "off or approve. approve = I may install the pending security updates (apt only), one run at a time, ONLY after you tap Approve on your phone for the exact list. Needs Telegram and a one-time permission step if the job does not run as root."
-        },
-        {
-          "default": "25",
-          "key": "APPLY_MAX_PACKAGES",
-          "prompt": "With APPLY=approve: at most this many packages per approved run (1-100); the rest come in the next run."
-        },
-        {
-          "default": "20",
-          "key": "APPLY_TIMEOUT_MIN",
-          "prompt": "With APPLY=approve: stop apt after this many minutes (2-120)."
-        },
-        {
-          "default": "500",
-          "key": "APPLY_MIN_FREE_MB",
-          "prompt": "With APPLY=approve: refuse to install when less than this many MB are free."
-        },
-        {
-          "default": "sshd,nginx",
-          "key": "KEEP_SERVICES",
-          "prompt": "With APPLY=approve: services that must still be running after an update, comma-separated systemd names (only those installed and running are checked). Add yours, e.g. sshd,nginx,postgresql."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        },
-        "untrusted_input": [
-          "web"
-        ]
-      },
       "summary": "Once a week (day and time you choose) sends a short summary of the SECURITY updates waiting on this server: how many, which packages, which of them touch things facing the internet (SSH, nginx, OpenSSL, the kernel ...) with a one-line plain-language reason why each matters, and whether a reboot is needed. An immediate alert comes when a high-severity update appears for an internet-facing service. Optionally it also installs exactly the listed security updates (apt only, off by default) after you tap Approve on your phone for that run; never a full upgrade, never removals, never a reboot.",
       "version": "0.3.0"
     },
@@ -1093,58 +267,12 @@
         "Add an outside heartbeat so I hear when the whole server goes down.",
         "Use my own wording in the messages (custom wording file, kept across updates)."
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "self-check",
       "name": "Self-check (watches the watchers)",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "kv",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A small script that checks once a day that your assistant itself still works: that messages still reach you, that the server's scheduler is running, that Claude is still logged in, and that every playbook ran on time. It tells you only when something is wrong. Nothing more.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "06:23",
-          "key": "CHECK_TIME",
-          "prompt": "Server time (HH:MM) after which the daily check runs, e.g. 06:23. Pick a quiet hour; if the server is off then, it runs at the next chance."
-        },
-        {
-          "default": "on",
-          "key": "MONTHLY_OK",
-          "prompt": "on/off. Send a short 'all good' note once a month when nothing is wrong, so that silence is never ambiguous."
-        },
-        {
-          "key": "HEARTBEAT_URL",
-          "prompt": "Optional. A ping address from an outside service (e.g. healthchecks.io) that is called every 10 minutes, so you hear when the whole server dies. Secret: set it with `aipb secret set self-check HEARTBEAT_URL`.",
-          "secret": true
-        },
-        {
-          "default": "90",
-          "key": "DISK_WARN_PERCENT",
-          "prompt": "Warn when the disk holding AI Playbooks is this percent full (50-99)."
-        },
-        {
-          "default": "on",
-          "key": "AI_TEST",
-          "prompt": "on/off. Once a day, check that Claude Code can still answer without anyone logged in (one tiny call, fixed text, no data of yours)."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        }
-      },
       "summary": "Once a day checks that AI Playbooks itself still works: schedules, notification channels, Claude login, disk, logs and that every playbook still runs on time. Tells you only when something is wrong, plus a short monthly all-good note. Optional heartbeat so you learn when the whole server dies.",
-      "version": "0.3.0"
+      "version": "0.3.1"
     },
     {
       "category": "other",
@@ -1157,90 +285,12 @@
         "Check every 10 minutes instead of every 5 (custom code)",
         "Send one health summary every morning instead of instant alerts (custom code)"
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "server-watch",
       "name": "Server watch",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "bar",
-          "form",
-          "kv",
-          "series",
-          "stat",
-          "status",
-          "timeline"
-        ]
-      },
       "pitch": "A small script that looks at your server's health every 5 minutes (processor, memory, disks, services) and messages you when something stays wrong, and again when it is fixed. By default it only looks; a service is restarted only if you allow that for that exact service.",
       "platforms": [
         "linux"
       ],
-      "questions": [
-        {
-          "default": "85",
-          "key": "DISK_WARN",
-          "prompt": "Warn when a disk (or its file slots, called inodes) is this percent full (50-99). 85 means: warn when a 100 GB disk has only 15 GB left."
-        },
-        {
-          "default": "95",
-          "key": "DISK_CRIT",
-          "prompt": "Mark it critical at this percent full. Must be higher than the warning level."
-        },
-        {
-          "default": "10",
-          "key": "MEM_WARN",
-          "prompt": "Warn when less than this percent of memory is still available (not 'free': memory used for caching counts as available). 10 on an 8 GB server = warn below about 800 MB."
-        },
-        {
-          "default": "2.0",
-          "key": "LOAD_WARN",
-          "prompt": "Warn when the CPU queue is this many times your number of cores, averaged over 5 minutes. 2.0 on a 4-core server = warn at load 8."
-        },
-        {
-          "default": "",
-          "key": "SERVICES",
-          "prompt": "Optional: services that must always be running, comma-separated, e.g. nginx,postgresql,docker. Empty = only watch for any failed service."
-        },
-        {
-          "default": "",
-          "key": "IGNORE_MOUNTS",
-          "prompt": "Optional: disks to leave out, comma-separated mount points, e.g. /mnt/backup-usb. Temporary and container filesystems are already skipped."
-        },
-        {
-          "default": "",
-          "key": "IGNORE_UNITS",
-          "prompt": "Optional: services that are already failed and should not alert, comma-separated, e.g. cloud-init.service,systemd-networkd-wait-online.service. They stay ignored until you take them off this list. Empty = every failed service alerts."
-        },
-        {
-          "default": "3",
-          "key": "SUSTAIN_CHECKS",
-          "prompt": "How many checks in a row (one per 5 minutes) a problem must last before I alert. 3 = about 15 minutes, so short spikes stay quiet."
-        },
-        {
-          "default": "on",
-          "key": "AI_DIAGNOSIS",
-          "prompt": "on/off. When an incident opens, add a short AI explanation of the likely cause (the numbers, and at level 1+ the read-only command output, go to Anthropic through Claude Code)."
-        },
-        {
-          "default": "1",
-          "key": "AUTONOMY",
-          "prompt": "0, 1 or 2. 0 = only tell me. 1 = also look around read-only (disk usage, top processes, service logs) and include what it found. 2 = like 1, and restart services I list in RESTART_ALLOW."
-        },
-        {
-          "default": "",
-          "key": "RESTART_ALLOW",
-          "prompt": "Only used at level 2: services that may be restarted automatically (they must also be in SERVICES), e.g. nginx. Empty = nothing is restarted."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        }
-      },
       "summary": "Watches your server's health every 5 minutes: CPU, memory, swap, disks, inodes, failed services, stuck processes and out-of-memory kills. Tells you once when something stays wrong, reminds you at growing intervals, and tells you when it is fixed. Optionally looks around read-only and explains the likely cause, and can restart services you name.",
       "version": "0.3.0"
     },
@@ -1255,72 +305,10 @@
         "Check every 5 minutes instead of every minute (custom code)",
         "Send everything but the shop as one morning summary, not instant alerts (custom code)"
       ],
-      "delivery": "alert",
-      "history_default": "none",
       "id": "uptime",
       "name": "Uptime alerts",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "series",
-          "stat",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A small script that checks your websites every minute and sends you a message when one stops answering, a reminder while it stays down, and a message when it is back. Nothing more: it only looks, it never changes anything on your server.",
       "platforms": [],
-      "questions": [
-        {
-          "key": "TARGETS",
-          "prompt": "Which addresses should I watch? Comma-separated, e.g. https://example.com, https://api.example.com/health.",
-          "required": true
-        },
-        {
-          "default": "3",
-          "key": "FAILURES_BEFORE_ALERT",
-          "prompt": "How many failed checks in a row before I alert you. Checks run every minute, so 3 = alert after about 3 minutes down."
-        },
-        {
-          "default": "10",
-          "key": "TIMEOUT_SECONDS",
-          "prompt": "How long to wait for an answer before a check counts as failed (1-30 seconds)."
-        },
-        {
-          "default": "200-399",
-          "key": "EXPECT_STATUS",
-          "prompt": "Which HTTP answers count as working, e.g. 200-399 or 200,204. Most sites: keep the default."
-        },
-        {
-          "default": "",
-          "key": "KEYWORD",
-          "prompt": "Optional: text the page must contain, e.g. \"Welcome\". Catches error pages that still answer 200."
-        },
-        {
-          "default": "60",
-          "key": "REMIND_EVERY_MINUTES",
-          "prompt": "While something stays down, remind me at most this often (minutes). 0 = never remind."
-        },
-        {
-          "default": "on",
-          "key": "AI_DIAGNOSIS",
-          "prompt": "on/off. When something goes down, add a short AI guess at the cause (the failure details go to Anthropic through Claude Code)."
-        },
-        {
-          "default": "",
-          "key": "PAUSED_UNTIL",
-          "prompt": "Leave empty. To pause checks (e.g. during maintenance) set a server-time date like 2026-12-24 18:00, or forever; empty again to resume."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        }
-      },
       "summary": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
       "version": "0.3.0"
     },
@@ -1335,50 +323,10 @@
         "Leave out the 'ending in the next 30 days' part (custom code: a small change).",
         "Use my own wording or another language for the message."
       ],
-      "delivery": "report",
-      "history_default": "none",
       "id": "weekly-review",
       "name": "Weekly review",
-      "panel": {
-        "has_actions": true,
-        "version": 1,
-        "widgets": [
-          "events",
-          "form",
-          "status",
-          "table"
-        ]
-      },
       "pitch": "A script that watches the other playbooks' incident records and, once a week, sends one message with what went wrong, how long it lasted, what is still open and what is about to run out. It also keeps a small rolling record so your agent can answer \"what happened last month?\". It fixes nothing.",
       "platforms": [],
-      "questions": [
-        {
-          "default": "sunday",
-          "key": "REVIEW_DAY",
-          "prompt": "Day of the week the review is sent: monday ... sunday (also mon ... sun). Default sunday."
-        },
-        {
-          "default": "18:00",
-          "key": "REVIEW_TIME",
-          "prompt": "Local time (HH:MM, 24-hour, in the server's timezone from core.env) on that day. During quiet hours it waits until they end (for up to 2 days), then is sent once."
-        },
-        {
-          "default": "8",
-          "key": "KEEP_WEEKS",
-          "prompt": "How many weeks of incident history to keep (1-52). This is what history questions are answered from. 8 weeks is about 2 months; 2 is the minimum that keeps the weekly review accurate."
-        },
-        {
-          "default": "off",
-          "key": "REVIEW_AI",
-          "prompt": "on/off. Let Claude write a short read of the week from the already-summarized facts (labelled unverified, shown above the facts). Off by default: it sends those facts to the AI provider."
-        }
-      ],
-      "requires": {
-        "agent_needed": false,
-        "channels": {
-          "min": 1
-        }
-      },
       "summary": "One message a week (Sunday evening by default): which incidents opened and closed, how long they lasted and what the alerts said about the cause, what each playbook caught, what ends in the next 30 days, what is open now and a short list of things to look at. It also lets your agent answer history questions such as \"why did the site go down 3 times last month?\" from the incidents it has seen. Optional AI-written short read; the facts always come from code.",
       "version": "0.3.0"
     }

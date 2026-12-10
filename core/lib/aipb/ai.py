@@ -32,7 +32,7 @@ UNLIMITED_WORDS = ("unlimited", "none", "no")  # AI_DAILY_CALLS=unlimited: count
 LOG_MAX_BYTES = 256 * 1024
 MAX_OUTPUT_CHARS = 4000
 OFF_VALUES = {"0", "false", "no", "off", "disabled"}
-# Claude's own usage limit (not aipb's daily budget): logged as this reason so the panel can show when it hit.
+# Claude's own usage limit (not aipb's daily budget): logged under this reason.
 LIMIT_LOG_REASON = "claude usage limit"
 LIMIT_RE = re.compile(r"usage limit|rate limit|limit reached|quota|too many requests|\b429\b|session limit|"
                       r"5-hour limit|weekly limit", re.I)
@@ -179,12 +179,6 @@ def _log(L: Layout, source: str, ok: bool, dur: float, chars_in: int, chars_out:
             f.write(f"{now_iso()} source={source} ok={int(ok)} duration={dur:.1f}s in={chars_in} "
                     f"out={chars_out} reason={reason or '-'}\n")
     except OSError:
-        pass
-    try:  # C8: the same outcome in the event store (sizes and outcome only, never the prompt or the answer)
-        from . import events
-        events.record("ai", source, L, ok=bool(ok), duration=round(dur, 1), chars_in=chars_in, chars_out=chars_out,
-                      reason=reason or "")
-    except Exception:  # noqa: BLE001
         pass
 
 

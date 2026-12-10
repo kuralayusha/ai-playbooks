@@ -1,7 +1,0 @@
-{
-  "channels": {"min": 1},
-  "secrets": [{"key": "CALENDAR_URLS", "label": "Secret iCal address of your calendar (optional part of the brief)", "guide": "calendar-ics"}],
-  "human_steps": [{"guide": "calendar-ics", "summary": "Copy the secret iCal address from your calendar settings (only if you want the calendar part)."}],
-  "agent_needed": true,
-  "agent_reason": "The calendar part needs a secret address copied from your calendar settings."
-}

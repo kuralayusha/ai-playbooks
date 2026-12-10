@@ -3,7 +3,6 @@
   "name": "Diary (tell the assistant about your day)",
   "version": "0.2.0",
   "core_min": "0.5.0",
-  "requires": {"channels": {"min": 0}, "agent_needed": false, "untrusted_input": ["user"]},
   "category": "assistant",
   "description": "Tell the assistant what you did today, in your own words, in any Claude Code session; it fills a day log. Times you state are used as they are, times it works out from \"an hour later\" are marked ~, and things with no time are kept as \"that day\". Other skills (notes) can write into the same log. A summary of yesterday can go out on a schedule you choose. No health, sleep or mood data.",
   "pitch": "A day log on your server that the assistant fills from what you tell it. Plain code saves it; the assistant in your session only turns your words into times. Nothing is sent anywhere unless you set up a summary.",
@@ -71,36 +70,5 @@
     "when": "never at run time. The assistant in your session turns your words into explicit times and entries",
     "sends": "nothing",
     "fallback": "not needed"
-  },
-  "panel": {
-    "version": 1,
-    "summary": {"from": "summary.json"},
-    "widgets": [
-      {
-        "type": "status",
-        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
-        "source": {"summary": {}},
-        "field": "status"
-      },
-      {
-        "type": "timeline",
-        "title": {"en": "Latest entries", "tr": "Son kayıtlar", "de": "Neueste Einträge", "es": "Últimas entradas"},
-        "span": 2,
-        "source": {"timeline": {"limit": 30}},
-        "empty": {
-          "en": "Nothing logged yet. Tell your assistant what you did today.",
-          "tr": "Henüz kayıt yok. Bugün ne yaptığınızı asistanınıza söyleyin.",
-          "de": "Noch nichts notiert. Dem Assistenten vom Tag erzählen.",
-          "es": "Aún no hay nada. Cuéntale a tu asistente qué hiciste hoy."
-        }
-      },
-      {
-        "type": "markdown",
-        "title": {"en": "About", "tr": "Hakkında", "de": "Info", "es": "Acerca de"},
-        "content": "Your day log lives on this server. Tell your assistant what you did, or use `aipb diary add`. The panel only shows it."
-      },
-      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
-    ],
-    "settings": ["DAY_START", "ACCEPT_SOURCES", "CATEGORIES", "RETENTION_DAYS"]
   }
 }

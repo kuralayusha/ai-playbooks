@@ -14,7 +14,7 @@ import json
 import os
 import re
 
-from . import ai, custom, events, kb, layout, manager, notify, panelctl, preflight
+from . import ai, custom, kb, layout, manager, notify, preflight
 from .layout import Layout
 from .util import AipbError, read_env, read_json
 
@@ -40,11 +40,6 @@ def private_values(L: Layout) -> list:
         for k, v in read_env(L.pb(pid, "config.env")).items():
             if len(v.strip()) >= 4 and custom.is_sensitive_key(k, rec.get("secret_keys", [])):
                 vals.add(v.strip())
-    cfg = panelctl._config(L)  # the panel's outside names and the outside steps (they hold domains and paths)
-    for name in cfg.get("public_names") or []:
-        vals |= {v for v in (name, name.rsplit(":", 1)[0] if name.count(":") == 1 else name) if len(v) >= 4}
-    for e in cfg.get("external") or []:
-        vals |= {v for v in (e.get("what", ""), e.get("remove", ""), e.get("file", "")) if len(v) >= 4}
     return sorted(vals, key=len, reverse=True)
 
 
@@ -174,24 +169,10 @@ def collect(playbook: str | None = None, root: str | None = None) -> dict:
     except AipbError as e:
         data["doctor"] = [f"doctor failed: {e.message}"]
         data["doctor_info"] = []
-    data["panel"] = _panel(L)
     ents = kb.entries(L.root)
     latest = sorted(ents, key=lambda s: (ents[s]["last_seen"], s), reverse=True)[:KB_MAX_ENTRIES]
     data["knowledge"] = [kb.report(s, root=L.root) for s in latest]
     return data
-
-
-def _panel(L: Layout) -> dict:
-    """The panel without anything that names this server: no address, name, certificate path or outside step."""
-    if not panelctl.is_installed(L):
-        return {"installed": False}
-    st = panelctl.status(L)
-    cfg = panelctl._config(L)
-    history = events.settings(L)
-    return {"installed": True, "running": st["running"], "kept_alive_by": st["mode"], "access": st["access"],
-            "port": st["port"], "outside_names": len(cfg.get("public_names") or []),
-            "outside_steps": len(cfg.get("external") or []),
-            "history": {k: history[k] for k in ("notifications", "notification_bodies", "runs", "text", "ai")}}
 
 
 # --- rendering -----------------------------------------------------------------------------------
@@ -227,15 +208,6 @@ def render(d: dict) -> str:
         for m in p["files_modified"]:
             out += ["", f"Diff of {m['path']} (shipped to yours):", "```diff", m["diff"], "```"]
         out += ["", f"Last {len(p['run_log_tail'])} lines of run.log:", _block(p["run_log_tail"]), ""]
-    p = d["panel"]
-    out += ["## Panel", ""]
-    if not p["installed"]:
-        out += ["(not installed)", ""]
-    else:
-        out += [f"- running: {'yes' if p['running'] else 'no'} (kept alive by {p['kept_alive_by']})",
-                f"- access mode: {p['access']}, port {p['port']}",
-                f"- outside names: {p['outside_names']}, outside steps recorded: {p['outside_steps']} (not shown)",
-                "- history: " + ", ".join(f"{k} {'on' if v else 'off'}" for k, v in p["history"].items()), ""]
     out += ["## Channels (types only)", "", ", ".join(d["channels"]) or "(none)", "",
             "## Schedule", "", _block(d["schedule"]), "", "## Doctor", "", _block(d["doctor"])]
     if d["doctor_info"]:

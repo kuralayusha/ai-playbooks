@@ -26,10 +26,6 @@ class PauseTests(unittest.TestCase):
     def row(self):
         return json.loads(self.s.aipb("status", "hello", "--json").stdout)[0]
 
-    def events(self, **kw):
-        args = [x for k, v in kw.items() for x in (f"--{k}", v)]
-        return json.loads(self.s.aipb("events", "--json", *args).stdout)
-
     def test_pause_skips_runs_and_keeps_cron(self):
         cron_before = self.s.crontab()
         out = self.s.aipb("pause", "hello").stdout
@@ -74,13 +70,6 @@ class PauseTests(unittest.TestCase):
         data = json.loads(r.stdout)
         self.assertTrue(data["ok"], data)
         self.assertTrue(any("paused since" in i for i in data["info"]))
-
-    def test_events_record_pause_and_skipped_runs(self):
-        self.s.aipb("pause", "hello")
-        self.s.aipb("run", "hello")
-        self.s.aipb("resume", "hello")
-        statuses = [r["status"] for r in self.events(kind="run", source="hello")]
-        self.assertEqual(statuses, ["resumed", "paused", "paused"])
 
     def test_uninstall_is_clean_while_paused(self):
         self.s.cleanup()  # a real crontab is shared: no second install may be in it while this one is removed

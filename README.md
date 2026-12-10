@@ -43,21 +43,6 @@ Examples of what it can do for you:
 Created by Yusha Kuralay. Free and open source ([MIT](LICENSE)); ideas, feedback and contributions are
 welcome through GitHub issues, discussions and pull requests.
 
-## Panel (optional)
-
-A web page on your own server that shows what your assistant is doing and lets you control it, from a computer or a
-phone: playbooks and their data, messages and history, server health, AI usage, schedules. Pause something, change a
-time or a setting, or set up a new playbook.
-
-![Panel overview](docs/panel-overview.png)
-![One playbook in the panel](docs/panel-playbook.png)
-
-- **Turn it on:** tell the assistant "install the panel" (see [core/INSTALL-PANEL.md](core/INSTALL-PANEL.md)).
-- **Closed to the internet by default** and always behind a password. Opening it (private network, tunnel, HTTPS
-  proxy) is a separate step you approve. These access setups are not yet verified on real services.
-- **Not required:** settings and schedules stay in files, so stopping or removing the panel breaks nothing.
-- Contributors: [PANEL.md](PANEL.md) describes how a playbook shows its data.
-
 ## Commands you may want
 
 - Update: tell the assistant "check for updates", or in a fresh session:
@@ -122,7 +107,6 @@ if you agree.
 ```
 core/         the assistant: aipb CLI, manager skill, channels, delivery, timeline, guides
 playbooks/    one folder per playbook (watchers, reports, diary, notes, reminders, ...)
-panel/        optional web view (opt-in, see PANEL.md)
 scripts/      release and catalog tooling
 tests/        unit, install/uninstall snapshot tests, CI matrix
 DESIGN.md     how and why it works this way

@@ -46,27 +46,6 @@ Radar and review:
 - `diary` — tell the assistant about your day; it fills a day log from stated, derived or estimated times (guesses marked `~`), or no time at all. Day closes on your word or at 05:00; summary at 08:00 (both asked at setup). No health/sleep/mood data
 - `notes` — user-made collections (folders), written to the timeline when a note is taken; export to JSON/Markdown works, sinks into the user's own apps come later
 
-## v0.5 — Panel ✅ built (spec: DESIGN.md §26, PANEL.md; optional, opt-in)
-Known gaps: the form install works only when the playbook files are on the server (otherwise the panel gives a prompt to
-copy); tunnel/proxy access is not yet verified on real services; `export` and `doctor` do not list local widget
-extensions or broken `panel` blocks.
-
-A web view and remote control for everything the assistant does, usable from a phone. **Not a source of truth**: cron and
-settings stay in files, so nothing breaks if the panel is stopped or removed. Lives in `panel/` of this repository.
-- **Core prerequisites** (stage 1): **C8 events** (one event store: notifications, runs, masked log lines, AI call metadata;
-  30 days in detail, then monthly rollups; mail bodies off by default, attachments never stored), `aipb pause|resume`,
-  `aipb schedule set|show`, `aipb api` (one JSON read surface), `requires` and `panel` fields in `playbook.json`,
-  `aipb panel check`, AI usage reader (aipb counter, Claude Code token counters, limit events; never "remaining quota")
-- **Panel**: read-only pages first (overview, channels, my playbooks, catalog, history), then control (pause/resume with undo,
-  schedule editor, route changes, settings forms, channel test, audit log), live server health (SSE), AI usage, form install
-  and copy-ready install prompts, a `panel` block for every playbook, sandboxed local widget extensions
-- **Access** (default loopback; password always required): SSH tunnel, private network/tunnel (Tailscale, Cloudflare Tunnel),
-  reverse proxy with TLS, direct bind as a last resort; `aipb panel expose` is journaled and falls back to loopback on failure
-- **Design**: black/white/grey, light and dark, WCAG 2.2 AA, state never by colour alone, vendored Preact + htm, no build step, no dependencies
-- **Breaking changes:** none planned. `core_min` is raised for playbooks that add `requires` or `panel`. Core events are on by
-  default once the user accepts the setup question (the one deliberate exception to "history defaults to none", DESIGN.md §8)
-- Real-agent and real-channel tests stay deferred to the first stable release
-
 ## Later
 - `job-radar` (RSS/official APIs/career pages only), skill `cv-score`
 
@@ -77,7 +56,7 @@ settings stay in files, so nothing breaks if the panel is stopped or removed. Li
 - **Banking, trading, social-media automation.** High credential risk, unstable APIs, little assistant value.
 - **WhatsApp / SMS.** Business verification or paid APIs; Telegram and ntfy do the job.
 - **One "does everything" assistant playbook.** A personal-assistant layer is a thin routing skill above playbooks, not an automation.
-- **Anything that listens for inbound requests** (open ports, webhook servers), except the opt-in panel (v0.5), which binds to loopback by default and always requires a password. Channel input stays polling.
+- **Anything that listens for inbound requests** (open ports, webhook servers). Channel input stays polling.
 - **Collecting data from sites behind a login.** We'd have to store the user's password, and sites usually forbid it.
 - **Fixing code and pushing without approval.** ci-triage fixes only on request, on a separate branch/PR, with an explicit approval; never the default branch.
 - **Aggregating health or financial data.** Concentrating sensitive data multiplies the damage if the server is compromised.

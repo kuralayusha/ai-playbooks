@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import shutil
+import subprocess
 import sys
 import unittest
 
@@ -78,8 +79,6 @@ class ScheduleCommandTests(unittest.TestCase):
         info = self.show()
         self.assertEqual((info["source"], info["cron"], info["default_cron"]), ("override", "30 8 * * 1-5", "*/15 * * * *"))
         self.assertIn("your schedule", self.s.aipb("schedule", "show", "hello").stdout)
-        row = json.loads(self.s.aipb("api", "playbooks").stdout)["playbooks"][0]
-        self.assertEqual(row["schedule"]["source"], "override")
 
     def test_invalid_and_impossible_are_refused_and_change_nothing(self):
         before = self.s.crontab()
@@ -116,11 +115,9 @@ class ScheduleCommandTests(unittest.TestCase):
         self.s.aipb("doctor")  # the cron line matches what is expected
 
     def test_override_survives_reconfigure(self):
-        from test_events import Inproc
         self.s.aipb("schedule", "set", "hello", "0 6 * * *")
-        with Inproc(self.s):
-            from aipb import manager
-            manager.reconfigure("hello", {"GREETING": "yo"})
+        code = "from aipb import manager; manager.reconfigure('hello', {'GREETING': 'yo'})"
+        subprocess.run([sys.executable, "-c", code], env=self.s.env, check=True, capture_output=True)
         self.assertTrue(self.line()[0].startswith("0 6 * * * "))
 
     def test_playbook_without_schedule_cannot_be_rescheduled(self):

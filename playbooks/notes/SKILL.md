@@ -33,6 +33,7 @@ date and time out; never guess). Otherwise the time is now.
 | Tick off / change | `aipb notes edit <ref> --done yes` / `--text ".."` / `--tag a --tag b` |
 | Move | `aipb notes move <ref> <folder>` (the day-log line keeps pointing at the old place; say so) |
 | Delete a note | `aipb notes rm <ref>` (confirm which one first if several match) |
+| Where notes without a folder go | `aipb notes collections default [<folder>]` |
 | Delete a folder | `aipb notes collections rm <name>`; with notes in it, name how many go, wait for a yes, then `--yes` |
 | Export | `aipb notes export <folder> <new file> [--format md\|json]` (never overwrites) |
 

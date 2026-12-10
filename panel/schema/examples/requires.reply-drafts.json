@@ -1,8 +1,0 @@
-{
-  "channels": {"min": 1, "buttons": true},
-  "secrets": [{"key": "MAIL_PASSWORD", "store": "mailbox-default", "label": "Mailbox app password", "guide": "gmail-app-password"}],
-  "human_steps": [{"guide": "gmail-imap", "summary": "Turn on IMAP and create an app password for the mailbox."}],
-  "agent_needed": true,
-  "agent_reason": "Needs a mailbox login and AI judgement while setting up the inbox rules.",
-  "untrusted_input": ["mail"]
-}

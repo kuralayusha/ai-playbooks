@@ -25,7 +25,7 @@ Shell variables may not survive between your commands. Write the real paths into
   Recommended option first and marked; each option says what happens, with a short example, in its description.
 - The "Option A / B" blocks here and in playbook files are the content of those questions. **Never print them.**
   Only without a question tool: ask as short numbered text, one question at a time.
-- Steps: **1 Name · 2 Install · 3 Settings · 4 What to add · 5 Panel.** Start each with one line ("Step 2/5: Install").
+- Steps: **1 Name · 2 Install · 3 Settings · 4 What to add.** Start each with one line ("Step 2/4: Install").
 - Between questions say only what the user needs: no plans, no recaps, no command reports ("Your server is
   ready", "One thing needs your help: ..."). Show command output only if asked.
 - Notes in these files are instructions to you. Never repeat or paraphrase them to the user.
@@ -149,29 +149,15 @@ This checks that Claude Code can answer without anyone at the keyboard, as it mu
 - If `ok: true`, read `references/ai-use.md` (in the skill folder): its two choices go into step 8.
 
 ## 8. Settings (step 3): one question call with tabs
-- **AI limit** and **Translation**: see `references/ai-use.md`. Leave both out if `ai-test` failed.
-- **History**, only if `<aipb> events keep` prints `ask`: "Keep a history of what I do, on this server only?"
-  A (recommended): everything, 30 days in detail, then summaries; secrets masked, mail text and attachments stay
-  out. B: titles only. C: nothing. What was never kept cannot be got back. Then `<aipb> events keep all|titles|off`.
-  For a playbook that reads mail, see `references/panel.md` (History).
+- **AI limit** and **Translation**: see `references/ai-use.md`. Skip this step if `ai-test` failed.
 
 ## 9. Continue with the playbook
 Go back to the playbook's INSTALL.md. Its files are in `<rel>/playbooks/<name>/`; it will tell you to run
 `<aipb> install <rel>/playbooks/<name> --answers <file>`.
 
-## 10. At the very end: offer the panel once, then clean up
-When the playbook's INSTALL.md is finished (or the user stops): `<aipb> panel offer`. Only if it prints `ask`:
-
-```
-Do you want to see all of this on one screen?
-Option A: yes. A web panel for your browser or phone, behind a password; I explain how to open it.
-  Example: on the sofa you check that all is fine and pause one alert for the weekend.
-Option B: no. Nothing is added, and I will not bring it up again.
-Option C: later. Say "add the panel" whenever you like.
-```
-
-`<aipb> panel offer yes|no|later` (step 5). On yes, follow `<root>/core/INSTALL-PANEL.md` now (the files are in `<rel>/panel`).
-Then show the closing lines of `core/guides/welcome.md` once and delete the download: `rm -rf <work>`.
+## 10. At the very end: clean up
+When the playbook's INSTALL.md is finished (or the user stops), show the closing lines of `core/guides/welcome.md`
+once and delete the download: `rm -rf <work>`.
 
 ## If something goes wrong
 - Read the error and its `hint:` line; fix and retry. `aipb` commands are safe to repeat.

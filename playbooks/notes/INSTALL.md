@@ -29,7 +29,8 @@ Be honest: **notes are stored unencrypted** on this server (no passwords in them
 ## 2. Ask the questions
 
 There is nothing to configure. Ask only: "Do you already know folders you want, e.g. business ideas, to-do?" and
-make them (`aipb notes collections add business-ideas`). The first note without a folder goes to `inbox`.
+make them (`aipb notes collections add business-ideas`). A note without a folder goes to `inbox`; if they want all
+notes in one folder, set it **after** step 3 with `aipb notes collections default <folder>` (do not just remember it).
 
 ## 3. Install and test
 

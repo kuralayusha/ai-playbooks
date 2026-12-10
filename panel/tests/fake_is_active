@@ -1,7 +1,0 @@
-#!/bin/sh
-# Stand-in for `systemctl is-active -- <unit>` (tests only): the unit name decides the answer.
-case "$3" in
-  *failing*) echo failed ;;
-  *idle*) echo inactive ;;
-  *) echo active ;;
-esac

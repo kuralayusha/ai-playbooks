@@ -3,7 +3,6 @@
   "name": "CI triage",
   "version": "0.3.0",
   "core_min": "0.5.0",
-  "requires": {"channels": {"min": 1}, "secrets": [{"key": "GITHUB_TOKEN", "label": "Fine-grained GitHub token", "guide": "github-token"}], "human_steps": [{"guide": "github-token", "summary": "Create a fine-grained GitHub token for the repositories you want watched."}], "agent_needed": true, "agent_reason": "Needs a GitHub token that only you can create.", "untrusted_input": ["web"]},
   "description": "Watches the GitHub Actions runs of the repositories and branches you choose (polling, no webhooks). When a run fails it reads the failing job's log and tells you in plain words what probably went wrong, how sure it is and what to try; if the AI is unavailable you still get the failing step and the last log lines. Optional fix mode (off by default, per repository): you can ask for a fix from your phone; after you tap Approve it opens a draft pull request from a new branch. It never pushes to your branches, never force-pushes and never merges.",
   "pitch": "A small script that checks GitHub Actions every 5 minutes. When a run fails it reads the log and sends you the likely cause in plain words. If you turn on fix mode for a repository, it can also prepare a fix as a pull request, but only after you tap Approve on your phone, only on a new branch, and you do the merging.",
   "customize": [
@@ -91,83 +90,5 @@
   },
   "delivery": {
     "kind": "alert"
-  },
-  "panel": {
-    "version": 1,
-    "summary": {"from": "summary.json"},
-    "widgets": [
-      {
-        "type": "status",
-        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
-        "source": {"summary": {}},
-        "field": "status"
-      },
-      {
-        "type": "stat",
-        "title": {"en": "Open incidents", "tr": "Açık olaylar", "de": "Offene Vorfälle", "es": "Incidentes abiertos"},
-        "source": {"incidents": {"state": "open"}},
-        "agg": "count",
-        "thresholds": {"warn": 1, "problem": 1}
-      },
-      {
-        "type": "table",
-        "title": {
-          "en": "Reported failures",
-          "tr": "Bildirilen hatalar",
-          "de": "Gemeldete Fehlschläge",
-          "es": "Fallos notificados"
-        },
-        "span": 2,
-        "source": {"history": "data/*.jsonl", "limit": 200},
-        "columns": [
-          {"key": "at", "label": {"en": "Time", "tr": "Zaman", "de": "Zeit", "es": "Hora"}, "format": "relative_time"},
-          {"key": "repo", "label": {"en": "Repository", "tr": "Depo", "de": "Repository", "es": "Repositorio"}},
-          {"key": "branch", "label": {"en": "Branch", "tr": "Dal", "de": "Branch", "es": "Rama"}},
-          {"key": "workflow", "label": {"en": "Workflow", "tr": "İş akışı", "de": "Workflow", "es": "Flujo"}},
-          {"key": "job", "label": {"en": "Job", "tr": "İş", "de": "Job", "es": "Trabajo"}},
-          {"key": "step", "label": {"en": "Step", "tr": "Adım", "de": "Schritt", "es": "Paso"}}
-        ],
-        "empty": {
-          "en": "History is off. Turn it on in the playbook's data settings to list reported failures.",
-          "tr": "Geçmiş kaydı kapalı. Bildirilen hataları listelemek için veri ayarlarından açın.",
-          "de": "Der Verlauf ist aus. Für die Liste in den Dateneinstellungen aktivieren.",
-          "es": "El historial está desactivado. Actívalo en los datos para listar los fallos."
-        }
-      },
-      {
-        "type": "events",
-        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
-        "span": 2,
-        "source": {"events": {"kind": ["notification"], "limit": 10}},
-        "empty": {
-          "en": "No messages yet.",
-          "tr": "Henüz mesaj yok.",
-          "de": "Noch keine Nachrichten.",
-          "es": "Aún no hay mensajes."
-        }
-      },
-      {
-        "type": "timeline",
-        "title": {"en": "Incident history", "tr": "Olay geçmişi", "de": "Vorfallverlauf", "es": "Historial de incidentes"},
-        "span": 2,
-        "source": {"incidents": {"state": "all", "limit": 20}},
-        "empty": {
-          "en": "No incidents so far.",
-          "tr": "Şimdiye kadar olay yok.",
-          "de": "Bisher keine Vorfälle.",
-          "es": "Sin incidentes por ahora."
-        }
-      },
-      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
-    ],
-    "settings": ["REPOS", "GITHUB_TOKEN", "FIX_REPOS", "PROTECTED_PATHS", "MAX_FIXES_PER_DAY", "AI_EXPLAIN"],
-    "actions": [
-      {
-        "id": "check-now",
-        "label": {"en": "Check now", "tr": "Şimdi kontrol et", "de": "Jetzt prüfen", "es": "Comprobar ahora"},
-        "run": "aipb run {playbook}",
-        "confirm": true
-      }
-    ]
   }
 }

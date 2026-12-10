@@ -9,9 +9,8 @@ import contextlib
 import json
 import os
 import shutil
-import threading
 
-from . import schedule, units
+from . import schedule
 from .util import AipbError, is_within
 
 
@@ -20,8 +19,6 @@ def _maybe_crash(op: str) -> None:
     if os.environ.get("AIPB_TEST_CRASH_AT") == op:
         os._exit(99)
 
-
-_ACTION_LOCK = threading.Lock()  # panel threads number their action records one at a time
 
 
 class Journal:
@@ -64,24 +61,6 @@ class Journal:
         yield
         self._append({**rec, "state": "done"})
 
-    @contextlib.contextmanager
-    def action(self, name: str, **data):
-        """A record of something done *through* the journal's owner that changes no system object by itself (a panel
-        action: pause, schedule, route, settings). 'intent' before, 'done' after, 'failed' if it raised. Undo skips it,
-        so removing the owner leaves nothing behind. Safe to call from several threads of one process."""
-        with _ACTION_LOCK:
-            seq = len(self.steps()) + 1
-            rec = {"seq": seq, "op": "action", "action": name, **data}
-            self._append({**rec, "state": "intent"})
-        try:
-            yield
-        except BaseException:
-            with _ACTION_LOCK:
-                self._append({**rec, "state": "failed"})
-            raise
-        with _ACTION_LOCK:
-            self._append({**rec, "state": "done"})
-
     # --- typed helpers -------------------------------------------------------------------------
 
     def owned_dir(self, path: str, mode: int = 0o755) -> None:
@@ -121,17 +100,6 @@ class Journal:
     def schedule(self, marker: str, spec: str, command: str) -> None:
         with self.step("schedule", marker=marker, spec=spec):
             schedule.backend().add(marker, spec, command)
-
-    def unit(self, name: str, path: str, content: str) -> None:
-        """A systemd user unit: written, enabled and started now; undo disables, stops and deletes it."""
-        if not name.endswith(".service") or os.path.basename(path) != name:
-            raise AipbError(f"Invalid unit name {name!r}.")
-        self.ensure_dir(os.path.dirname(path))
-        with self.step("unit", name=name, path=path):
-            from .util import atomic_write
-            atomic_write(path, content, 0o644)
-            units.systemctl("daemon-reload", check=True)
-            units.systemctl("enable", "--now", name, check=True)
 
     def forget_schedule(self, marker: str) -> None:
         """The schedule was removed on purpose while its owner lives on (e.g. core-poll): drop its step so
@@ -174,16 +142,6 @@ class Journal:
                 elif op == "schedule":
                     if schedule.backend().remove(s["marker"]):
                         notes.append(f"removed schedule {s['marker']}")
-                elif op == "unit":
-                    with contextlib.suppress(AipbError, OSError):
-                        units.systemctl("disable", "--now", s["name"])
-                    if os.path.lexists(path):
-                        os.unlink(path)
-                        notes.append(f"removed unit {s['name']}")
-                    with contextlib.suppress(AipbError, OSError):
-                        units.systemctl("daemon-reload")
-                elif op == "action":
-                    pass  # a record of a panel action, nothing to undo
                 elif op == "skill_name":
                     pass  # the name lives in core.env and the skill copy; both are removed with their folders
                 else:

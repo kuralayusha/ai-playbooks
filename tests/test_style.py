@@ -270,6 +270,11 @@ class Icons(Base):
                 def __exit__(self, *a):
                     return False
 
+                esmtp_features = {}
+
+                def ehlo_or_helo_if_needed(self):
+                    pass
+
                 def login(self, *a):
                     pass
 

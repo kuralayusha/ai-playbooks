@@ -17,7 +17,7 @@ import secrets
 
 from . import layout, timeline
 from .layout import Layout
-from .util import AipbError, atomic_write, file_lock
+from .util import AipbError, atomic_write, file_lock, read_env, write_env
 
 DEFAULT = "inbox"
 MAX_NOTES = 5000
@@ -98,14 +98,33 @@ def remove_collection(name: str, confirm: bool = False) -> str:
         raise AipbError(f"{n} holds {len(rows)} note(s); removing it deletes them for good.",
                         "Tell the user, and after a yes run it again with --yes.")
     os.unlink(_path(L, n))
+    if n == default_collection(L):
+        set_default(DEFAULT)
     return f"Collection {n} removed ({len(rows)} note(s))."
 
 
-def add(text: str, collection: str = DEFAULT, tags: list | None = None, at: str | None = None, now=None) -> dict:
+def default_collection(L: Layout) -> str:
+    """Where a note without a folder goes: the one the user chose, else `inbox`."""
+    return read_env(L.core_env).get("NOTES_DEFAULT") or DEFAULT
+
+
+def set_default(name: str) -> str:
+    L = _layout()
+    n = _name(name)
+    if n != DEFAULT and n not in [c for c, _ in collections()]:
+        create(n)
+    with file_lock(L.lock):
+        cfg = read_env(L.core_env)
+        cfg["NOTES_DEFAULT"] = n
+        write_env(L.core_env, cfg, os.stat(L.core_env).st_mode & 0o777)
+    return f"Notes without a folder now go to {n}."
+
+
+def add(text: str, collection: str | None = None, tags: list | None = None, at: str | None = None, now=None) -> dict:
     """Save a note, then log it on the timeline. Returns the note plus `log`: the emit result (saved, skipped,
     queued, duplicate) so the assistant can tell the user whether the day log got the entry."""
     L = _layout()
-    n = _name(collection)
+    n = _name(collection or default_collection(L))
     text = (text or "").strip()
     if not text:
         raise AipbError("The note is empty.")

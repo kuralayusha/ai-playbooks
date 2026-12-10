@@ -24,10 +24,11 @@ remove, change or report something. Speak the user's language, plain words, shor
    (field `tag_name`; the release notes are in `body`). Same version: "You are up to date."
 2. Newer: tell them in plain words what changed (release notes) and ask before doing anything.
 3. If they agree: download `ai-playbooks-<tag>.tar.gz` and `SHA256SUMS` into a fresh temp folder, verify
-   (`sha256sum -c --ignore-missing SHA256SUMS`; stop on mismatch), extract. Then `aipb update-core <rel>/core`, if the
-   panel is installed `aipb panel update --from <rel>/panel`, and for each
+   (`sha256sum -c --ignore-missing SHA256SUMS`; stop on mismatch), extract. Then `aipb update-core <rel>/core` and for each
    installed playbook `aipb update <rel>/playbooks/<id>` (the user's settings and your name are kept; a
    failed update restores the old version). Finish with `aipb doctor`; delete the temp folder.
+   Coming from 0.5.x: the web panel was removed in 0.6.0. Run `aipb panel uninstall` **before** `update-core` (only
+   the old core has that command; it does nothing if there is no panel).
 4. Before the pre-1.0 releases the release notes say when a playbook has to be reinstalled (for example v0.4 moved
    the channel choice into the delivery step). Say so plainly and offer it; do not do it unasked.
 5. Other than this, never update on your own.

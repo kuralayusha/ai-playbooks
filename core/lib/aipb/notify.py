@@ -9,7 +9,7 @@ import json
 import os
 import uuid
 
-from . import channels, events, layout, quiet, style
+from . import channels, layout, quiet, style
 
 try:  # optional: a missing or broken AI module must never stop an alert
     from . import translate
@@ -119,7 +119,6 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
     L = _layout()
     if getattr(channel_ids, "mode", "on") != "on":  # delivery route set to off/ask: the user chose "no push" (§25)
         _log(L, f"{source or '-'} {severity} not sent (route is {channel_ids.mode})")
-        events.notification("-", "off", source, severity, title, body, link, L)
         return {"-": "off"}
     if isinstance(channel_ids, str):
         channel_ids = [c.strip() for c in channel_ids.split(",") if c.strip()]
@@ -130,8 +129,6 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
         if quiet.is_quiet(L):
             if severity != "critical" and not quiet_ok:
                 _hold(L, channel_ids, title, body, severity, link, source)
-                for cid in channel_ids:
-                    events.notification(cid, "held", source, severity, title, body, link, L)
                 return {cid: "held" for cid in channel_ids}
         else:
             _flush_quietly(L)  # first send after quiet hours ended
@@ -155,7 +152,6 @@ def send(channel_ids, title: str, body: str = "", severity: str = "info", link: 
         except Exception as e:  # a bug in one channel must not hide the alert from the others
             results[cid] = _mask(f"Unexpected error: {e.__class__.__name__}: {e}", secrets)
         _log(L, f"{source or '-'} {severity} {cid}: {'ok' if results[cid] == 'ok' else 'FAILED ' + results[cid]}")
-        events.notification(cid, results[cid], source, severity, msg.title, msg.body, link, L)
     return results
 
 

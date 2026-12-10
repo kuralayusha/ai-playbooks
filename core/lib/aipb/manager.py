@@ -13,7 +13,7 @@ import sys
 import tarfile
 import time
 
-from . import ai, approvals, catalog, custom, delivery, events, layout, panelcheck, preflight, quiet, schedule, style, summary
+from . import ai, approvals, catalog, custom, delivery, layout, preflight, quiet, schedule, style, summary
 from .journal import Journal
 from .layout import Layout
 from .util import (AipbError, LockBusy, atomic_write, check_id, file_lock, is_within, now_iso, parse_version,
@@ -139,23 +139,7 @@ def load_manifest(src: str) -> dict:
     _check_delivery_keys(m)
     _check_conditionals(m)
     catalog.check_manifest(m, lambda msg: (_ for _ in ()).throw(AipbError(f"playbook.json: {msg}")))
-    _check_panel_fields(m, src)
     return m
-
-
-def _check_panel_fields(m: dict, src: str) -> None:
-    """`requires` and `panel` (DESIGN.md §26.7). Strict here because actions are registered at install; the running
-    panel is tolerant of blocks edited later."""
-    problems = []
-    msg = panelcheck.needs_core(m)
-    if msg:
-        problems.append(msg)
-    problems += panelcheck.requires_errors(m, src)
-    problems += panelcheck.panel_errors(m, src)[0]
-    if problems:
-        shown = "\n  - ".join(problems[:10]) + (f"\n  - ... and {len(problems) - 10} more" if len(problems) > 10 else "")
-        raise AipbError(f"playbook.json: `requires` or `panel` is not valid:\n  - {shown}",
-                        f"Fix it, then check with `aipb panel check {m['id']}`. See PANEL.md.")
 
 
 def _check_delivery_keys(m: dict) -> None:
@@ -288,7 +272,7 @@ def sync_poll_schedule(L: Layout) -> None:
 
 
 def install(src: str, answers_path: str | None, answers: dict | None = None) -> str:
-    """Install the playbook in folder `src`. Answers come from a KEY=VALUE file (the CLI) or a dict (the panel)."""
+    """Install the playbook in folder `src`. Answers come from a KEY=VALUE file or a dict."""
     L = require_root()
     src = os.path.abspath(src)
     m = load_manifest(src)
@@ -431,8 +415,6 @@ def uninstall(pid: str, data: str | None, _locked: bool = False) -> list:
         approvals.purge(L, pid)
         notes += delivery.forget_playbook(L, pid)
         sync_poll_schedule(L)
-        if data == "delete":
-            events.forget(L, pid)
     notes.append(f"uninstalled {pid}")
     return notes
 
@@ -500,8 +482,6 @@ def uninstall_all(data: str | None) -> list:
             pids |= {f[:-6] for f in os.listdir(L.journal_dir) if f.endswith(".jsonl") and not f.startswith("core")}
         for pid in sorted(pids):
             notes += uninstall(pid, data, _locked=True)
-        from . import panelctl  # the panel (if any) goes first: it keeps its own journal, core-panel
-        notes += panelctl.uninstall(L, _locked=True)
         notes += Journal(L.journal("core"), L.root).undo()
     shutil.rmtree(L.root)
     notes.append(f"removed {L.root}")
@@ -539,7 +519,6 @@ def _skip_paused(L: Layout, pid: str, pdir: str, since: str) -> int:
     cur = summary.read(pdir)
     if not cur or cur["line"] != line:
         summary.write("unknown", line, pdir)
-    events.record("run", pid, L, status="paused")
     return 0
 
 
@@ -571,26 +550,10 @@ def run(pid: str) -> int:
             _log(log, f"--- {started} rc={rc}\n{out}")
             write_json(os.path.join(pdir, "last_run.json"),
                        {"started": started, "finished": now_iso(), "rc": rc, "timed_out": timed_out})
-            _record_run(L, pid, pdir, started, time.monotonic() - t0, rc, timed_out, out)
             return rc
     except LockBusy:
         _log(log, f"--- {now_iso()} skipped: previous run still in progress")
-        events.record("run", pid, L, status="skipped")
         return 0
-
-
-def _record_run(L: Layout, pid: str, pdir: str, started: str, seconds: float, rc: int, timed_out: bool,
-                out: str) -> None:
-    """C8: one run event (and one text event with what the run printed). Never raises."""
-    try:
-        sm = summary.read(pdir) or {}
-        events.record("run", pid, L, status="timeout" if timed_out else ("ok" if rc == 0 else "failed"), rc=rc,
-                      started=started, duration=round(seconds, 2), summary=sm.get("line"),
-                      summary_status=sm.get("status"))
-        if out and out.strip():
-            events.record("text", pid, L, text=ai.truncate(out.strip(), events.TEXT_MAX * 2))
-    except Exception:  # noqa: BLE001
-        pass
 
 
 # --- maintenance ------------------------------------------------------------------------------
@@ -626,7 +589,6 @@ def gc() -> list:
             os.unlink(os.path.join(ddir, f))
             total -= sizes[f]
             notes.append(f"{pid}: removed {f} (size cap {data.get('max_mb', 20)} MB)")
-    notes += events.gc(L)
     from . import kb  # late import: kb imports manager
     notes += kb.kb_prune(root=L.root)
     _log(L.p("logs", "core.log"), f"--- {now_iso()} gc: {len(notes)} actions")
@@ -679,10 +641,6 @@ def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
     for pid in reg["playbooks"]:
         if pid not in delivery.load(L)["routes"] and (read_json(L.pb(pid, "code", "playbook.json")) or {}).get("delivery", {}).get("kind"):
             issues.append(f"{pid}: no delivery route yet; run the delivery step (`aipb delivery route set {pid} ...`)")
-    from . import panelctl, panelexpose
-    if panelctl.is_installed(L):
-        expected |= set(panelctl.MARKERS)
-        issues += panelexpose.issues(L)
     for f in os.listdir(L.journal_dir):
         if f.endswith(".jsonl") and not f.startswith("core") and f[:-6] not in reg["playbooks"]:
             issues.append(f"{f[:-6]}: half-finished install; run `aipb uninstall {f[:-6]} --data delete`")
@@ -740,10 +698,6 @@ def doctor_info(L: Layout | None = None) -> list:
         st = custom.state(L, pid, show_values=False)
         if st["custom"] or st["pending_merge"]:
             out.append(f"{pid}: customized ({custom.describe(st)}); updates keep your edits")
-    from . import panelctl, panelexpose
-    if panelctl.is_installed(L) and (panelctl._config(L).get("mode") or "local") != "local":
-        cfg = panelctl._config(L)
-        out.append(f"panel: access mode {cfg['mode']} ({panelexpose.public_url(cfg)})")
     return out
 
 
@@ -796,7 +750,6 @@ def set_paused(pid: str, paused: bool) -> str:
         if cur and cur["line"] == t("pause.summary", since=was[:10]):
             with contextlib.suppress(OSError):
                 os.unlink(os.path.join(L.pb(pid), summary.FILE))
-    events.record("run", pid, L, status="paused" if paused else "resumed")
     return t("pause.done" if paused else "resume.done", id=pid)
 
 
@@ -826,10 +779,9 @@ AI_MANY_TIMES = 12   # a playbook that fires more often than this a day only ask
 
 
 def schedule_notes(L: Layout, pid: str, cron: str, reg: dict | None = None) -> list:
-    """Advice about a schedule, as data: [{"level": "warn", "kind": "ai_overlap", "other", "time", "message"}].
-    "warn" is the panel's attention level (icon and words, never an error and never a blocker): AI jobs close together
-    can hit the AI usage limit together (DESIGN.md §26.6). A playbook that fires often only asks the AI when something
-    happens, so it is left out."""
+    """Advice about a schedule: [{"level": "warn", "kind": "ai_overlap", "other", "time", "message"}]. AI jobs close
+    together can hit the AI usage limit together. A playbook that fires often only asks the AI when something happens,
+    so it is left out."""
     reg = reg or read_json(L.registry) or {"playbooks": {}}
     t = style.messages(L)
     mine = schedule.daily_times(cron)
@@ -894,7 +846,6 @@ def schedule_set(pid: str, spec: str | None, reset: bool = False) -> tuple:
             info.pop("schedule_override", None)
         write_json(L.registry, reg)
         warns = schedule_warnings(L, pid, new, reg)
-    events.record("run", pid, L, status="rescheduled", summary=new)
     if spec:
         return t("schedule.set", id=pid, cron=spec, old=old), warns
     return t("schedule.reset", id=pid, cron=default), warns
@@ -913,8 +864,7 @@ def secret_set(name: str, key: str) -> str:
 
 
 def secret_store(L: Layout, name: str, key: str, value: str) -> str:
-    """Write one secret value (0600). Shared by `aipb secret set` and the panel's write-only `secret.set` action;
-    the value is never returned or logged."""
+    """Write one secret value (0600). The value is never returned or logged."""
     if not name.replace("-", "").isalnum() or not key.replace("_", "").isalnum():
         raise AipbError("Invalid secret name or key.")
     if not value or "\n" in value or "\r" in value or "\x00" in value:
