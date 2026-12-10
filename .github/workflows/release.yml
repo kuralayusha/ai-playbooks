@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     container: python:3-slim
     steps:
-      - name: Install git (release packaging tests need it)
-        run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git
+      - name: Install git and openssl (release packaging and expiry-watch tests need them)
+        run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git openssl
       - uses: actions/checkout@v5
       - run: python3 -m unittest discover -s tests -v
       - run: python3 -m unittest discover -s panel/tests -t panel/tests
