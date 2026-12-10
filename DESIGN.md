@@ -207,9 +207,11 @@ posts it; the user decides. Fixes seen on many servers move into preflight or th
 
 ## 11. Talking to the user
 
-Every question follows one format: what is being asked, each option with **what happens** and a
-**concrete example**, the recommendation and why, and how to change it later. Technical terms get a
-one-sentence explanation. The agent speaks the user's language; the repository is English.
+Setup is a wizard, not a chat. Questions go through the agent's question tool (tabs with short headers for the
+questions of one step); numbered text is only the fallback for agents without one. Each option says **what
+happens** with a **concrete example**, the recommendation comes first, and everything can be changed later.
+Instructions written for the agent are never read out to the user. The agent speaks the user's language; the
+repository is English.
 
 ## 12. Steps that need a human
 

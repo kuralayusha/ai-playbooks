@@ -7,8 +7,8 @@ whenever the user says "send X to Y", "at 8 instead", "put these in one message"
 
 ## The delivery step (every INSTALL.md points here)
 
-Ask in this order, one at a time, in the standard option format (SKILL.md → Talking to the user), with a concrete
-example per option and your recommendation:
+Ask with the question tool (SKILL.md → Talking to the user): 1 first; if messages are wanted, 2-4 as tabs of one
+call (leave out what does not apply):
 
 1. **Notifications at all?** `on` (send to my channels) · `ask` (nothing is pushed; I ask you when I want to know) ·
    `off` (never). For an alert playbook (`kind: alert` in `aipb catalog --json`) say what `off` costs: "If the

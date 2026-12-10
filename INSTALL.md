@@ -14,12 +14,10 @@ Only released, checksummed versions are installed, never `main`.
   `curl -fsSL https://api.github.com/repos/kuralayusha/ai-playbooks/releases/latest`, field `tag_name`
   (no `curl`: `wget -qO- <url>` or Python `urllib`). No release found: tell the user and stop.
 
-Say which tag you will use.
-
 ## 2. Follow the core installer
 
 Read `https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/core/INSTALL.md` and follow it
-from the top. It starts with asking the user to name you and a short welcome (before anything is done on the
+from the top. It is a step-by-step wizard that starts with asking what to call you and a short hello (before anything is done on the
 server), then downloads `ai-playbooks-<tag>.tar.gz` and `SHA256SUMS` from
 `https://github.com/kuralayusha/ai-playbooks/releases/download/<tag>/`, verifies the checksum, checks the
 server, installs the core and tests that the AI can run on its own. Nothing is piped into a shell.
@@ -28,7 +26,7 @@ server, installs the core and tests that the AI can run on its own. Nothing is p
 
 - The user named a playbook (`<name>`): continue with `<rel>/playbooks/<name>/INSTALL.md`.
 - No playbook named: run `aipb catalog`, show what exists with its `pitch` and `customize` examples,
-  and ask what they want, or whether the core alone is enough for now.
+  and ask with your question tool what to add (step 4 of the wizard), or whether the core alone is enough.
 
 ## If the core is already installed
 

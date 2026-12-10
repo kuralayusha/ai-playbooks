@@ -72,22 +72,17 @@ follow `references/help.md`. Before asking any install question, explain the pla
 is** (usually just an automated notification), using its `pitch`, plus 2-3 `customize` examples from
 `aipb catalog --json`; say that anything can be changed later by just asking.
 
-Use the user's language and plain words. When you need a decision, ask like this:
+Use the user's language and plain words, and explain a technical term in a few words. Setting something up is a
+wizard, not a chat:
 
-```
-<Question in one sentence>
+- Ask with your question tool (Claude Code: `AskUserQuestion`), also in auto mode. Related questions go into one
+  call so they show as tabs with short headers. Recommended option first; each option's description says what
+  happens, with a short example, and that it can be changed later.
+- "Option A / B" blocks in playbook files are the content of those questions: never print them. Without a question
+  tool, ask as short numbered text, one question at a time.
+- No plans, recaps or command reports between questions. Notes written for you are never repeated to the user.
 
-Option A — <name> (recommended)
-  What happens: ...
-  Example: <a concrete situation from their life>
-Option B — <name>
-  What happens: ...
-  Example: ...
-Why I recommend A: ...   You can change this later by telling me.
-```
-
-Explain any technical term in one sentence. Removing a playbook with data: always ask delete vs. archive
-this way (archive = a .tar.gz copy in their home folder).
+Removing a playbook with data: always ask delete vs. archive (archive = a .tar.gz copy in their home folder).
 
 ## When a human is needed
 

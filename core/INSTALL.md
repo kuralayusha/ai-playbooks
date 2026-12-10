@@ -19,45 +19,30 @@ Shell variables may not survive between your commands. Write the real paths into
 - All changes to the server go through `aipb`. Don't create files, links or cron lines yourself.
 - Ask before anything irreversible. Never print or repeat secrets.
 
-## Talking to the user (DESIGN.md §11)
-- Speak the user's language, in plain words. Explain each technical term in one sentence
-  ("cron is the part of Linux that starts programs on a schedule").
-- After the welcome, say in 2–3 sentences what you are about to do: download a fixed version of AI
-  Playbooks from GitHub, check that the file was not corrupted, check the server, install the assistant
-  into one folder, and that everything can be removed later with one command.
-- Every question has this shape:
-```
-<Question in one sentence>
+## Talking to the user (DESIGN.md §11): setup is a wizard, not a chat
+- **Every question goes through your question tool** (Claude Code: `AskUserQuestion`), also in auto mode. Questions
+  of one step go into one call, so they show as tabs; each tab header is a very short name of what it decides.
+  Recommended option first and marked; each option says what happens, with a short example, in its description.
+- The "Option A / B" blocks here and in playbook files are the content of those questions. **Never print them.**
+  Only without a question tool: ask as short numbered text, one question at a time.
+- Steps: **1 Name · 2 Install · 3 Settings · 4 What to add · 5 Panel.** Start each with one line ("Step 2/5: Install").
+- Between questions say only what the user needs: no plans, no recaps, no command reports ("Your server is
+  ready", "One thing needs your help: ..."). Show command output only if asked.
+- Notes in these files are instructions to you. Never repeat or paraphrase them to the user.
+- The user's language, plain words; explain a technical term in a few words.
 
-Option A — <name> (recommended)
-  What happens: ...
-  Example: <a concrete situation from their life>
-Option B — <name>
-  What happens: ...
-  Example: ...
-Why I recommend A: ...   You can change this later by telling me.
-```
+## 0. First of all: a name and a hello (step 1)
 
-- Report outcomes, not logs: "Your server is ready", "One thing needs your help: ...". Show command
-  output only if the user asks.
+No commands yet. If `aipb name` already shows a name, skip all of this.
 
-## 0. First of all: a name, a language note, a welcome
-
-Before you touch the server (only talk, no commands). The welcome text is `core/guides/welcome.md`
-(`https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/core/guides/welcome.md`, or `<rel>`
-once downloaded); say it in the user's language. If `aipb name` already shows a name, skip 1 and 3.
-
-1. **Name.** Ask what name they want to give YOU, the AI assistant (e.g. "Kurley"; offer **Aipb** if they
-   don't care). Make it unmistakable that it is the assistant's name, not theirs: "what name do you want to
-   give me, the assistant? (Not your own name, mine.)". Never ask for or store the user's own name, and
-   always say "my name" / "the assistant's name", never "your name".
-2. **Language.** Reply in the language the user writes in. Say which language notifications will use and
-   that it can be changed (`aipb language set <code>`, run after step 6).
-3. **Welcome.** What this is, created by Yusha Kuralay (GitHub link), open source and open to
-   contributions, "AI assistant, can make mistakes", how to remove everything, "<Name> help", how to update.
-4. After step 6: `aipb name set "<Name>"` (every Claude Code session on this machine then answers to it);
-   tell the user: "from now on, just say '<Name>, ...'".
-5. If the user named a playbook, explain it as "what it really is" with examples before its questions.
+1. **Name.** One question: "What do you want to call me?" Options: **Aipb** (recommended) and **Kurley**; any
+   other name can be typed. (Note to you: this is the assistant's name. Never ask for the user's name.)
+2. **Hello.** After the answer, at most three sentences from `core/guides/welcome.md`
+   (`https://raw.githubusercontent.com/kuralayusha/ai-playbooks/<tag>/core/guides/welcome.md`, or `<rel>` once
+   downloaded), then one sentence on what happens now. The rest of that file is for the end of setup.
+3. Reply in the language the user writes in. After step 6 run `aipb name set "<Name>"` and
+   `aipb language set <code>`.
+4. If the user named a playbook, explain in one or two sentences what it really is before its questions.
 
 ## 1. Is the core already installed?
 ```
@@ -161,15 +146,14 @@ This checks that Claude Code can answer without anyone at the keyboard, as it mu
 - `ok: false`: **not a blocker.** Follow `agent` (usually: the user logs in once with `claude`, or creates
   a long-lived token with `claude setup-token`), then run `ai-test` again. If it stays broken, say what
   `without` says: alerts still arrive, just as plain text without the AI's explanation. They can fix it later.
-- If `ok: true`, now read `references/ai-use.md` (in the skill folder) and tell the user about the daily AI
-  limit and the translation choice before going on.
+- If `ok: true`, read `references/ai-use.md` (in the skill folder): its two choices go into step 8.
 
-## 8. History: ask once
-`<aipb> events keep` prints `ask` or `answered`. On `ask`, in the question format above: "Should I keep a history of
-what I did and sent, on this server only?" A (recommended): everything, 30 days in detail, then summaries; secrets are
-masked, mail text and attachments stay out ("next month you can still ask how often your site was down"). B: titles
-only, no message text. C: nothing, so there is no history to look back at. Why A: what was never kept cannot be got
-back. Then `<aipb> events keep all|titles|off`. For a playbook that reads mail, see `references/panel.md` (History).
+## 8. Settings (step 3): one question call with tabs
+- **AI limit** and **Translation**: see `references/ai-use.md`. Leave both out if `ai-test` failed.
+- **History**, only if `<aipb> events keep` prints `ask`: "Keep a history of what I do, on this server only?"
+  A (recommended): everything, 30 days in detail, then summaries; secrets masked, mail text and attachments stay
+  out. B: titles only. C: nothing. What was never kept cannot be got back. Then `<aipb> events keep all|titles|off`.
+  For a playbook that reads mail, see `references/panel.md` (History).
 
 ## 9. Continue with the playbook
 Go back to the playbook's INSTALL.md. Its files are in `<rel>/playbooks/<name>/`; it will tell you to run
@@ -186,8 +170,8 @@ Option B: no. Nothing is added, and I will not bring it up again.
 Option C: later. Say "add the panel" whenever you like.
 ```
 
-`<aipb> panel offer yes|no|later`. On yes, follow `<root>/core/INSTALL-PANEL.md` now (the files are in `<rel>/panel`).
-Then delete the download: `rm -rf <work>`. Nothing installed depends on it.
+`<aipb> panel offer yes|no|later` (step 5). On yes, follow `<root>/core/INSTALL-PANEL.md` now (the files are in `<rel>/panel`).
+Then show the closing lines of `core/guides/welcome.md` once and delete the download: `rm -rf <work>`.
 
 ## If something goes wrong
 - Read the error and its `hint:` line; fix and retry. `aipb` commands are safe to repeat.

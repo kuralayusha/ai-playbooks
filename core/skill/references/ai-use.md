@@ -1,7 +1,7 @@
 # AI use when nobody is at the keyboard
 
-Say this to the user in their language, in plain words, right after `ai-test` succeeds (INSTALL step 7), and
-whenever they ask about cost or limits. Do not skip it: the limit exists, so they must hear about it.
+Background for you. At install these are two tabs of the settings step (INSTALL step 8): one or two sentences per
+option, nothing more. Explain the rest only when the user asks about cost or limits.
 
 ## What the AI does on its own
 - It only writes text (an explanation of a problem, a short summary, optionally a translation). It never runs

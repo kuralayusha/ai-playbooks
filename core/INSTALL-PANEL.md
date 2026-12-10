@@ -4,6 +4,8 @@
 > in the browser". Talk in their language and plain words, ask in the format of the manager skill, and do every step
 > yourself that does not need a human. The core must be installed first (`core/INSTALL.md`).
 
+Ask every question with your question tool, as in `INSTALL.md` ("setup is a wizard"); never print option blocks.
+
 ## What to tell the user first
 
 "A web page, for your computer or phone, that shows whether everything is fine and what was sent, and lets you pause,
