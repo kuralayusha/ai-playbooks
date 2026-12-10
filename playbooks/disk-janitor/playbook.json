@@ -1,8 +1,9 @@
 {
   "id": "disk-janitor",
   "name": "Disk janitor",
-  "version": "0.2.0",
-  "core_min": "0.4.0",
+  "version": "0.3.0",
+  "core_min": "0.5.0",
+  "requires": {"channels": {"min": 1}, "agent_needed": true, "agent_reason": "Some cleanups need a one-time root permission that the assistant checks and sets up with you."},
   "platforms": [
     "linux"
   ],
@@ -148,5 +149,123 @@
   },
   "delivery": {
     "kind": "alert"
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "kv",
+        "title": {"en": "Limits", "tr": "Sınırlar", "de": "Grenzwerte", "es": "Límites"},
+        "items": [
+          {
+            "label": {
+              "en": "Disk level where it starts",
+              "tr": "Devreye girdiği disk seviyesi",
+              "de": "Ab dieser Belegung",
+              "es": "Nivel de disco al que actúa"
+            },
+            "source": {"config": ["DISK_START"]},
+            "field": "DISK_START",
+            "format": "percent"
+          },
+          {
+            "label": {"en": "Mounts", "tr": "Bağlama noktaları", "de": "Einhängepunkte", "es": "Puntos de montaje"},
+            "source": {"config": ["WATCH_MOUNTS"]},
+            "field": "WATCH_MOUNTS"
+          },
+          {
+            "label": {
+              "en": "Allowed cleanups",
+              "tr": "İzinli temizlikler",
+              "de": "Erlaubte Aktionen",
+              "es": "Limpiezas permitidas"
+            },
+            "source": {"config": ["ACTIONS_ALLOWED"]},
+            "field": "ACTIONS_ALLOWED"
+          }
+        ]
+      },
+      {
+        "type": "bar",
+        "title": {
+          "en": "Biggest folders at the last report",
+          "tr": "Son rapordaki en büyük klasörler",
+          "de": "Größte Ordner im letzten Bericht",
+          "es": "Carpetas más grandes del último informe"
+        },
+        "span": 2,
+        "source": {"state": "state.json", "path": "$.sizes[*]"},
+        "label": "_key",
+        "value": "value",
+        "format": "bytes",
+        "empty": {
+          "en": "No report yet: folders are measured when a disk gets full.",
+          "tr": "Henüz rapor yok: klasörler disk dolunca ölçülür.",
+          "de": "Noch kein Bericht: Ordner werden bei voller Platte gemessen.",
+          "es": "Sin informe: las carpetas se miden cuando un disco se llena."
+        }
+      },
+      {
+        "type": "table",
+        "title": {
+          "en": "Snoozed cleanups",
+          "tr": "Ertelenen temizlikler",
+          "de": "Zurückgestellte Aufräumaktionen",
+          "es": "Limpiezas pospuestas"
+        },
+        "source": {"state": "state.json", "path": "$.snooze[*]"},
+        "columns": [
+          {"key": "_key", "label": {"en": "Action", "tr": "Eylem", "de": "Aktion", "es": "Acción"}},
+          {"key": "value", "label": {"en": "Until", "tr": "Bitiş", "de": "Bis", "es": "Hasta"}, "format": "time"}
+        ],
+        "empty": {
+          "en": "Nothing is snoozed.",
+          "tr": "Ertelenen bir şey yok.",
+          "de": "Nichts zurückgestellt.",
+          "es": "Nada pospuesto."
+        }
+      },
+      {
+        "type": "events",
+        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 10}},
+        "empty": {
+          "en": "No messages yet.",
+          "tr": "Henüz mesaj yok.",
+          "de": "Noch keine Nachrichten.",
+          "es": "Aún no hay mensajes."
+        }
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": [
+      "WATCH_MOUNTS",
+      "DISK_START",
+      "ACTIONS_ALLOWED",
+      "JOURNAL_KEEP_MB",
+      "LOG_AGE_DAYS",
+      "TMP_DIRS",
+      "TMP_AGE_DAYS",
+      "SCAN_ROOTS",
+      "MIN_RECLAIM_MB",
+      "AI_EXPLAIN",
+      "AUTONOMY"
+    ],
+    "actions": [
+      {
+        "id": "check-now",
+        "label": {"en": "Check now", "tr": "Şimdi kontrol et", "de": "Jetzt prüfen", "es": "Comprobar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
+    ]
   }
 }

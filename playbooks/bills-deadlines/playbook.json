@@ -1,7 +1,7 @@
 {
   "id": "bills-deadlines",
   "name": "Bills and deadlines",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "core_min": "0.5.0",
   "description": "Finds the senders in your mail that send bills, subscription receipts and official letters, asks you once per sender whether to follow it, and then reminds you before each due date (7, 2 and 0 days by default, and once when overdue). Notices price changes of subscriptions and sends one weekly list. Read-only: it never opens links, attachments or payment pages and never changes your mailbox.",
   "pitch": "A small script that reads the mail of the senders you approved, finds amounts and due dates with plain pattern matching (an AI helper is optional and its answers are marked unverified), and reminds you before they are due. It never pays anything and never opens a link.",
@@ -94,6 +94,67 @@
     "agent_reason": "Needs a mailbox login and AI judgement while setting up which senders count as bills.",
     "untrusted_input": [
       "mail"
+    ]
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "table",
+        "title": {
+          "en": "Bills and deadlines",
+          "tr": "Faturalar ve son tarihler",
+          "de": "Rechnungen und Fristen",
+          "es": "Facturas y plazos"
+        },
+        "span": 2,
+        "source": {"state": "state.json", "path": "$.items[*]"},
+        "sort": {"key": "due"},
+        "columns": [
+          {"key": "due", "label": {"en": "Due", "tr": "Son tarih", "de": "Fällig", "es": "Vence"}},
+          {"key": "kind", "label": {"en": "Kind", "tr": "Tür", "de": "Art", "es": "Tipo"}},
+          {"key": "sender", "label": {"en": "From", "tr": "Gönderen", "de": "Von", "es": "De"}},
+          {"key": "amount", "label": {"en": "Amount", "tr": "Tutar", "de": "Betrag", "es": "Importe"}, "align": "end"},
+          {"key": "currency", "label": {"en": "Currency", "tr": "Para birimi", "de": "Währung", "es": "Moneda"}},
+          {"key": "paid", "label": {"en": "Paid", "tr": "Ödendi", "de": "Bezahlt", "es": "Pagado"}},
+          {"key": "excerpt", "label": {"en": "Subject", "tr": "Konu", "de": "Betreff", "es": "Asunto"}}
+        ],
+        "empty": {
+          "en": "Nothing found yet. Confirm your bill senders with your assistant first.",
+          "tr": "Henüz bir şey bulunmadı. Önce asistanınızla fatura gönderenlerini onaylayın.",
+          "de": "Noch nichts gefunden. Zuerst die Absender mit dem Assistenten bestätigen.",
+          "es": "Aún no hay nada. Confirma primero los remitentes con tu asistente."
+        }
+      },
+      {
+        "type": "events",
+        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 10}},
+        "empty": {
+          "en": "No messages yet.",
+          "tr": "Henüz mesaj yok.",
+          "de": "Noch keine Nachrichten.",
+          "es": "Aún no hay mensajes."
+        }
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": ["ACCOUNT", "REMIND_DAYS", "DIGEST_DAY", "DISCOVERY_NOTIFY", "AI_EXTRACT"],
+    "actions": [
+      {
+        "id": "run-now",
+        "label": {"en": "Run now", "tr": "Şimdi çalıştır", "de": "Jetzt ausführen", "es": "Ejecutar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
     ]
   }
 }

@@ -5,7 +5,7 @@ the CLI uses, so locks and validation are shared). There is no shell, no generic
 path or a command line. Anything else is refused before it runs. A request goes through these steps:
 
   1. the name must be registered, the parameters must be exactly the declared ones with the declared types
-  2. critical actions (`secret.set`, `channel.remove`) need the password again (DESIGN.md 26.4)
+  2. critical actions (`secret.set`, `channel.remove`, `install.form`) need the password again (DESIGN.md 26.4)
   3. the action runs between a journal `intent` and `done` record (`journal/core-panel.jsonl`, undo skips them)
   4. the audit record gets one line: session, IP, action, target, a masked before/after of non-secret values
 
@@ -24,6 +24,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 TEST_COOLDOWN = 10.0   # seconds between two test messages on one channel
 VALUE_MAX = 500
 SECRET_MAX = 2000
+TOKEN_RE = re.compile(r"^[0-9a-f]{20}$")
 JOURNAL = "core-panel"
 
 
@@ -93,6 +94,22 @@ def p_settings(v):
             raise _bad()
         out[k] = val
     return out
+
+
+def p_answers(v):
+    """Answers of an install form: like p_settings, but nothing chosen is fine. Values are checked per question later."""
+    if not isinstance(v, dict) or len(v) > 40:
+        raise _bad()
+    for k, val in v.items():
+        if not isinstance(k, str) or not KEY_RE.match(k) or not isinstance(val, str) or len(val) > SECRET_MAX:
+            raise _bad()
+    return dict(v)
+
+
+def p_token(v):
+    if not isinstance(v, str) or not TOKEN_RE.match(v):
+        raise _bad()
+    return v
 
 
 # --- context handed to each action -------------------------------------------------------------------------
@@ -291,6 +308,27 @@ def a_channel_remove(r: Run):
     return {"message": "channel_removed", "detail": msg, "users": users}
 
 
+def a_install_form(r: Run):
+    """DESIGN.md 26.9, layer A: install a catalog playbook from its form. Critical: it adds code that runs on a
+    schedule. The playbook's files come from `aipb.catalog.source_dir(id)` only, and `preview` must match what the
+    dry run showed for the same answers."""
+    from aipb import installplan
+    pid = r.params["id"]
+    r.target = pid
+    try:
+        done = installplan.install(r.L, pid, r.params["answers"], r.params["channels"], r.params["preview"])
+    except installplan.Refusal as e:
+        raise ActionError(404 if e.code == "not_found" else 409 if e.code in ("already_installed", "preview_stale")
+                          else 400, e.code, e.extra)
+    shown = done["plan"]
+    r.changes.append(("playbook", "not installed", f"installed {shown['version']}"))
+    r.changes.append(("cron", "", shown["cron"] or "-"))
+    if done["channels"]:
+        r.changes.append(("route", "none", "on: " + ", ".join(done["channels"])))
+    r.journal = {"keys": sorted(r.params["answers"]), "version": shown["version"]}
+    return {"message": "installed", "id": pid, "warnings": done["warnings"], "channels": done["channels"]}
+
+
 class Action:
     def __init__(self, name, fn, params, optional=(), critical=False):
         self.name, self.fn, self.params, self.optional, self.critical = name, fn, params, set(optional), critical
@@ -307,6 +345,8 @@ ACTIONS = {a.name: a for a in (
     Action("secret.set", a_secret_set, {"scope": p_choice("playbook", "channel"), "id": p_id, "key": p_key,
                                         "value": p_secret_value}, critical=True),
     Action("channel.remove", a_channel_remove, {"id": p_id, "detach": p_bool}, optional=("detach",), critical=True),
+    Action("install.form", a_install_form, {"id": p_id, "answers": p_answers, "channels": p_ids,
+                                            "preview": p_token}, critical=True),
 )}
 
 
@@ -437,3 +477,5 @@ ROUTES = [
     ("schedule.preview", "GET", r"/api/schedule/preview", h_preview, "session"),
     ("audit", "GET", r"/api/audit", h_audit, "session"),
 ]
+from . import install as _install  # noqa: E402  (stage 5: install pages; read-only, the install is `install.form`)
+ROUTES.extend(_install.ROUTES)

@@ -26,6 +26,7 @@ function lazy(src, name) {
 const Health = lazy("/static/live/health.js", "Health");
 const Usage = lazy("/static/live/usage.js", "Usage");
 const Schedule = lazy("/static/live/schedule.js", "Schedule");
+const Install = lazy("/static/js/pages/install.js", "Install");
 
 const NAV = [
   ["/", "overview", "layout-dashboard"],
@@ -46,6 +47,7 @@ function matchRoute(path) {
   if (path === "/playbooks") return { page: "playbooks", Page: Playbooks };
   if ((m = /^\/playbooks\/([a-z0-9-]+)$/.exec(path))) return { page: "playbooks", Page: PlaybookDetail, id: m[1] };
   if (path === "/catalog") return { page: "catalog", Page: Catalog };
+  if ((m = /^\/install\/([a-z0-9-]+)$/.exec(path))) return { page: "catalog", Page: Install, id: m[1] };
   if (path === "/history") return { page: "history", Page: History };
   if (path === "/health") return { page: "health", Page: Health };
   if (path === "/usage") return { page: "usage", Page: Usage };

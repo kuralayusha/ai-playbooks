@@ -4,7 +4,6 @@
 > the playbook's INSTALL.md. The user only sees what you tell them, so follow "Talking to the user" below.
 
 What you will end up with:
-
 - `<work>`: a fresh temporary folder holding the downloaded release (deleted at the end).
 - `<rel>`: the extracted release, `<work>/release/ai-playbooks-<tag>`. Playbooks are in `<rel>/playbooks/`.
 - `<aipb>`: the installed CLI, `<root>/core/bin/aipb`, where `<root>` is `/opt/ai-playbooks` or `~/.ai-playbooks`.
@@ -12,7 +11,6 @@ What you will end up with:
 Shell variables may not survive between your commands. Write the real paths into each command.
 
 ## Rules
-
 - **Never `curl | bash`**, never run anything you downloaded before its checksum is verified.
 - **Only release tags.** Use a concrete tag: the one in the URL you were given
   (`.../ai-playbooks/<tag>/playbooks/...`, e.g. `v0.1.0`), the one the user named, or for a bare repo link
@@ -22,14 +20,12 @@ Shell variables may not survive between your commands. Write the real paths into
 - Ask before anything irreversible. Never print or repeat secrets.
 
 ## Talking to the user (DESIGN.md §11)
-
 - Speak the user's language, in plain words. Explain each technical term in one sentence
   ("cron is the part of Linux that starts programs on a schedule").
 - After the welcome, say in 2–3 sentences what you are about to do: download a fixed version of AI
   Playbooks from GitHub, check that the file was not corrupted, check the server, install the assistant
   into one folder, and that everything can be removed later with one command.
 - Every question has this shape:
-
 ```
 <Question in one sentence>
 
@@ -64,14 +60,12 @@ once downloaded); say it in the user's language. If `aipb name` already shows a 
 5. If the user named a playbook, explain it as "what it really is" with examples before its questions.
 
 ## 1. Is the core already installed?
-
 ```
 command -v aipb; ls -d /opt/ai-playbooks ~/.ai-playbooks 2>/dev/null
 ```
 
 If `aipb` exists, run `aipb preflight --json` and read `facts.installed_core` (the installed version) and
 `facts.existing_root`. Compare it with the tag you were given (`v0.1.0` → `0.1.0`):
-
 | Installed vs. tag | What to do |
 |---|---|
 | same | Core is ready. Still download the release (steps 2–3): the playbook's files are in it. Skip steps 5–7 and use the installed `aipb`. |
@@ -80,7 +74,6 @@ If `aipb` exists, run `aipb preflight --json` and read `facts.installed_core` (t
 | a `half-finished` finding | An earlier install stopped midway. Continue with the steps below; `aipb init` finishes it. |
 
 ## 2. Download the release into a fresh folder
-
 ```
 mktemp -d -t aipb-XXXXXX                      # this is <work>
 cd <work>
@@ -94,19 +87,17 @@ No `curl`? Use `wget -q <url>`. Neither? Use Python (it is needed anyway):
 python3 -c "import sys,urllib.request as u; [u.urlretrieve(x, x.rsplit('/',1)[1]) for x in sys.argv[1:]]" <url1> <url2>
 ```
 
-A 404 means the tag has no release (wrong or unreleased version): ask the user for the right link.
-A network error: check DNS and that `github.com` and `objects.githubusercontent.com` are reachable.
+A 404 means the tag has no release (wrong or unreleased version): ask the user for the right link. A network error: check DNS and that `github.com` and `objects.githubusercontent.com` are reachable.
 
 ## 3. Verify the checksum, then extract
+```
+cd <work> && sha256sum -c --ignore-missing SHA256SUMS   # must print: ai-playbooks-<tag>.tar.gz: OK
+```
+
+On macOS use `shasum -a 256` with the same options. Without either:
 
 ```
-cd <work> && sha256sum -c SHA256SUMS          # must print: ai-playbooks-<tag>.tar.gz: OK
-```
-
-On macOS use `shasum -a 256 -c SHA256SUMS`. Without either:
-
-```
-cd <work> && python3 -c "import hashlib; h,n=open('SHA256SUMS').read().split(); print('OK' if hashlib.sha256(open(n,'rb').read()).hexdigest()==h else 'MISMATCH')"
+cd <work> && python3 -c "import hashlib,os; [print(n, 'OK' if hashlib.sha256(open(n,'rb').read()).hexdigest()==h else 'MISMATCH') for h,n in (l.split() for l in open('SHA256SUMS')) if os.path.exists(n)]"
 ```
 
 **If it does not say OK: stop.** Delete `<work>`, download once more; if it still fails, tell the user
@@ -119,7 +110,6 @@ cat <work>/release/ai-playbooks-<tag>/core/VERSION   # must equal the tag withou
 ```
 
 ## 4. Check the server
-
 ```
 python3 <rel>/core/bin/aipb preflight --json
 ```
@@ -138,9 +128,7 @@ Run preflight again after each fix. Only blockers stop the install; warnings are
 Check the knowledge base first if the core was installed before: `<root>/knowledge/INDEX.md`.
 
 ## 5. Choose where it lives (scope)
-
 Read `facts.is_root`. Don't ask, explain:
-
 - **root** → `--scope system`: "I'll install into `/opt/ai-playbooks`, the usual place for server-wide
   software. Schedules run as root."
 - **not root** → `--scope user`: "I'll install into `~/.ai-playbooks` in your home folder. Everything
@@ -149,7 +137,6 @@ Read `facts.is_root`. Don't ask, explain:
 If the user wants the other one, explain how: system scope needs a root shell (`sudo -i`), then start again.
 
 ## 6. Install the core
-
 ```
 python3 <rel>/core/bin/aipb init --scope <system|user>
 ```
@@ -163,7 +150,6 @@ cron. Tell the user this in one or two sentences. From now on use `<aipb>` = `<r
 (plain `aipb` works only if that folder is on PATH).
 
 ## 7. Can the AI run on its own?
-
 ```
 <aipb> ai-test --json
 ```
@@ -178,16 +164,32 @@ This checks that Claude Code can answer without anyone at the keyboard, as it mu
 - If `ok: true`, now read `references/ai-use.md` (in the skill folder) and tell the user about the daily AI
   limit and the translation choice before going on.
 
-## 8. Continue with the playbook
+## 8. History: ask once
+`<aipb> events keep` prints `ask` or `answered`. On `ask`, in the question format above: "Should I keep a history of
+what I did and sent, on this server only?" A (recommended): everything, 30 days in detail, then summaries; secrets are
+masked, mail text and attachments stay out ("next month you can still ask how often your site was down"). B: titles
+only, no message text. C: nothing, so there is no history to look back at. Why A: what was never kept cannot be got
+back. Then `<aipb> events keep all|titles|off`. For a playbook that reads mail, see `references/panel.md` (History).
 
+## 9. Continue with the playbook
 Go back to the playbook's INSTALL.md. Its files are in `<rel>/playbooks/<name>/`; it will tell you to run
 `<aipb> install <rel>/playbooks/<name> --answers <file>`.
 
-When the playbook's INSTALL.md is finished (or the user stops), delete the download: `rm -rf <work>`.
-Nothing installed depends on it.
+## 10. At the very end: offer the panel once, then clean up
+When the playbook's INSTALL.md is finished (or the user stops): `<aipb> panel offer`. Only if it prints `ask`:
+
+```
+Do you want to see all of this on one screen?
+Option A: yes. A web panel for your browser or phone, behind a password; I explain how to open it.
+  Example: on the sofa you check that all is fine and pause one alert for the weekend.
+Option B: no. Nothing is added, and I will not bring it up again.
+Option C: later. Say "add the panel" whenever you like.
+```
+
+`<aipb> panel offer yes|no|later`. On yes, follow `<root>/core/INSTALL-PANEL.md` now (the files are in `<rel>/panel`).
+Then delete the download: `rm -rf <work>`. Nothing installed depends on it.
 
 ## If something goes wrong
-
 - Read the error and its `hint:` line; fix and retry. `aipb` commands are safe to repeat.
 - After fixing a new problem, record it in `<root>/knowledge/` (see the manager skill).
 - To undo everything: `<aipb> uninstall --all --data archive` (keeps a copy of any data), then

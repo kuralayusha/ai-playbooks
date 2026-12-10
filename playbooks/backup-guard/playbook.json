@@ -1,8 +1,9 @@
 {
   "id": "backup-guard",
   "name": "Backup guard",
-  "version": "0.2.0",
-  "core_min": "0.4.0",
+  "version": "0.3.0",
+  "core_min": "0.5.0",
+  "requires": {"channels": {"min": 1}, "agent_needed": false},
   "description": "Does a backup exist, is it fresh, and does it actually open? Every day it checks that the newest backup you name is recent and not suspiciously small; once a week it opens each one (read-only, nothing is extracted) to prove it is not corrupt. It never makes or changes backups.",
   "pitch": "A small script that looks at the backups you already have every morning and once a week opens the newest one to prove it is readable. It makes no backups and changes nothing.",
   "customize": [
@@ -71,5 +72,110 @@
   },
   "delivery": {
     "kind": "alert"
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "stat",
+        "title": {"en": "Open incidents", "tr": "Açık olaylar", "de": "Offene Vorfälle", "es": "Incidentes abiertos"},
+        "source": {"incidents": {"state": "open"}},
+        "agg": "count",
+        "thresholds": {"warn": 1, "problem": 1}
+      },
+      {
+        "type": "table",
+        "title": {
+          "en": "Newest file of each backup",
+          "tr": "Her yedeğin en yeni dosyası",
+          "de": "Neueste Datei je Sicherung",
+          "es": "Archivo más reciente de cada copia"
+        },
+        "span": 2,
+        "source": {"state": "state.json", "path": "$.backups[*].cur"},
+        "columns": [
+          {"key": "_key", "label": {"en": "Backup", "tr": "Yedek", "de": "Sicherung", "es": "Copia"}},
+          {
+            "key": "size",
+            "label": {"en": "Size", "tr": "Boyut", "de": "Größe", "es": "Tamaño"},
+            "format": "bytes",
+            "align": "end"
+          },
+          {
+            "key": "mtime",
+            "label": {"en": "Written", "tr": "Yazılma", "de": "Geschrieben", "es": "Escrito"},
+            "format": "relative_time"
+          }
+        ],
+        "empty": {
+          "en": "No backup has been checked yet.",
+          "tr": "Henüz yedek kontrol edilmedi.",
+          "de": "Noch keine Sicherung geprüft.",
+          "es": "Aún no se ha comprobado ninguna copia."
+        }
+      },
+      {
+        "type": "table",
+        "title": {"en": "Open tests", "tr": "Açma testleri", "de": "Öffnungstests", "es": "Pruebas de apertura"},
+        "span": 2,
+        "source": {"state": "state.json", "path": "$.backups[*].test"},
+        "columns": [
+          {"key": "_key", "label": {"en": "Backup", "tr": "Yedek", "de": "Sicherung", "es": "Copia"}},
+          {"key": "date", "label": {"en": "Tested on", "tr": "Test tarihi", "de": "Getestet am", "es": "Probado el"}},
+          {"key": "ok", "label": {"en": "Opened", "tr": "Açıldı", "de": "Geöffnet", "es": "Abierto"}},
+          {
+            "key": "skipped",
+            "label": {
+              "en": "Why not tested",
+              "tr": "Neden test edilmedi",
+              "de": "Warum nicht getestet",
+              "es": "Por qué no se probó"
+            }
+          }
+        ],
+        "empty": {
+          "en": "No open test yet (plain files are only checked for age and size).",
+          "tr": "Henüz açma testi yok (düz dosyalarda yalnız yaş ve boyut bakılır).",
+          "de": "Noch kein Öffnungstest (einfache Dateien: nur Alter und Größe).",
+          "es": "Aún sin prueba de apertura (archivos simples: solo antigüedad y tamaño)."
+        }
+      },
+      {
+        "type": "series",
+        "title": {"en": "Backup age", "tr": "Yedek yaşı", "de": "Alter der Sicherung", "es": "Antigüedad de la copia"},
+        "span": 2,
+        "source": {"history": "data/*.jsonl", "x": "at", "y": "age_h", "group": "name", "window": "30d"},
+        "unit": "h"
+      },
+      {
+        "type": "timeline",
+        "title": {"en": "Incident history", "tr": "Olay geçmişi", "de": "Vorfallverlauf", "es": "Historial de incidentes"},
+        "span": 2,
+        "source": {"incidents": {"state": "all", "limit": 20}},
+        "empty": {
+          "en": "No incidents so far.",
+          "tr": "Şimdiye kadar olay yok.",
+          "de": "Bisher keine Vorfälle.",
+          "es": "Sin incidentes por ahora."
+        }
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": ["BACKUPS", "OPEN_TEST_DAY", "WEEKLY_OK", "MAX_TEST_MB", "AI_HINTS"],
+    "actions": [
+      {
+        "id": "check-now",
+        "label": {"en": "Check now", "tr": "Şimdi kontrol et", "de": "Jetzt prüfen", "es": "Comprobar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": false
+      }
+    ]
   }
 }

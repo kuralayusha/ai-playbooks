@@ -1,4 +1,4 @@
-"""Run and remove the optional web panel: `aipb panel install|start|stop|restart|status|login-link|uninstall`.
+"""Run and remove the optional web panel: `aipb panel install|update|start|stop|restart|status|login-link|uninstall`.
 
 The panel's code lives in the repository's `panel/` folder; `install` copies it to <root>/panel and its data
 (sessions, the password hash) to <root>/panel-data. Everything that changes the system goes through the journal
@@ -7,7 +7,8 @@ The panel's code lives in the repository's `panel/` folder; `install` copies it 
 - a systemd **user** unit when a user manager answers, otherwise
 - cron: `@reboot` plus a per-minute liveness line (`aipb panel ensure`), which starts the panel if it died.
 
-The panel listens on 127.0.0.1 only. It never runs as root and this module never calls sudo.
+The panel listens on 127.0.0.1 unless the owner chose direct access (panelexpose.py). It never runs as root and this
+module never calls sudo.
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ import os
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -26,7 +28,7 @@ import urllib.request
 from . import layout, units
 from .journal import Journal
 from .layout import Layout
-from .util import AipbError, file_lock
+from .util import AipbError, atomic_write, file_lock, read_env, write_env
 
 JOURNAL = "core-panel"
 MARKER_BOOT = "core-panel"
@@ -57,9 +59,12 @@ def is_installed(L: Layout) -> bool:
 def source_dir(given: str | None = None) -> str:
     """The panel folder to copy: --from, or the `panel/` next to the core this aipb runs from (a repository or release)."""
     cand = os.path.abspath(given) if given else os.path.join(os.path.dirname(layout.SOURCE_CORE), "panel")
+    if os.path.isfile(os.path.join(cand, "panel", "server", "main.py")):  # the unpacked release folder itself
+        cand = os.path.join(cand, "panel")
     if not (os.path.isfile(os.path.join(cand, "server", "main.py")) and os.path.isfile(os.path.join(cand, "web", "index.html"))):
         raise AipbError(f"No panel found at {cand}.",
-                        "Download the panel release (panel-<tag>.tar.gz), unpack it and pass its folder with --from.")
+                        "Download panel-<tag>.tar.gz of your core version, verify it and pass the unpacked folder with --from "
+                        "(core/INSTALL-PANEL.md).")
     return cand
 
 
@@ -92,7 +97,7 @@ def _mode(L: Layout) -> str:
 
 def _unit_text(L: Layout) -> str:
     return "\n".join([
-        "[Unit]", "Description=AI Playbooks panel (opt-in web view, loopback only)", "",
+        "[Unit]", "Description=AI Playbooks panel (opt-in web view)", "",
         "[Service]", "Type=simple",
         f'Environment="AIPB_ROOT={L.root}"',
         f'ExecStart="{sys.executable}" "{main_py(L)}" serve --root "{L.root}"',
@@ -101,7 +106,7 @@ def _unit_text(L: Layout) -> str:
 
 
 def install(from_dir: str | None = None, port: int | None = None, start: bool = True) -> str:
-    from .manager import cron_command, require_root
+    from .manager import core_version, cron_command, require_root
     L = require_root()
     if is_installed(L):
         return f"The panel is already installed ({status(L)['url']}). Use `aipb panel status`."
@@ -124,7 +129,8 @@ def install(from_dir: str | None = None, port: int | None = None, start: bool = 
             shutil.copytree(src, code_dir(L), dirs_exist_ok=True, ignore=COPY_IGNORE)
             J.owned_dir(data_dir(L), 0o700)
             J.file(os.path.join(data_dir(L), "panel.json"),
-                   json.dumps({"host": "127.0.0.1", "port": port, "allowed_hosts": []}, indent=2) + "\n", 0o600)
+                   json.dumps({"host": "127.0.0.1", "port": port, "allowed_hosts": [], "mode": "local",
+                               "core_version": core_version(L.core)}, indent=2) + "\n", 0o600)
             if use_systemd:
                 J.unit(UNIT, os.path.join(units.user_unit_dir(), UNIT), _unit_text(L))
             else:
@@ -160,13 +166,17 @@ def _pidinfo(L: Layout):
 
 
 def _probe(port: int) -> dict | None:
-    """Ask the running panel for its public session answer; None when nothing answers."""
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/session", headers={"Host": f"127.0.0.1:{port}"})
-    try:
-        with urllib.request.urlopen(req, timeout=2) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except (OSError, ValueError, urllib.error.URLError):
-        return None
+    """Ask the running panel for its public session answer; None when nothing answers.
+    In direct mode the panel speaks TLS with its own certificate; we only ask ourselves on loopback, so it is not verified."""
+    for scheme in ("http", "https"):
+        req = urllib.request.Request(f"{scheme}://127.0.0.1:{port}/api/session", headers={"Host": f"127.0.0.1:{port}"})
+        try:
+            ctx = ssl._create_unverified_context() if scheme == "https" else None
+            with urllib.request.urlopen(req, timeout=2, context=ctx) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except (OSError, ValueError, urllib.error.URLError):
+            continue
+    return None
 
 
 def _stopped_flag(L: Layout) -> str:
@@ -195,7 +205,9 @@ def start_panel(L: Layout, quiet: bool = False) -> str:
     port = _config(L).get("port", DEFAULT_PORT)
     for _ in range(50):
         if _probe(port) is not None:
-            return f"The panel is running at http://127.0.0.1:{port}/ (loopback only)."
+            if _config(L).get("host", "127.0.0.1") == "127.0.0.1":
+                return f"The panel is running at http://127.0.0.1:{port}/ (loopback only)."
+            return f"The panel is running with TLS on port {port}, reachable from the network (direct mode)."
         time.sleep(0.2)
     tail = ""
     with contextlib.suppress(OSError):
@@ -244,8 +256,9 @@ def status(L: Layout) -> dict:
     installed = is_installed(L)
     cfg = _config(L)
     port = cfg.get("port", DEFAULT_PORT)
+    from .panelexpose import public_url
     out = {"installed": installed, "mode": _mode(L), "running": False, "pid": None, "port": port,
-           "url": f"http://127.0.0.1:{port}/", "listen": f"{cfg.get('host', '127.0.0.1')}:{port}",
+           "access": cfg.get("mode") or "local", "url": public_url(cfg), "listen": f"{cfg.get('host', '127.0.0.1')}:{port}",
            "stopped_on_purpose": os.path.exists(_stopped_flag(L)), "password_set": None, "hints": []}
     if not installed:
         return out
@@ -268,18 +281,19 @@ def status_lines(s: dict) -> list:
         return ["The panel is not installed. `aipb panel install` adds it (optional, loopback only)."]
     lines = [f"Panel: {'running' if s['running'] else 'NOT running'}"
              + (f" (pid {s['pid']})" if s["pid"] else "") + (", stopped on purpose" if s["stopped_on_purpose"] else ""),
-             f"Address: {s['url']} (listens on {s['listen']}; reach it from another machine with an SSH tunnel)",
+             f"Address: {s['url']} (access mode {s['access']}, listens on {s['listen']}"
+             + ("; reach it from another machine with an SSH tunnel)" if s["access"] == "local" else ")"),
              f"Kept alive by: {'a systemd user unit' if s['mode'] == 'systemd' else 'cron (@reboot and a per-minute check)'}"]
     if s["password_set"] is False:
         lines.append("No password yet: run `aipb panel login-link` and open the link to set one.")
     return lines + [f"Note: {h}" for h in s["hints"]]
 
 
-def login_link(L: Layout) -> str:
+def login_link(L: Layout, local: bool = False) -> str:
     _need_installed(L)
     env = {**os.environ, "AIPB_ROOT": L.root}
-    r = subprocess.run([sys.executable, main_py(L), "login-link", "--root", L.root], capture_output=True, text=True,
-                       env=env, timeout=30)
+    r = subprocess.run([sys.executable, main_py(L), "login-link", "--root", L.root] + (["--local"] if local else []),
+                       capture_output=True, text=True, env=env, timeout=30)
     if r.returncode != 0:
         raise AipbError("Could not create a sign-in link: " + (r.stderr.strip().splitlines() or ["unknown error"])[-1])
     return r.stdout.strip()
@@ -305,10 +319,93 @@ def uninstall(L: Layout, _locked: bool = False) -> list:
                 with contextlib.suppress(ProcessLookupError):
                     os.kill(info[0], signal.SIGKILL)
             notes.append("stopped the panel")
+    from .panelexpose import externals
+    outside = externals(L)  # read before the data folder goes
     lock = contextlib.nullcontext() if _locked else file_lock(L.lock)
     with lock:
         notes += Journal(L.journal(JOURNAL), L.root).undo()
         if os.path.exists(L.journal(JOURNAL)):
             os.unlink(L.journal(JOURNAL))
+    notes += [f"NOT removed by aipb (outside its folder): {e['what']}. Undo it with: {e['remove']}" for e in outside]
     notes.append("removed the panel")
     return notes
+
+
+def update(L: Layout, from_dir: str | None = None) -> str:
+    """Replace the panel's code with a newer copy. Settings, password and access mode stay; a copy that does not
+    start is rolled back."""
+    from .manager import core_version
+    _need_installed(L)
+    src = source_dir(from_dir)
+    if os.path.realpath(src) == os.path.realpath(code_dir(L)):
+        raise AipbError("The source is the installed panel itself.", "Pass the folder of the new release with --from.")
+    was_running = status(L)["running"]
+    new, old = L.p(".panel-new"), L.p(".panel-old")
+    for p in (new, old):
+        shutil.rmtree(p, ignore_errors=True)
+    try:
+        shutil.copytree(src, new, ignore=COPY_IGNORE)
+        if was_running:
+            stop_panel(L)
+        os.rename(code_dir(L), old)
+        try:
+            os.rename(new, code_dir(L))
+            if was_running:
+                start_panel(L)
+        except BaseException:
+            shutil.rmtree(code_dir(L), ignore_errors=True)
+            os.rename(old, code_dir(L))
+            if was_running:
+                start_panel(L)
+            raise
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+        shutil.rmtree(old, ignore_errors=True)
+    cfg = _config(L)
+    cfg["core_version"] = core_version(L.core)
+    with Journal(L.journal(JOURNAL), L.root).action("panel.update"):
+        atomic_write(os.path.join(data_dir(L), "panel.json"), json.dumps(cfg, indent=2, sort_keys=True) + "\n", 0o600)
+    return "Panel files updated; your password and access settings are unchanged."
+
+
+# --- two questions asked once (core/INSTALL.md) -----------------------------------------------------
+
+OFFER_KEY = "PANEL_OFFER"
+OFFER_ANSWERS = ("yes", "no", "later")
+HISTORY_KEYS = ("LOG_NOTIFICATIONS", "LOG_NOTIFICATION_BODIES", "LOG_RUNS", "LOG_TEXT", "LOG_AI")
+HISTORY = {"all": ("on",) * 5, "titles": ("on", "off", "on", "off", "on"), "off": ("off",) * 5}
+
+
+def _set_core_env(L: Layout, values: dict) -> None:
+    with file_lock(L.lock):
+        env = read_env(L.core_env)
+        env.update(values)
+        write_env(L.core_env, env)
+
+
+def offer(L: Layout, answer: str | None = None) -> str:
+    """Whether the panel should still be offered: `ask`, `installed`, or `answered: <answer>`. With an answer, keep it."""
+    if answer:
+        if answer not in OFFER_ANSWERS:
+            raise AipbError("The answer is yes, no or later.")
+        _set_core_env(L, {OFFER_KEY: answer})
+    if is_installed(L):
+        return "installed"
+    given = read_env(L.core_env).get(OFFER_KEY, "")
+    return f"answered: {given}" if given else "ask"
+
+
+def keep_history(L: Layout, values: list) -> str:
+    """`events keep [all|titles|off]` or `events keep mail <playbook> on|off`. With no value: has it been asked?"""
+    if not values:
+        env = read_env(L.core_env)
+        return "answered" if any(k in env for k in HISTORY_KEYS) else "ask"
+    if values[0] == "mail" and len(values) == 3 and values[2] in ("on", "off"):
+        from .events import body_key
+        from .util import check_id
+        _set_core_env(L, {body_key(check_id(values[1])): values[2]})
+        return f"Mail text of {values[1]} in the history: {values[2]}."
+    if len(values) == 1 and values[0] in HISTORY:
+        _set_core_env(L, dict(zip(HISTORY_KEYS, HISTORY[values[0]])))
+        return f"History setting saved: {values[0]}."
+    raise AipbError("Use `aipb events keep all|titles|off` or `aipb events keep mail <playbook> on|off`.")

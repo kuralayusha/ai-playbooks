@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import socket
+import ssl
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,7 +30,7 @@ SOURCE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,60}$")
 SINCE_RE = re.compile(r"^\d{1,3}[hdw]$")
 TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
          ".json": "application/json"}
-SPA_PATHS = re.compile(r"^/(channels(/[a-z0-9-]{1,40})?|playbooks(/[a-z0-9-]{1,40})?|catalog|history|account|health|usage|schedule)?$")
+SPA_PATHS = re.compile(r"^/(channels(/[a-z0-9-]{1,40})?|playbooks(/[a-z0-9-]{1,40})?|catalog|install/[a-z0-9-]{1,40}|history|account|health|usage|schedule)?$")
 
 
 class Config:
@@ -41,10 +42,13 @@ class Config:
                 raw = json.load(f)
         except (OSError, ValueError):
             pass
+        self.raw = raw
+        self.mode = str(raw.get("mode") or "local")  # local | tunnel | proxy | direct (aipb panel expose)
+        self.tls_cert, self.tls_key = str(raw.get("tls_cert") or ""), str(raw.get("tls_key") or "")
         self.host = str(raw.get("host") or "127.0.0.1")
         self.port = int(raw.get("port") or DEFAULT_PORT)
         self.extra_hosts = [str(h).lower() for h in raw.get("allowed_hosts", []) if isinstance(h, str)]
-        self.cookie_secure = raw.get("cookie_secure", True) is not False
+        self.cookie_secure = self.mode != "local" or raw.get("cookie_secure", True) is not False
 
 
 class Panel:
@@ -69,6 +73,7 @@ class Panel:
         self._cache_lock = threading.Lock()
         self.started = clock()
         self.bound_port = self.config.port
+        self.fallback = ""  # why direct mode was not started (make_server), for the log and `doctor`
         from .sampler import Sampler  # stage 4: health sampler and live stream (the thread starts in main.py)
         from .sse import Hub
         self.hub = Hub(self)
@@ -303,6 +308,8 @@ def h_password(c: Ctx):
             raise HttpError(403, "reauth_required")
         a.succeeded(*keys)
     problem = authmod.password_problem(new)
+    if not problem and c.panel.config.mode == "direct":  # anyone on the internet can try: stricter (DESIGN.md 26.3)
+        problem = security.strong_password_problem(new)
     if problem:
         raise HttpError(400, "weak_password", extra={"message_key": problem})
     a.set_password(new)
@@ -351,6 +358,8 @@ from . import actions as _actions  # noqa: E402  (stage 3: the named write actio
 ROUTES.extend(_actions.ROUTES)
 from . import health as _health  # noqa: E402  (stage 4: Server health, AI usage and the schedule calendar; read-only)
 ROUTES.extend(_health.ROUTES)
+from . import widgets as _widgets  # noqa: E402  (stage 6: `panel` blocks, extensions and the `action.run` action)
+ROUTES.extend(_widgets.ROUTES)
 COMPILED = [(n, m, re.compile("^" + p + "$"), f, a) for n, m, p, f, a in ROUTES]
 PUBLIC_HTML = re.compile(r"^/(login|login-link/[A-Za-z0-9_-]{20,100})$")
 
@@ -465,6 +474,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise HttpError(405, "method_not_allowed")
             return self._static(path[len("/static/"):])
         method = "GET" if self.command == "HEAD" else self.command
+        if method == "GET" and path.startswith("/ext/"):  # a user widget in its sandbox (extensions.py, own headers)
+            from . import extensions
+            return extensions.frame(self, p, path)
         if self.command == "GET" and path == "/api/live":  # the live stream (sse.py): needs a session, holds this thread open
             session = self._session()
             if not session:
@@ -550,15 +562,66 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 64
 
 
+class TLSServer(Server):
+    """Direct mode. The handshake runs on the request thread (a slow client cannot stall accepting), and the number of
+    open connections is capped."""
+    max_connections = 64
+
+    def __init__(self, address, handler, context: ssl.SSLContext):
+        self.context = context
+        self.slots = threading.BoundedSemaphore(self.max_connections)
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            try:
+                request.settimeout(Handler.timeout)
+                request = self.context.wrap_socket(request, server_side=True)
+            except (OSError, ValueError):  # not TLS, or a handshake that never finished
+                self.shutdown_request(request)
+                return
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self, request, client_address):  # a broken connection is not worth a traceback in the log
+        pass
+
+
+def _direct_context(panel: Panel) -> ssl.SSLContext:
+    """TLS for direct mode, or an exception: no certificate or no password means no outside listener."""
+    if not panel.auth.has_password():
+        raise ValueError("no password is set")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(panel.config.tls_cert, panel.config.tls_key, password=lambda: "")
+    return context
+
+
 def make_server(panel: Panel) -> Server:
     cfg = panel.config
-    if cfg.host not in LOOPBACK:
-        # Exposure modes (reverse proxy, direct bind) arrive with `aipb panel expose` (stage 7); until then loopback only.
-        raise SystemExit(f"Refusing to listen on {cfg.host}: this panel build binds to loopback only.")
+    context = None
+    if cfg.mode == "direct":
+        try:
+            context = _direct_context(panel)
+        except (OSError, ValueError) as e:  # fall back to loopback rather than listen without protection
+            panel.fallback = str(e)[:200]
+            cfg.mode, cfg.host, cfg.extra_hosts = "local", "127.0.0.1", []
+    elif cfg.host not in LOOPBACK:
+        raise SystemExit(f"Refusing to listen on {cfg.host}: only `aipb panel expose set direct` may do that.")
     handler = type("PanelHandler", (Handler,), {"panel": panel})
-    cls = Server
-    if ":" in cfg.host:
-        cls = type("Server6", (Server,), {"address_family": socket.AF_INET6})
-    srv = cls((cfg.host, cfg.port), handler)
+    host = cfg.host
+    if context and os.environ.get("AIPB_TEST_PANEL_BIND", "").startswith("127."):
+        host = os.environ["AIPB_TEST_PANEL_BIND"]  # tests only, and it can only narrow the bind to loopback
+    cls = TLSServer if context else Server
+    if ":" in host:
+        cls = type("Server6", (cls,), {"address_family": socket.AF_INET6})
+    srv = cls((host, cfg.port), handler, context) if context else cls((host, cfg.port), handler)
     panel.bound_port = srv.server_address[1]
     return srv

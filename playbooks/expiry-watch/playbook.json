@@ -1,8 +1,9 @@
 {
   "id": "expiry-watch",
   "name": "Expiry watch",
-  "version": "0.2.0",
-  "core_min": "0.4.0",
+  "version": "0.3.0",
+  "core_min": "0.5.0",
+  "requires": {"channels": {"min": 1}, "agent_needed": false, "untrusted_input": ["web"]},
   "description": "Never forget a renewal. Once a day it checks when your HTTPS certificates, domain names and any dates you add by hand (API tokens, licenses, passport) run out, and warns you in time, in plain words, with what to do.",
   "pitch": "A small script that looks at your website certificates, domain registrations and any dates you list by hand once a day, and reminds you before they run out. Nothing more: it does not renew domains or check that a site works.",
   "customize": [
@@ -73,5 +74,68 @@
   },
   "delivery": {
     "kind": "alert"
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "table",
+        "title": {"en": "Expiry dates", "tr": "Bitiş tarihleri", "de": "Ablaufdaten", "es": "Fechas de caducidad"},
+        "span": 2,
+        "source": {"state": "state.json", "path": "$.items[*]"},
+        "sort": {"key": "last_days"},
+        "columns": [
+          {"key": "_key", "label": {"en": "Item", "tr": "Kalem", "de": "Eintrag", "es": "Elemento"}},
+          {"key": "expiry_id", "label": {"en": "Expires", "tr": "Biter", "de": "Läuft ab", "es": "Caduca"}},
+          {
+            "key": "last_days",
+            "label": {"en": "Days left", "tr": "Kalan gün", "de": "Resttage", "es": "Días restantes"},
+            "format": "number",
+            "align": "end"
+          },
+          {
+            "key": "fail_days",
+            "label": {"en": "Days with errors", "tr": "Hatalı gün", "de": "Tage mit Fehlern", "es": "Días con errores"},
+            "format": "number",
+            "align": "end"
+          }
+        ],
+        "empty": {
+          "en": "Nothing checked yet. Add hosts, domains or dates in the settings below.",
+          "tr": "Henüz kontrol yok. Aşağıdaki ayarlardan sunucu, alan adı veya tarih ekleyin.",
+          "de": "Noch nichts geprüft. Unten Hosts, Domains oder Daten eintragen.",
+          "es": "Aún nada comprobado. Añade hosts, dominios o fechas abajo."
+        }
+      },
+      {
+        "type": "events",
+        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 10}},
+        "empty": {
+          "en": "No messages yet.",
+          "tr": "Henüz mesaj yok.",
+          "de": "Noch keine Nachrichten.",
+          "es": "Aún no hay mensajes."
+        }
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": ["HOSTS", "DOMAINS", "MANUAL", "WARN_DAYS", "CERTBOT_RENEW"],
+    "actions": [
+      {
+        "id": "check-now",
+        "label": {"en": "Check now", "tr": "Şimdi kontrol et", "de": "Jetzt prüfen", "es": "Comprobar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
+    ]
   }
 }

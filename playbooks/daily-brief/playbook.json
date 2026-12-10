@@ -1,7 +1,7 @@
 {
   "id": "daily-brief",
   "name": "Daily brief",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "core_min": "0.5.0",
   "description": "One morning message, \"what's today\": your calendar (from a secret iCal link), the weather, reminders due today and what happened overnight on your server. Sent once a day by default (or at times, hours and days you choose), every part optional; a part that fails is named, not hidden. Optional AI-written top 3 priorities.",
   "pitch": "One automatic message at a time you choose, built from your calendar, the weather, your reminders and what happened on the server. It is just a scheduled notification.",
@@ -135,7 +135,7 @@
     "widgets": [
       {
         "type": "status",
-        "title": "Daily brief",
+        "title": {"en": "Daily brief", "tr": "Günlük özet", "de": "Tagesüberblick", "es": "Resumen diario"},
         "source": {
           "summary": {}
         },
@@ -143,10 +143,10 @@
       },
       {
         "type": "kv",
-        "title": "What it sends",
+        "title": {"en": "What it sends", "tr": "Ne gönderir", "de": "Was gesendet wird", "es": "Qué envía"},
         "items": [
           {
-            "label": "Parts",
+            "label": {"en": "Parts", "tr": "Bölümler", "de": "Abschnitte", "es": "Secciones"},
             "source": {
               "config": [
                 "SECTIONS"
@@ -155,7 +155,7 @@
             "field": "SECTIONS"
           },
           {
-            "label": "Weather city",
+            "label": {"en": "Weather city", "tr": "Hava durumu şehri", "de": "Wetterort", "es": "Ciudad del tiempo"},
             "source": {
               "config": [
                 "WEATHER_CITY"
@@ -164,7 +164,7 @@
             "field": "WEATHER_CITY"
           },
           {
-            "label": "Days",
+            "label": {"en": "Days", "tr": "Günler", "de": "Tage", "es": "Días"},
             "source": {
               "config": [
                 "BRIEF_DAYS"
@@ -173,7 +173,7 @@
             "field": "BRIEF_DAYS"
           },
           {
-            "label": "AI priorities",
+            "label": {"en": "AI priorities", "tr": "Yapay zeka öncelikleri", "de": "KI-Prioritäten", "es": "Prioridades con IA"},
             "source": {
               "config": [
                 "BRIEF_AI"
@@ -185,7 +185,7 @@
       },
       {
         "type": "events",
-        "title": "Recent briefs",
+        "title": {"en": "Recent briefs", "tr": "Son özetler", "de": "Letzte Überblicke", "es": "Resúmenes recientes"},
         "span": 2,
         "source": {
           "events": {
@@ -195,16 +195,16 @@
             "limit": 7
           }
         },
-        "empty": "No brief has been sent yet."
+        "empty": {"en": "No brief has been sent yet.", "tr": "Henüz özet gönderilmedi.", "de": "Noch kein Überblick gesendet.", "es": "Aún no se ha enviado ningún resumen."}
       },
       {
         "type": "markdown",
-        "title": "About",
+        "title": {"en": "About", "tr": "Hakkında", "de": "Info", "es": "Acerca de"},
         "content": "One message a day built from your calendar, the weather, your reminders and the overnight server status. The calendar address is private, so you set it with `aipb secret set daily-brief CALENDAR_URLS`; it is never shown here."
       },
       {
         "type": "form",
-        "title": "Settings",
+        "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"},
         "span": 2
       }
     ],
@@ -225,7 +225,7 @@
     "actions": [
       {
         "id": "send-now",
-        "label": "Send now",
+        "label": {"en": "Run now", "tr": "Şimdi çalıştır", "de": "Jetzt ausführen", "es": "Ejecutar ahora"},
         "run": "aipb run daily-brief",
         "confirm": true
       }

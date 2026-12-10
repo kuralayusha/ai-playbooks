@@ -48,8 +48,8 @@ main:focus { outline: none; }
 @media (min-width: 48rem) {
   .nav-bottom { display: none; }
   .nav-wide { display: block; }
-  .nav-wide ul { display: flex; gap: 0.25rem; }
-  .nav-wide a { display: inline-flex; align-items: center; gap: 0.4rem; min-height: var(--target); padding: 0 0.75rem; text-decoration: none; border-radius: var(--radius); }
+  .nav-wide ul { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .nav-wide a { display: inline-flex; align-items: center; gap: 0.4rem; min-height: var(--target); padding: 0 0.75rem; text-decoration: none; border-radius: var(--radius); white-space: nowrap; overflow-wrap: normal; }
   main { padding: 1.5rem 1.5rem 3rem; }
 }
 

@@ -1,8 +1,9 @@
 {
   "id": "self-check",
   "name": "Self-check (watches the watchers)",
-  "version": "0.2.0",
-  "core_min": "0.4.0",
+  "version": "0.3.0",
+  "core_min": "0.5.0",
+  "requires": {"channels": {"min": 1}, "agent_needed": false},
   "description": "Once a day checks that AI Playbooks itself still works: schedules, notification channels, Claude login, disk, logs and that every playbook still runs on time. Tells you only when something is wrong, plus a short monthly all-good note. Optional heartbeat so you learn when the whole server dies.",
   "pitch": "A small script that checks once a day that your assistant itself still works: that messages still reach you, that the server's scheduler is running, that Claude is still logged in, and that every playbook ran on time. It tells you only when something is wrong. Nothing more.",
   "customize": [
@@ -69,5 +70,102 @@
   },
   "delivery": {
     "kind": "alert"
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "kv",
+        "title": {
+          "en": "Heartbeat and contact",
+          "tr": "Nabız ve iletişim",
+          "de": "Heartbeat und Kontakt",
+          "es": "Latido y contacto"
+        },
+        "items": [
+          {
+            "label": {
+              "en": "Last heartbeat OK",
+              "tr": "Son başarılı nabız",
+              "de": "Letzter Heartbeat OK",
+              "es": "Último latido OK"
+            },
+            "source": {"state": "state.json", "path": "$.heartbeat.last_ok"},
+            "format": "relative_time"
+          },
+          {
+            "label": {"en": "Heartbeat error", "tr": "Nabız hatası", "de": "Heartbeat-Fehler", "es": "Error de latido"},
+            "source": {"state": "state.json", "path": "$.heartbeat.last_error"}
+          },
+          {
+            "label": {
+              "en": "Last daily check",
+              "tr": "Son günlük kontrol",
+              "de": "Letzte Tagesprüfung",
+              "es": "Última revisión diaria"
+            },
+            "source": {"state": "state.json", "path": "$.last_daily"}
+          },
+          {
+            "label": {
+              "en": "Last message to you",
+              "tr": "Size son mesaj",
+              "de": "Letzte Nachricht an dich",
+              "es": "Último mensaje para ti"
+            },
+            "source": {"state": "state.json", "path": "$.last_contact_at"},
+            "format": "relative_time"
+          }
+        ]
+      },
+      {
+        "type": "table",
+        "title": {"en": "Channels verified", "tr": "Doğrulanan kanallar", "de": "Geprüfte Kanäle", "es": "Canales verificados"},
+        "source": {"state": "state.json", "path": "$.verified[*]"},
+        "columns": [
+          {"key": "_key", "label": {"en": "Channel", "tr": "Kanal", "de": "Kanal", "es": "Canal"}},
+          {
+            "key": "value",
+            "label": {"en": "Verified", "tr": "Doğrulandı", "de": "Geprüft", "es": "Verificado"},
+            "format": "relative_time"
+          }
+        ],
+        "empty": {
+          "en": "No channel verified yet.",
+          "tr": "Henüz doğrulanan kanal yok.",
+          "de": "Noch kein Kanal geprüft.",
+          "es": "Ningún canal verificado aún."
+        }
+      },
+      {
+        "type": "events",
+        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 10}},
+        "empty": {
+          "en": "No messages yet.",
+          "tr": "Henüz mesaj yok.",
+          "de": "Noch keine Nachrichten.",
+          "es": "Aún no hay mensajes."
+        }
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": ["CHECK_TIME", "MONTHLY_OK", "HEARTBEAT_URL", "DISK_WARN_PERCENT", "AI_TEST"],
+    "actions": [
+      {
+        "id": "check-now",
+        "label": {"en": "Check now", "tr": "Şimdi kontrol et", "de": "Jetzt prüfen", "es": "Comprobar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
+    ]
   }
 }

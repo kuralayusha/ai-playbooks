@@ -1,7 +1,7 @@
 {
   "id": "reply-drafts",
   "name": "Mail drafts (the assistant writes, you send)",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "core_min": "0.5.0",
   "description": "In a Claude Code session you say \"draft a mail to X about Y\" or \"answer that mail from Z\". The assistant writes it in your tone, shows it in the chat, and only after your OK saves it in your Gmail Drafts folder (optionally with files from one folder you allowed). It never sends by default. Optional, separate opt-in (SEND=on): send, where each single mail needs its own approval button on your phone, and an approval check runs every minute.",
   "pitch": "You tell the assistant what to write; it shows you the mail, and after your OK it lands in your Gmail Drafts. You press send yourself. If you turn sending on, every mail still needs its own tap on your phone, and nothing written inside an incoming mail can trigger anything.",
@@ -86,6 +86,66 @@
     "agent_reason": "Needs a mailbox login and AI judgement while setting up the inbox rules.",
     "untrusted_input": [
       "mail"
+    ]
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "kv",
+        "title": {"en": "Sending", "tr": "Gönderim", "de": "Versand", "es": "Envío"},
+        "items": [
+          {
+            "label": {"en": "Account", "tr": "Hesap", "de": "Konto", "es": "Cuenta"},
+            "source": {"config": ["ACCOUNT"]},
+            "field": "ACCOUNT"
+          },
+          {
+            "label": {
+              "en": "Sending from drafts",
+              "tr": "Taslaktan gönderme",
+              "de": "Senden aus Entwürfen",
+              "es": "Enviar desde borradores"
+            },
+            "source": {"config": ["SEND"]},
+            "field": "SEND"
+          }
+        ]
+      },
+      {
+        "type": "events",
+        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 10}},
+        "empty": {
+          "en": "No messages yet.",
+          "tr": "Henüz mesaj yok.",
+          "de": "Noch keine Nachrichten.",
+          "es": "Aún no hay mensajes."
+        }
+      },
+      {
+        "type": "markdown",
+        "title": {"en": "About", "tr": "Hakkında", "de": "Info", "es": "Acerca de"},
+        "content": "Drafts live in your mail account's Drafts folder. Nothing is sent without your approval, and the panel never shows mail text."
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": ["ACCOUNT", "SEND"],
+    "actions": [
+      {
+        "id": "run-now",
+        "label": {"en": "Run now", "tr": "Şimdi çalıştır", "de": "Jetzt ausführen", "es": "Ejecutar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
     ]
   }
 }

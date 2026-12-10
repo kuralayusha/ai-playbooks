@@ -343,9 +343,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(rows["uptime"]["panel"], {"version": 1, "has_actions": True,
                                                    "widgets": ["events", "form", "series", "stat", "status", "table"]})
         self.assertEqual(rows["reply-drafts"]["requires"]["untrusted_input"], ["mail"])
-        self.assertNotIn("panel", rows["inbox-digest"])      # no block yet: the panel uses its generic template
-        self.assertNotIn("panel", rows["notes"])
-        self.assertNotIn("requires", rows["notes"])
+        self.assertEqual([i for i, r in rows.items() if "panel" not in r], [])   # every shipped playbook has a block
         self.assertTrue(rows["uptime"]["core_min"])
         self.assertNotIn("source", json.dumps(rows["uptime"]["panel"]))   # a summary, never the block itself
 
@@ -393,7 +391,7 @@ class PanelCheckCli(unittest.TestCase):
 
     def test_check_one_repo_playbook_works_without_a_root(self):
         self.assertIn("uptime: ok (6 widgets, 1 actions", self.check("uptime"))
-        out = self.check("inbox-digest")
+        out = self.check(HELLO)                      # no block: the panel uses its generic template
         self.assertIn("ok (generic template)", out)
         self.assertIn("note: no panel block", out)
 

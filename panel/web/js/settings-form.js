@@ -46,7 +46,7 @@ export function SecretRow({ p, s, onChange, scope }) {
     <${ResultNote} r=${r} />${reauth.dialog}</li>`;
 }
 
-export function SettingsForm({ p, onChange }) {
+export function SettingsForm({ p, onChange, suffix = "" }) {  // suffix keeps ids unique when a page has two forms
   const plain = p.settings.filter((s) => !s.secret && s.key !== "HISTORY");
   const secrets = p.settings.filter((s) => s.secret);
   const fixed = p.settings.filter((s) => s.key === "HISTORY");
@@ -89,12 +89,12 @@ export function SettingsForm({ p, onChange }) {
   return html`<div>
     <form onSubmit=${submit} noValidate>
       <p class="muted small">${t("panel.ctl.set.help")}</p>
-      ${errKeys.length > 0 && html`<div class="field-error" role="alert" tabindex="-1" ref=${errBox} id=${"set-err-" + p.id}>
+      ${errKeys.length > 0 && html`<div class="field-error" role="alert" tabindex="-1" ref=${errBox} id=${"set-err-" + p.id + suffix}>
         <p><strong>${t("panel.ctl.set.fix")}</strong></p><ul class="plain">${errKeys.map((k) => html`<li><code>${k}</code>: ${fieldError(errs[k])}</li>`)}</ul></div>`}
       ${plain.map((s) => {
         const id = `set-${p.id}-${s.key}`;
         const bad = errs[s.key];
-        const common = { id, "aria-invalid": bad ? "true" : undefined, "aria-describedby": bad ? "set-err-" + p.id : undefined };
+        const common = { id, "aria-invalid": bad ? "true" : undefined, "aria-describedby": bad ? "set-err-" + p.id + suffix : undefined };
         return html`<div class="field"><label for=${id}>${s.key}${s.required ? " *" : ""}${s.prompt && html`<span class="hint break">${s.prompt}</span>`}</label>
           ${s.choices ? html`<select ...${common} value=${vals[s.key]} onChange=${(e) => setVals((o) => Object.assign({}, o, { [s.key]: e.target.value }))}>
               ${s.choices.map((c) => html`<option value=${c} selected=${vals[s.key] === c}>${c}</option>`)}</select>`
@@ -105,6 +105,6 @@ export function SettingsForm({ p, onChange }) {
       <${ResultNote} r=${r} onUndo=${undo} busy=${busy} />
     </form>
     ${fixed.length > 0 && html`<p class="muted small">${t("panel.ctl.set.history_ro")}: <code>${fixed[0].value}</code></p>`}
-    ${secrets.length > 0 && html`<h3 id=${"sec-h-" + p.id}>${t("panel.ctl.set.secrets")}</h3><ul class="plain" aria-labelledby=${"sec-h-" + p.id}>${secrets.map((s) => html`<${SecretRow} key=${s.key} p=${p} s=${s} onChange=${onChange} />`)}</ul>`}
+    ${secrets.length > 0 && html`<h3 id=${"sec-h-" + p.id + suffix}>${t("panel.ctl.set.secrets")}</h3><ul class="plain" aria-labelledby=${"sec-h-" + p.id + suffix}>${secrets.map((s) => html`<${SecretRow} key=${s.key} p=${p} s=${s} onChange=${onChange} />`)}</ul>`}
   </div>`;
 }

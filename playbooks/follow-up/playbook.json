@@ -1,7 +1,7 @@
 {
   "id": "follow-up",
   "name": "Follow-up (conversations waiting for an answer)",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "core_min": "0.5.0",
   "description": "Once a day it lists the email conversations that are waiting: you wrote last and nobody answered for a few days, optionally also people you know who wrote to you and got no reply, plus anything you marked with a Gmail label or asked it to follow. Decided by who the person is to you, never by what a message says. One digest, reminders that space out and stop, nothing is ever sent.",
   "pitch": "A small script that reads your mailbox without changing it and, once a day, sends you one list: \"You wrote to Ann 3 days ago and she has not answered.\" It looks at who wrote and who answered, never at what a message says, so a mail shouting \"urgent action required\" from a stranger is ignored. It never sends mail.",
@@ -103,6 +103,86 @@
     "agent_reason": "Needs a mailbox login and AI judgement while setting up which threads to follow.",
     "untrusted_input": [
       "mail"
+    ]
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "table",
+        "title": {
+          "en": "Conversations being watched",
+          "tr": "İzlenen yazışmalar",
+          "de": "Beobachtete Unterhaltungen",
+          "es": "Conversaciones vigiladas"
+        },
+        "span": 2,
+        "source": {"state": "state.json", "path": "$.entries[*]"},
+        "columns": [
+          {"key": "_key", "label": {"en": "Id", "tr": "Kimlik", "de": "Kennung", "es": "Id"}},
+          {
+            "key": "src",
+            "label": {"en": "Why watched", "tr": "Neden izleniyor", "de": "Warum beobachtet", "es": "Por qué se vigila"}
+          },
+          {
+            "key": "count",
+            "label": {"en": "Reminders", "tr": "Hatırlatmalar", "de": "Erinnerungen", "es": "Recordatorios"},
+            "format": "number",
+            "align": "end"
+          },
+          {
+            "key": "since",
+            "label": {"en": "Waiting since", "tr": "Bekleme başlangıcı", "de": "Wartet seit", "es": "Esperando desde"},
+            "format": "relative_time"
+          },
+          {
+            "key": "reminded",
+            "label": {"en": "Last reminder", "tr": "Son hatırlatma", "de": "Letzte Erinnerung", "es": "Último recordatorio"},
+            "format": "relative_time"
+          },
+          {"key": "closed", "label": {"en": "Closed", "tr": "Kapandı", "de": "Erledigt", "es": "Cerrada"}}
+        ],
+        "empty": {
+          "en": "Nothing is waiting for an answer.",
+          "tr": "Yanıt bekleyen bir şey yok.",
+          "de": "Nichts wartet auf Antwort.",
+          "es": "Nada espera respuesta."
+        }
+      },
+      {
+        "type": "events",
+        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 10}},
+        "empty": {
+          "en": "No messages yet.",
+          "tr": "Henüz mesaj yok.",
+          "de": "Noch keine Nachrichten.",
+          "es": "Aún no hay mensajes."
+        }
+      },
+      {
+        "type": "markdown",
+        "title": {"en": "About", "tr": "Hakkında", "de": "Info", "es": "Acerca de"},
+        "content": "Only counts and dates are kept here; no subjects, addresses or mail text."
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": ["MAIL_ACCOUNT", "FOLLOW_DAYS", "INCLUDE_INCOMING", "FOLLOW_LABEL", "MAX_REMINDERS", "LOOKBACK_DAYS", "DRAFTS"],
+    "actions": [
+      {
+        "id": "run-now",
+        "label": {"en": "Run now", "tr": "Şimdi çalıştır", "de": "Jetzt ausführen", "es": "Ejecutar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
     ]
   }
 }

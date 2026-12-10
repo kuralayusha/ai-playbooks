@@ -147,6 +147,10 @@ class FrontEnd(unittest.TestCase):
         used |= {"panel.state.ok", "panel.state.warn", "panel.state.paused"}
         msgs = {l: json.load(open(os.path.join(os.path.dirname(PANEL), "core", "messages", l + ".json"), encoding="utf-8")) for l in ("en", "tr", "de", "es")}
         fields = lambda t: set(re.findall(r"\{(\w+)\}", t))  # noqa: E731
+        for prefix in sorted(k for k in used if k.endswith("_")):  # built at run time: "panel.w.level_" + level
+            full = {k for k in msgs["en"] if k.startswith(prefix)}
+            self.assertTrue(full, prefix)
+            used = (used - {prefix}) | full
         for k in sorted(used):
             self.assertIn(k, msgs["en"], k)
             for l in ("tr", "de", "es"):

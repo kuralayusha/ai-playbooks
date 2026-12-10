@@ -1,7 +1,7 @@
 {
   "id": "uptime",
   "name": "Uptime alerts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "core_min": "0.5.0",
   "description": "Checks your websites and APIs every minute. Tells you when one goes down, reminds you while it stays down, and tells you when it is back.",
   "pitch": "A small script that checks your websites every minute and sends you a message when one stops answering, a reminder while it stays down, and a message when it is back. Nothing more: it only looks, it never changes anything on your server.",
@@ -98,7 +98,7 @@
     "widgets": [
       {
         "type": "status",
-        "title": "Overall",
+        "title": {"en": "Overall", "tr": "Genel durum", "de": "Gesamtstatus", "es": "Estado general"},
         "source": {
           "summary": {}
         },
@@ -106,7 +106,7 @@
       },
       {
         "type": "stat",
-        "title": "Open incidents",
+        "title": {"en": "Open incidents", "tr": "Açık olaylar", "de": "Offene Vorfälle", "es": "Incidentes abiertos"},
         "source": {
           "incidents": {
             "state": "open"
@@ -120,7 +120,7 @@
       },
       {
         "type": "table",
-        "title": "Targets",
+        "title": {"en": "Targets", "tr": "Hedefler", "de": "Ziele", "es": "Objetivos"},
         "span": 2,
         "source": {
           "state": "state.json",
@@ -129,29 +129,29 @@
         "columns": [
           {
             "key": "_key",
-            "label": "Address"
+            "label": {"en": "Address", "tr": "Adres", "de": "Adresse", "es": "Dirección"}
           },
           {
             "key": "consecutive_failures",
-            "label": "Failed in a row",
+            "label": {"en": "Failed in a row", "tr": "Art arda hata", "de": "Fehler in Folge", "es": "Fallos seguidos"},
             "format": "number",
             "align": "end"
           },
           {
             "key": "last_ok_at",
-            "label": "Last OK",
+            "label": {"en": "Last OK", "tr": "Son başarılı", "de": "Zuletzt OK", "es": "Último OK"},
             "format": "relative_time"
           },
           {
             "key": "last_error",
-            "label": "Last error"
+            "label": {"en": "Last error", "tr": "Son hata", "de": "Letzter Fehler", "es": "Último error"}
           }
         ],
-        "empty": "No targets yet. Set TARGETS in the settings below."
+        "empty": {"en": "No targets yet. Set TARGETS in the settings below.", "tr": "Henüz hedef yok. Aşağıdaki ayarlardan TARGETS girin.", "de": "Noch keine Ziele. Unten in den Einstellungen TARGETS setzen.", "es": "Aún no hay objetivos. Define TARGETS en los ajustes de abajo."}
       },
       {
         "type": "series",
-        "title": "Response time",
+        "title": {"en": "Response time", "tr": "Yanıt süresi", "de": "Antwortzeit", "es": "Tiempo de respuesta"},
         "span": 2,
         "source": {
           "history": "data/*.jsonl",
@@ -162,11 +162,11 @@
         },
         "unit": "ms",
         "format": "duration",
-        "empty": "History is off. Turn it on in the playbook's data settings to see response times."
+        "empty": {"en": "History is off. Turn it on in the playbook's data settings to see response times.", "tr": "Geçmiş kaydı kapalı. Yanıt sürelerini görmek için playbook'un veri ayarlarından açın.", "de": "Der Verlauf ist aus. Für Antwortzeiten in den Dateneinstellungen aktivieren.", "es": "El historial está desactivado. Actívalo en los datos del playbook para ver los tiempos."}
       },
       {
         "type": "events",
-        "title": "Recent alerts",
+        "title": {"en": "Recent alerts", "tr": "Son uyarılar", "de": "Letzte Warnungen", "es": "Alertas recientes"},
         "span": 2,
         "source": {
           "events": {
@@ -184,7 +184,7 @@
       },
       {
         "type": "form",
-        "title": "Settings",
+        "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"},
         "span": 2
       }
     ],
@@ -200,7 +200,7 @@
     "actions": [
       {
         "id": "check-now",
-        "label": "Check now",
+        "label": {"en": "Check now", "tr": "Şimdi kontrol et", "de": "Jetzt prüfen", "es": "Comprobar ahora"},
         "run": "aipb run uptime",
         "confirm": false
       }

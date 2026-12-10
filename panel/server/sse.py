@@ -123,7 +123,8 @@ def _peer_gone(sock) -> bool:
     """True when the browser closed its end: the socket is readable and a peek returns nothing."""
     try:
         r, _, _ = select.select([sock], [], [], 0)
-        return bool(r) and sock.recv(1, socket.MSG_PEEK) == b""
+        # socket.socket.recv peeks at the raw stream: an SSLSocket (direct mode) refuses flags on its own recv
+        return bool(r) and socket.socket.recv(sock, 1, socket.MSG_PEEK) == b""
     except (OSError, ValueError):
         return True
 

@@ -40,13 +40,17 @@ Radar and review:
 - `security-digest` — weekly summary of security updates for the server. If the user wants, it applies them: security updates only, after showing exactly what will change, with per-run approval and a note on how to roll back
 - `weekly-review` — weekly summary: incidents opened/closed and their causes, what each playbook caught, what is about to expire. Also answers history questions ("why did the site go down 3 times last month?"); this replaces a separate `incident-explain`
 
-## v0.4 — Delivery layer, diary, notes (spec: DESIGN.md §24, §25)
+## v0.4 — Delivery layer, diary, notes ✅ built, released with v0.5 (spec: DESIGN.md §24, §25)
 - Core **C7 delivery** (routes and bundles): every install asks "notify me? where? when?"; reports can be sent separately or merged into one message, reordered by talking. Replaces the per-playbook `CHANNELS` key (own timing keys such as `BRIEF_TIME` stay for now). **Breaking change** (pre-stable, no fallback): reinstall after `aipb update`
 - Core **C6 sections** (a playbook offers a text block for summaries) and **C5 timeline** (one append-only event log other skills can write to)
 - `diary` — tell the assistant about your day; it fills a day log from stated, derived or estimated times (guesses marked `~`), or no time at all. Day closes on your word or at 05:00; summary at 08:00 (both asked at setup). No health/sleep/mood data
 - `notes` — user-made collections (folders), written to the timeline when a note is taken; export to JSON/Markdown works, sinks into the user's own apps come later
 
-## v0.5 — Panel (spec: DESIGN.md §26, PANEL.md; optional, opt-in)
+## v0.5 — Panel ✅ built (spec: DESIGN.md §26, PANEL.md; optional, opt-in)
+Known gaps: the form install works only when the playbook files are on the server (otherwise the panel gives a prompt to
+copy); tunnel/proxy access is not yet verified on real services; `export` and `doctor` do not list local widget
+extensions or broken `panel` blocks.
+
 A web view and remote control for everything the assistant does, usable from a phone. **Not a source of truth**: cron and
 settings stay in files, so nothing breaks if the panel is stopped or removed. Lives in `panel/` of this repository.
 - **Core prerequisites** (stage 1): **C8 events** (one event store: notifications, runs, masked log lines, AI call metadata;

@@ -778,6 +778,7 @@ class RealAipb(unittest.TestCase):
         finally:
             http.close()
             site.close()
+            s.cleanup()  # in real-crontab mode this also removes the lines this test added
 
     def test_loopback_is_refused_in_a_real_run_without_the_test_hook(self):
         s = Sandbox()
@@ -796,6 +797,7 @@ class RealAipb(unittest.TestCase):
         finally:
             http.close()
             site.close()
+            s.cleanup()  # in real-crontab mode this also removes the lines this test added
 
 
 # v0.4: in-process load_config()/main() ask the delivery layer for the channels (DESIGN.md §25); tests that run

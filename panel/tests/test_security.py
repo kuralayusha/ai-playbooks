@@ -44,7 +44,7 @@ class AuthTests(Base):
     def test_unauth_denied_every_route(self):
         from server import app
         public_api = {"session", "i18n", "auth.login", "auth.link"}
-        fill = {"id": "hello", "name": "playbook.pause"}
+        fill = {"id": "hello", "name": "playbook.pause", "ext": "my-view"}
         for name, method, pattern, fn, access in app.ROUTES:
             path = re.sub(r"\(\?P<(\w+)>[^)]*\)", lambda m: fill[m.group(1)], pattern.replace("\\", ""))
             body = {} if method == "POST" else None

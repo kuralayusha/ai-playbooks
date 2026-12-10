@@ -78,7 +78,7 @@ class GateTests(ActionBase):
         self.assertEqual(st, 404)  # reads and writes never share a route
 
     def test_unknown_action_rejected_and_audited(self):
-        for name in ("shell.run", "playbook.uninstall", "install.form", "panel.expose", "playbook.pause.x", "..", "PLAYBOOK.PAUSE"):
+        for name in ("shell.run", "playbook.uninstall", "install.url", "panel.expose", "playbook.pause.x", "..", "PLAYBOOK.PAUSE"):
             st, d = self.act(name, {"id": "hello"})
             self.assertIn(st, (404,), name)
         st, d = self.act("shell.run", {"cmd": "id"})

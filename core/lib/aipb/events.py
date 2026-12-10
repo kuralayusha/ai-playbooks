@@ -37,9 +37,10 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 from collections import Counter
 
-from . import ai, catalog, layout, panelcheck, quiet, style
+from . import catalog, layout, masking, panelcheck, quiet, style
 from .layout import Layout
 from .util import ID_RE, atomic_write, file_lock, read_env, read_json
 
@@ -149,7 +150,7 @@ def _clip(text, limit: int) -> str:
 
 
 def _mask(text, secrets: list, limit: int) -> str:
-    return _clip(ai.mask(str(text if text is not None else ""), secrets), limit)
+    return _clip(masking.mask(str(text if text is not None else ""), secrets), limit)
 
 
 def attachment_meta(items) -> list:
@@ -229,7 +230,7 @@ def record(kind: str, source: str = "", L: Layout | None = None, **fields) -> bo
             return False
         src = _clip(re.sub(r"\s+", "_", (source or "-").strip()), 60) or "-"
         mail_ok = content_ok(cfg, src, L)
-        secrets = ai.secret_values(L)
+        secrets = masking.secret_values(L)
         when = _now()
         rec = {"ts": when.isoformat(), "kind": kind, "source": src}
         for key, val in fields.items():
@@ -531,6 +532,24 @@ def gc(L: Layout | None = None, now: datetime.datetime | None = None, only_cap: 
         if early or dropped:
             notes.append(t("events.cap_note", mb=s["max_mb"]))
     return notes
+
+
+def forget(L: Layout, source: str) -> None:
+    """Drop one playbook's detail records (`uninstall --data delete`); remove the store when nothing is left.
+    Daily summaries older than the detail window keep their counts."""
+    if not os.path.isdir(events_dir(L)):
+        return
+    with file_lock(os.path.join(events_dir(L), ".gc.lock")):
+        for _, path in _day_files(L):
+            recs = _read_day(path)
+            keep = [r for r in recs if r.get("source") != source]
+            if not keep:
+                os.unlink(path)
+            elif len(keep) != len(recs):
+                atomic_write(path, "".join(_fit(r) + "\n" for r in keep), 0o600)
+        empty = not _day_files(L) and not _rollup_files(L)
+    if empty:
+        shutil.rmtree(events_dir(L), ignore_errors=True)
 
 
 def rollups(L: Layout, since_month: str | None = None) -> list:

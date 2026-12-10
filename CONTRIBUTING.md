@@ -93,8 +93,9 @@ dependencies beyond its vendored libraries). See DESIGN.md section 26.
 ## Releases (maintainers)
 
 Bump `core/VERSION`, commit, then tag `v<version>` and push the tag. `.github/workflows/release.yml`
-runs the tests, builds `ai-playbooks-<tag>.tar.gz` and `SHA256SUMS` with `scripts/release.py` (a
-`git archive` of the tagged commit without `tests/`, `.github/`, `scripts/`) and publishes the release.
+runs the tests, builds `ai-playbooks-<tag>.tar.gz`, `panel-<tag>.tar.gz` (the optional web panel) and `SHA256SUMS`
+with `scripts/release.py` (`git archive` of the tagged commit without `tests/`, `panel/tests/`, `.github/`, `scripts/`)
+and publishes the release.
 Try it locally with `python3 scripts/release.py <version>` (output in `dist/`).
 
 ## Security rules (non-negotiable)

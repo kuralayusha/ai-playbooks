@@ -39,11 +39,27 @@ def host_ok(host_header: str, allowed) -> bool:
     return bool(host_header) and host_header.strip().lower() in allowed
 
 
+def _is_loopback_host(host: str) -> bool:
+    return host.startswith(("127.0.0.1:", "localhost:", "[::1]:")) or host in ("127.0.0.1", "localhost", "[::1]")
+
+
 def origin_ok(origin: str, allowed) -> bool:
-    """Origin must be one of our own hosts (either scheme: a TLS proxy in front shows https to the browser)."""
+    """Origin must be one of our own hosts. Plain http is accepted only for loopback names; any outside name has to
+    come over https (a TLS proxy or tunnel in front shows https to the browser)."""
     if not origin or origin == "null":
         return False
+    low = origin.lower()
     for scheme in ("http://", "https://"):
-        if origin.lower().startswith(scheme):
-            return origin[len(scheme):].lower() in allowed
+        if low.startswith(scheme):
+            host = low[len(scheme):]
+            return host in allowed and (scheme == "https://" or _is_loopback_host(host))
     return False
+
+
+def strong_password_problem(password: str):
+    """The stricter rule of direct mode, where anyone on the internet can try. None if fine, else a message key:
+    14+ characters with 8+ different ones and three kinds (lower, upper, digit, other), or 20+ characters."""
+    kinds = sum(bool(re.search(p, password)) for p in (r"[a-z]", r"[A-Z]", r"[0-9]", r"[^a-zA-Z0-9]"))
+    if len(password) < 14 or len(set(password)) < 8 or (len(password) < 20 and kinds < 3):
+        return "panel.auth.pw_strong"
+    return None

@@ -2,11 +2,13 @@
 in events.py, manager.py, schedule.py, api.py and panelcheck.py; this file only parses arguments and prints."""
 from __future__ import annotations
 
+import getpass
 import glob
 import json
 import os
+import sys
 
-from . import api, catalog, events, layout, manager, panelcheck, panelctl, style
+from . import api, catalog, events, layout, manager, panelcheck, panelctl, panelexpose, style
 from .util import AipbError, check_id
 
 COMMANDS = ("events", "pause", "resume", "schedule", "api", "panel")
@@ -30,7 +32,8 @@ def _filters(p) -> None:
 
 def parsers(sub) -> None:
     p = sub.add_parser("events", help="what the assistant did: notifications, runs, incidents, AI calls (30 days of detail)")
-    p.add_argument("action", nargs="?", choices=("list", "stats", "rollups", "settings"), default="list")
+    p.add_argument("action", nargs="?", choices=("list", "stats", "rollups", "settings", "keep"), default="list")
+    p.add_argument("values", nargs="*", help="for keep: all|titles|off, or mail <playbook> on|off")
     _filters(p)
     p.add_argument("--hours", type=int, default=24, help="for stats")
     p.add_argument("--json", action="store_true")
@@ -47,7 +50,7 @@ def parsers(sub) -> None:
     p.add_argument("id", nargs="?", help="playbook id (for `playbook`)")
     _filters(p)
     p.add_argument("--rollups", action="store_true", help="events: include summaries of older days")
-    p = sub.add_parser("panel", help="the optional web panel: install, start, stop, status, login-link, uninstall, check")
+    p = sub.add_parser("panel", help="the optional web panel: install, status, login-link, expose, uninstall, check")
     ps = p.add_subparsers(dest="panel_cmd", required=True)
     pi = ps.add_parser("install", help="add the panel (loopback only, kept alive by systemd or cron); journaled")
     pi.add_argument("--from", dest="src", help="folder with the panel files (default: panel/ next to this core)")
@@ -58,7 +61,29 @@ def parsers(sub) -> None:
     ps.add_parser("restart", help="stop, then start")
     pt = ps.add_parser("status", help="is it running, where, and how it is kept alive")
     pt.add_argument("--json", action="store_true")
-    ps.add_parser("login-link", help="print a one-time sign-in link (10 minutes, works once; also the way back in)")
+    pl = ps.add_parser("login-link", help="print a one-time sign-in link (10 minutes, works once; also the way back in)")
+    pl.add_argument("--local", action="store_true", help="a 127.0.0.1 link (through an SSH tunnel), whatever the access mode")
+    pu = ps.add_parser("update", help="replace the panel's files with a newer release; settings and password stay")
+    pu.add_argument("--from", dest="src", help="folder with the new panel files")
+    px = ps.add_parser("expose", help="how the panel is reached: show | set <mode> | record | forget")
+    xs = px.add_subparsers(dest="expose_cmd", required=True)
+    xs.add_parser("show", help="access mode, address, and what was set up outside").add_argument("--json", action="store_true")
+    x = xs.add_parser("set", help="local (default, SSH tunnel), tunnel, proxy or direct (last resort)")
+    x.add_argument("mode", choices=panelexpose.MODES)
+    x.add_argument("--name", action="append", default=[], help="the name or IP you type into the browser (repeatable)")
+    x.add_argument("--cert", help="direct mode: your certificate (PEM); default: a self-signed one")
+    x.add_argument("--key", help="direct mode: its key (PEM)")
+    x.add_argument("--yes", action="store_true", help="the user approved what the preview showed")
+    x.add_argument("--skip-url-test", action="store_true", help="tunnel/proxy only: when a login page sits in front")
+    x = xs.add_parser("record", help="note something set up outside aipb and how to undo it")
+    x.add_argument("--what", required=True)
+    x.add_argument("--remove", required=True, help="the command or steps that undo it")
+    x.add_argument("--file", help="a file that was created (the note drops out when the file is gone)")
+    xs.add_parser("forget", help="drop a note after it was undone").add_argument("n", type=int)
+    ps.add_parser("preflight", help="look at the server before choosing how to reach the panel").add_argument(
+        "--json", action="store_true")
+    ps.add_parser("offer", help="should the panel still be offered? Record the answer: yes, no, later").add_argument(
+        "answer", nargs="?", choices=panelctl.OFFER_ANSWERS)
     ps.add_parser("ensure", help="start the panel if it is down and was not stopped on purpose (cron calls this)")
     ps.add_parser("uninstall", help="stop and remove the panel and everything it added; leaves no trace")
     pc = ps.add_parser("check", help="strict check of the `requires` and `panel` fields (CI runs it on every playbook)")
@@ -85,7 +110,11 @@ def _event_line(r: dict) -> str:
 def _events(a) -> int:
     L = manager.require_root()
     t = style.messages(L)
-    if a.action == "settings":
+    if a.values and a.action != "keep":
+        raise AipbError("Only `events keep` takes values.")
+    if a.action == "keep":
+        print(panelctl.keep_history(L, a.values))
+    elif a.action == "settings":
         _json(events.settings(L))
     elif a.action == "stats":
         _json(events.stats(L, a.hours))
@@ -149,6 +178,32 @@ def _check_targets(what: str | None) -> list:
     return [d for _, d in sorted({**installed, **repo}.items())]
 
 
+def _read_password(L) -> str:
+    """The panel password, typed by the owner (hidden); from standard input when there is no terminal."""
+    if sys.stdin.isatty():
+        return getpass.getpass(style.messages(L)("expose.password_prompt"))
+    return sys.stdin.readline().rstrip("\r\n")
+
+
+def _expose(L, a) -> int:
+    c = a.expose_cmd
+    if c == "show":
+        _json(panelexpose.info(L)) if a.json else print("\n".join(panelexpose.show_lines(L)))
+    elif c == "record":
+        print(panelexpose.record(L, a.what, a.remove, a.file))
+    elif c == "forget":
+        print(panelexpose.forget(L, a.n))
+    else:
+        panelctl._need_installed(L)
+        if a.mode != "local" and not a.yes:
+            print("\n".join(panelexpose.preview(L, a.mode, a.name)))
+            print(style.messages(L)("expose.need_yes"))
+            return 3
+        password = _read_password(L) if a.mode != "local" else None
+        print("\n".join(panelexpose.set_mode(L, a.mode, a.name, a.cert, a.key, password, a.skip_url_test)))
+    return 0
+
+
 def _panel_ctl(a) -> int:
     L = manager.require_root()
     c = a.panel_cmd
@@ -166,8 +221,21 @@ def _panel_ctl(a) -> int:
         s = panelctl.status(L)
         _json(s) if a.json else print("\n".join(panelctl.status_lines(s)))
     elif c == "login-link":
-        print(panelctl.login_link(L))
+        print(panelctl.login_link(L, a.local))
         print("Open it in the browser that can reach the panel. It works once and expires in 10 minutes.")
+    elif c == "update":
+        print(panelctl.update(L, a.src))
+    elif c == "expose":
+        return _expose(L, a)
+    elif c == "preflight":
+        r = panelexpose.preflight(L)
+        if a.json:
+            _json(r)
+        else:
+            _json(r["facts"])
+            print("\n".join(r["notes"]))
+    elif c == "offer":
+        print(panelctl.offer(L, a.answer))
     elif c == "ensure":
         panelctl.ensure(L)
     elif c == "uninstall":

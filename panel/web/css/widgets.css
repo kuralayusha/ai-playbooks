@@ -1,0 +1,22 @@
+/* Playbook `panel` blocks (stage 6). Colours come from tokens.css only. */
+.panel-block { margin-bottom: 1.5rem; }
+.widgets { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); margin-bottom: 1rem; }
+@media (min-width: 48rem) {
+  .widgets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widgets .span2 { grid-column: 1 / -1; }
+}
+.widget h3 { margin: 0.75rem 0 0.25rem; }
+.widget-actions { margin-bottom: 1rem; }
+.widget-actions .note { margin-top: 0.75rem; }
+.bar-row { justify-content: space-between; }
+.bar-line { display: block; width: 100%; height: 0.6rem; margin-top: 0.25rem; }
+.ext-frame { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--radius); }
+/* 320 px and 200% text: long keys, addresses and table cells wrap inside the card instead of widening the page */
+.panel-block, .widget, section[aria-labelledby="pb-set"] { overflow-wrap: anywhere; min-width: 0; }
+.widget input[type="text"], section[aria-labelledby="pb-set"] input[type="text"] { width: 100%; max-width: 32rem; min-width: 0; }
+.widget .row > *, .widget .field, .widget button { min-width: 0; max-width: 100%; }
+@media (max-width: 47.99rem) {
+  .widget { padding: 0.75rem 0.5rem; }
+  .widget table.rt td { grid-template-columns: minmax(0, 40%) minmax(0, 1fr); }
+  .widget table.rt tr { padding: 0.5rem; }
+}

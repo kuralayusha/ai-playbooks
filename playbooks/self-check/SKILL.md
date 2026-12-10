@@ -20,7 +20,7 @@ AI_TEST=on; it uses 1 of the daily AI calls. Level 0: it reports, it never chang
 
 | Check | Problem when | Key |
 |---|---|---|
-| `manager.doctor()` | any issue (missing schedule, orphan, bad link) | `doctor:<issue>` |
+| `manager.doctor()` | any issue (missing schedule, orphan, bad link; for the web panel: down, outside access left over, outside with a password older than 90 days, certificate expiring) | `doctor:<issue>` |
 | cron daemon | no cron process found (critical) | `cron` |
 | disk of the root folder | used >= DISK_WARN_PERCENT or < 200 MB free | `disk` |
 | log folders | a folder > 5 MB (gc caps ~1 MB) | `logs:<id>` |
@@ -60,6 +60,7 @@ Say in plain words what broke and what it costs, then offer to fix it:
 - **channel failing:** `aipb channel test <id>`; see `core/skill/references/channels.md` and the guide.
 - **disk / logs:** find what is big (`du -xh --max-depth=2 /`), suggest, ask before deleting.
 - **doctor issue:** `aipb doctor` text names the fix; orphans need `--fix-orphans` (ask first).
+- **panel:** runbook "my panel does not open" in the manager skill's `references/panel.md`.
 After fixing, run `aipb run self-check` only if the user wants it now; the daily check is once per day, so
 force one by clearing `last_daily` in state.json (ask first), and the unchanged-problem silence of 3 days
 ends when the set changes.

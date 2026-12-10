@@ -1,8 +1,9 @@
 {
   "id": "notes",
   "name": "Notes (note this down, in folders of your own)",
-  "version": "0.1.0",
-  "core_min": "0.4.0",
+  "version": "0.2.0",
+  "core_min": "0.5.0",
+  "requires": {"channels": {"min": 0}, "agent_needed": false, "untrusted_input": ["user"]},
   "category": "assistant",
   "description": "Say \"note this\" in a Claude Code session and the assistant saves it in a collection (a folder) of your choice: business ideas, to-do, anything. Each note also lands in your day log with the time you took it, if the diary is installed. Export a collection to a file any time.",
   "pitch": "A small notebook on your server with as many folders as you like. Plain code stores the notes; the assistant only decides which folder a note belongs in.",
@@ -47,5 +48,15 @@
     "when": "never at run time. The assistant in your session chooses the folder and the words",
     "sends": "nothing",
     "fallback": "not needed"
+  },
+  "panel": {
+    "version": 1,
+    "widgets": [
+      {
+        "type": "markdown",
+        "title": {"en": "About", "tr": "Hakkında", "de": "Info", "es": "Acerca de"},
+        "content": "Notes are saved when you tell your assistant to note something. Read them with `aipb notes list` or ask your assistant. The panel does not show their text."
+      }
+    ]
   }
 }

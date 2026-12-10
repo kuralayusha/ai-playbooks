@@ -1,6 +1,6 @@
 ---
 name: ai-playbooks
-description: Manage AI Playbooks installed on this server (automations such as uptime alerts or email digests). Use when the user asks about their playbooks, automations, alerts, notifications, scheduled jobs created by aipb, or anything under /opt/ai-playbooks or ~/.ai-playbooks; to install, change, troubleshoot or remove one.
+description: Manage AI Playbooks installed on this server (automations such as uptime alerts or email digests). Use when the user asks about their playbooks, automations, alerts, notifications, scheduled jobs created by aipb, or anything under /opt/ai-playbooks or ~/.ai-playbooks; to install, change, troubleshoot or remove one, and for the optional web panel (add it, open it, "my panel does not open").
 ---
 
 # AI Playbooks manager
@@ -33,6 +33,7 @@ decide, run `aipb`, and fix problems.
 | Language of notifications, translating playbook texts, notification symbols (`aipb language`, `aipb icons`, `aipb legend`, `aipb i18n check`) | read `references/language-and-style.md` first |
 | The AI limit, cost, or whether messages are translated by the AI | read `references/ai-use.md` first |
 | The user asks for help, what you can do, or to update | read `references/help.md` first |
+| The web panel: offer, open from elsewhere, "my panel does not open", history settings | read `references/panel.md` first |
 | What exists, installed or not | `aipb catalog [--json]` |
 | Your name (the user chose it) | `aipb name` shows it, `aipb name set <Name>` changes it |
 | User reports a problem, or wants a change beyond the playbook's options, or an update left `*.new` files | read `references/support.md` first |
@@ -113,3 +114,18 @@ terminal (recommended, you never see it).
 - **The user wants something the options don't cover:** that is fine, it's their server. Edit the playbook's files
   (or code) as asked, tell them it will show as "customized" in `aipb status`, and that updates keep their edits
   (a changed release file is saved next to theirs as `<file>.new`; offer to merge it).
+
+## Customizing and the panel
+
+These apply whether or not a panel is installed: it draws itself from each playbook's `panel` block.
+
+1. If a setting (`config.env`, `RULES.md`, schedule, delivery) does what they want, use the setting. No code.
+2. If behaviour changes, or you write a new playbook, update or create its `panel` block too (format: `PANEL.md`),
+   and the job is not done until `aipb panel check <playbook>` passes.
+3. Something the widget catalog cannot show: make a local extension in `<root>/panel-ext/<id>/`. Never edit the
+   panel's own files in `<root>/panel/` (updates replace them). If it needs a change to the panel itself, draft a
+   "widget proposal" issue for the user to post.
+4. Keep edits inside the playbook folder so `aipb status` marks them `customized` and `update` does not overwrite them.
+5. Data the panel should show is declared as a source (`summary`, `state`, `history`) in the block. Add no parsing
+   code to the panel.
+6. Never put a secret in `settings`, a source or a widget; secrets are write-only.

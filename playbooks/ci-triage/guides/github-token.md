@@ -2,7 +2,7 @@
 
 Why: ci-triage reads your failed GitHub Actions runs, and, only if you turn on fix mode, opens a pull request from a
 new branch. A fine-grained token lets you give it exactly that and nothing more, for only the repositories you pick.
-Last verified: not yet (drafted 2026-12-09)
+Last verified: 2026-12-10 against GitHub's documentation (not clicked through on a live account)
 
 ## Before you start
 - You are signed in to https://github.com with an account that can see the repositories you want watched.
@@ -26,7 +26,7 @@ Last verified: not yet (drafted 2026-12-09)
    - Leave everything else on "No access". Do **not** add **Workflows**, **Administration**, **Secrets** or
      **Environments**. (Without the Workflows permission GitHub itself refuses any push that changes `.github/workflows`,
      a second lock behind ci-triage's own rule.) "Metadata: Read-only" is added automatically; that is fine.
-7. Click **"Generate token"** at the bottom, then confirm in the dialog.
+7. Click **"Generate token"** at the bottom (confirm if GitHub asks).
 8. **Copy the token now** (it starts with `github_pat_`). GitHub shows it only once.
 9. Give it to the assistant without typing it in the chat. Open a second terminal on the server and run:
    `aipb secret set ci-triage GITHUB_TOKEN`

@@ -101,10 +101,32 @@ Rules the checker enforces:
 - A `config` key must be a question in your manifest and must not be `secret: true`. Names that look secret (`TOKEN`,
   `PASSWORD`, `SECRET`, `KEY`, `AUTH`, `COOKIE`, ... as a whole word of the name; `KEYWORD` and the row key `_key` are fine) are
   refused in sources and field names, and in `settings` unless the question is `secret: true` (then it is write-only).
-- `_key` (the row key) works only with a `state` source whose `path` ends in `[*]`. A `series` needs `x` and `y`. A `form`
+- `_key` (the row key) works only with a `state` source whose `path` contains `[*]` (`$.backups[*].test` keeps the backup's
+  key). A `timeline` source needs `"diary"` in `reads` (unless the playbook is `diary`): it is the user's day log. A `series` needs `x` and `y`. A `form`
   needs `settings` (and its `keys` must be in them). Text that looks like a secret or token is refused anywhere in the block.
 - Data from another playbook needs `reads` and still comes only through the core API.
 - Everything that came from mail, web pages or logs is shown as text. Do not put such data in `markdown` content.
+
+How values are shown: an object of plain values under `[*]` becomes rows `{_key, value}`; `format: "duration"` reads `unit`
+(`ms`, `s`, `m`, `h`, `d`); in a `list`, a `secondary` field whose name ends in `_at` is shown as a time. Passwords and query
+strings in addresses are masked, fields whose names look secret are dropped, and each file and answer has a size cap.
+
+## Local widget extensions (your own view, not for pull requests)
+
+Put a folder in `<root>/panel-ext/<name>/`. No update touches it, and uninstalling the panel leaves it there.
+
+```json
+{"version": 1, "playbook": "uptime", "title": "My view", "height": 240,
+ "sources": {"targets": {"state": "state.json", "path": "$.targets[*]"}},
+ "script": "widget.js", "style": "widget.css"}
+```
+
+`widget.js` is a plain script (not a module). It draws into `#root` and gets data from `aipb.onData(function (data) { ... })`,
+where `data.targets` is what the server resolved for that declared source; `aipb.request("targets")` fetches it again. It runs
+in a sandboxed iframe with no network, no storage, no cookies and no access to the panel page; the card says "custom". Sources
+follow the block rules above, for your own playbook only. Limits: 8 per playbook, 8 sources, 64 KB script, 16 KB style,
+256 KB of data. Problems are shown on the card (`aipb panel check` does not look at extensions). A content policy cannot block
+WebRTC; the panel removes it from the frame, but treat an extension as code you chose to trust with the data it declares.
 
 ## Actions
 
@@ -183,4 +205,4 @@ for any new rendered value, Playwright and axe results in both themes, and the s
 See `panel/schema/examples/`. In short:
 - **uptime**: status + open incidents + a table of targets from `state.json` + a response-time series from `history` + recent alerts + settings form + a "Check now" action.
 - **server-watch**: status, load and memory series, disk bars from state, thresholds as key/value from config, incident timeline.
-- **daily-brief**: status, a key/value summary of settings, recent briefs from events, a short markdown note about the secret calendar address, `confirm: true` on "Send now".
+- **daily-brief**: status, a key/value summary of settings, recent briefs from events, a short markdown note about the secret calendar address, `confirm: true` on "Run now".

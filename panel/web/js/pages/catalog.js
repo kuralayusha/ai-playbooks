@@ -1,4 +1,4 @@
-import { html, t, useData, useState, Data, PageHead, Badge, Icon, Empty } from "/static/js/lib.js";
+import { html, t, useData, useState, Data, PageHead, Badge, Icon, Empty, Link } from "/static/js/lib.js";
 
 function Requirements({ r }) {
   if (!r) return html`<p class="muted">${t("panel.catalog.no_requires")}</p>`;
@@ -14,11 +14,14 @@ function Requirements({ r }) {
 
 function Entry({ p }) {
   return html`<details><summary><span>${p.name}</span> <span class="muted small">${p.version}</span>
-      <${Badge} state=${p.installed ? "ok" : "unknown"} label=${p.installed ? t("panel.catalog.installed") : t("panel.catalog.available")} /></summary>
+      <${Badge} state=${p.installed ? "ok" : "unknown"} label=${p.installed ? t("panel.catalog.installed") : t("panel.catalog.available")} />
+      ${p.update_available && html` <${Badge} state="warn" label=${t("panel.catalog.update_badge")} />`}</summary>
     <p>${p.summary}</p>
-    ${p.pitch && p.pitch !== p.summary && html`<h3>${t("panel.catalog.how")}</h3><p>${p.pitch}</p>`}
-    <h3>${t("panel.catalog.requirements")}</h3><${Requirements} r=${p.requires} />
-    ${p.customize && p.customize.length > 0 && html`<h3>${t("panel.catalog.customize")}</h3><ul>${p.customize.map((c) => html`<li class="break">${c}</li>`)}</ul>`}
+    ${p.update_available && html`<p class="note">${t("panel.catalog.update", { new: p.version, old: p.installed_version })} <${Link} href=${"/install/" + p.id} class="btn">${t("panel.catalog.update_how")}<span class="sr-only"> ${p.name}</span></${Link}></p>`}
+    ${!p.installed && html`<p><${Link} href=${"/install/" + p.id} class="btn">${t("panel.catalog.set_up")}<span class="sr-only"> ${p.name}</span></${Link}></p>`}
+    ${p.pitch && p.pitch !== p.summary && html`<h2>${t("panel.catalog.how")}</h2><p>${p.pitch}</p>`}
+    <h2>${t("panel.catalog.requirements")}</h2><${Requirements} r=${p.requires} />
+    ${p.customize && p.customize.length > 0 && html`<h2>${t("panel.catalog.customize")}</h2><ul>${p.customize.map((c) => html`<li class="break">${c}</li>`)}</ul>`}
     <p class="muted small">${t("panel.catalog.core_min", { v: p.core_min || "-" })}${p.panel ? " · " + t("panel.catalog.panel_block", { w: (p.panel.widgets || []).length }) : ""}</p>
   </details>`;
 }
@@ -31,7 +34,8 @@ export function Catalog() {
     <${Data} res=${res}>${(d) => {
       const cats = [...new Set(d.playbooks.map((p) => p.category))].sort();
       const rows = d.playbooks.filter((p) => !cat || p.category === cat);
-      return html`<div class="filters"><div class="field"><label for="f-cat">${t("panel.catalog.category")}</label>
+      const updates = d.playbooks.filter((p) => p.update_available);
+      return html`${updates.length > 0 && html`<p class="note">${t("panel.catalog.updates", { n: updates.length, names: updates.map((p) => p.name).join(", ") })}</p>`}<div class="filters"><div class="field"><label for="f-cat">${t("panel.catalog.category")}</label>
         <select id="f-cat" value=${cat} onChange=${(e) => setCat(e.target.value)}><option value="">${t("panel.filter.all")}</option>${cats.map((c) => html`<option value=${c}>${c}</option>`)}</select></div></div>
         ${rows.length === 0 ? html`<${Empty}>${t("panel.catalog.empty")}</${Empty}>` : rows.map((p) => html`<${Entry} p=${p} key=${p.id} />`)}`;
     }}</${Data}>`;

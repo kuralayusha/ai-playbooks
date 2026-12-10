@@ -1,8 +1,9 @@
 {
   "id": "reminders",
   "name": "Reminders (say it in a session, get it on time)",
-  "version": "0.2.0",
-  "core_min": "0.4.0",
+  "version": "0.3.0",
+  "core_min": "0.5.0",
+  "requires": {"channels": {"min": 1}, "agent_needed": false, "untrusted_input": ["user"]},
   "description": "Tell the assistant \"remind me ...\" in a Claude Code session; it is saved as an explicit time and delivered to your phone or inbox on time, once or repeating. Catches up after downtime. No AI at run time.",
   "pitch": "You tell the assistant \"remind me ...\" and the server sends that text to your phone or inbox at the exact time. It is a small list plus a check every minute; no AI runs at that moment.",
   "customize": [
@@ -55,5 +56,49 @@
       "id": "upcoming",
       "title": "Reminders coming up (next 24 hours)"
     }
-  ]
+  ],
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "events",
+        "title": {
+          "en": "Recent reminders",
+          "tr": "Son hatırlatmalar",
+          "de": "Letzte Erinnerungen",
+          "es": "Recordatorios recientes"
+        },
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 15}},
+        "empty": {
+          "en": "No reminder has been sent yet.",
+          "tr": "Henüz hatırlatma gönderilmedi.",
+          "de": "Noch keine Erinnerung gesendet.",
+          "es": "Aún no se ha enviado ningún recordatorio."
+        }
+      },
+      {
+        "type": "markdown",
+        "title": {"en": "About", "tr": "Hakkında", "de": "Info", "es": "Acerca de"},
+        "content": "Ask your assistant to remind you of something, or use `aipb remind add`. Pending reminders are listed with `aipb remind list`."
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": ["SNOOZE_HINT"],
+    "actions": [
+      {
+        "id": "run-now",
+        "label": {"en": "Run now", "tr": "Şimdi çalıştır", "de": "Jetzt ausführen", "es": "Ejecutar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
+    ]
+  }
 }

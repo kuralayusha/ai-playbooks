@@ -1,7 +1,7 @@
 {
   "id": "server-watch",
   "name": "Server watch",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "core_min": "0.5.0",
   "platforms": [
     "linux"
@@ -141,7 +141,7 @@
     "widgets": [
       {
         "type": "status",
-        "title": "Server health",
+        "title": {"en": "Server health", "tr": "Sunucu sağlığı", "de": "Serverzustand", "es": "Salud del servidor"},
         "source": {
           "summary": {}
         },
@@ -149,7 +149,7 @@
       },
       {
         "type": "stat",
-        "title": "Open incidents",
+        "title": {"en": "Open incidents", "tr": "Açık olaylar", "de": "Offene Vorfälle", "es": "Incidentes abiertos"},
         "source": {
           "incidents": {
             "state": "open"
@@ -163,7 +163,7 @@
       },
       {
         "type": "series",
-        "title": "Load (5 min)",
+        "title": {"en": "Load (5 min)", "tr": "Yük (5 dk)", "de": "Last (5 Min.)", "es": "Carga (5 min)"},
         "span": 2,
         "source": {
           "history": "data/*.jsonl",
@@ -173,11 +173,11 @@
         },
         "unit": "load",
         "format": "number",
-        "empty": "History is off. Turn it on in the playbook's data settings to see this chart."
+        "empty": {"en": "History is off. Turn it on in the playbook's data settings to see this chart.", "tr": "Geçmiş kaydı kapalı. Grafiği görmek için playbook'un veri ayarlarından açın.", "de": "Der Verlauf ist aus. Für dieses Diagramm in den Dateneinstellungen aktivieren.", "es": "El historial está desactivado. Actívalo en los datos del playbook para ver este gráfico."}
       },
       {
         "type": "series",
-        "title": "Available memory",
+        "title": {"en": "Available memory", "tr": "Boş bellek", "de": "Verfügbarer Speicher", "es": "Memoria disponible"},
         "span": 2,
         "source": {
           "history": "data/*.jsonl",
@@ -191,7 +191,7 @@
       },
       {
         "type": "bar",
-        "title": "Disk usage",
+        "title": {"en": "Disk usage", "tr": "Disk kullanımı", "de": "Plattenbelegung", "es": "Uso de disco"},
         "source": {
           "state": "state.json",
           "path": "$.disks[*]"
@@ -203,10 +203,10 @@
       },
       {
         "type": "kv",
-        "title": "Limits",
+        "title": {"en": "Limits", "tr": "Sınırlar", "de": "Grenzwerte", "es": "Límites"},
         "items": [
           {
-            "label": "Disk warning",
+            "label": {"en": "Disk warning", "tr": "Disk uyarısı", "de": "Plattenwarnung", "es": "Aviso de disco"},
             "source": {
               "config": [
                 "DISK_WARN"
@@ -216,7 +216,7 @@
             "format": "percent"
           },
           {
-            "label": "Disk critical",
+            "label": {"en": "Disk critical", "tr": "Disk kritik", "de": "Platte kritisch", "es": "Disco crítico"},
             "source": {
               "config": [
                 "DISK_CRIT"
@@ -226,7 +226,7 @@
             "format": "percent"
           },
           {
-            "label": "Memory warning",
+            "label": {"en": "Memory warning", "tr": "Bellek uyarısı", "de": "Speicherwarnung", "es": "Aviso de memoria"},
             "source": {
               "config": [
                 "MEM_WARN"
@@ -239,7 +239,7 @@
       },
       {
         "type": "timeline",
-        "title": "Incident history",
+        "title": {"en": "Incident history", "tr": "Olay geçmişi", "de": "Vorfallverlauf", "es": "Historial de incidentes"},
         "span": 2,
         "source": {
           "incidents": {
@@ -250,7 +250,7 @@
       },
       {
         "type": "form",
-        "title": "Settings",
+        "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"},
         "span": 2
       }
     ],
@@ -270,7 +270,7 @@
     "actions": [
       {
         "id": "check-now",
-        "label": "Check now",
+        "label": {"en": "Check now", "tr": "Şimdi kontrol et", "de": "Jetzt prüfen", "es": "Comprobar ahora"},
         "run": "aipb run server-watch",
         "confirm": false
       }

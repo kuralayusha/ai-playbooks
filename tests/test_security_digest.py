@@ -703,6 +703,7 @@ class AiLines(Base):
         self.assertNotIn("AI note", body)
 
 
+@unittest.skipIf(os.geteuid() == 0, "as root the apply helper ignores the test hooks by design and would run the real apt-get")
 class Apply(Base):
     def test_off_by_default_asks_nothing_and_installs_nothing(self):
         self.install()
@@ -934,6 +935,7 @@ class Apply(Base):
         self.assertEqual(self.m.installs(), [])
 
 
+@unittest.skipIf(os.geteuid() == 0, "as root the apply helper ignores the test hooks by design and would run the real apt-get")
 class NonRoot(Base):
     """The job runs as a normal user: apply goes through the root-owned helper and sudo, set up once with consent."""
 

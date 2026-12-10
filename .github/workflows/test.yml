@@ -31,6 +31,9 @@ jobs:
         run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git openssl
       - uses: actions/checkout@v5
       - run: python3 -m unittest discover -s tests -v
+      - name: Panel tests (browser tests skip without a browser)
+        if: matrix.name == 'Python latest'
+        run: python3 -m unittest discover -s panel/tests -t panel/tests
 
   distro:
     name: ${{ matrix.image }} (real crontab, ${{ matrix.user }})

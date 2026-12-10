@@ -806,6 +806,7 @@ def main() -> int:
             st["oom_cursor"] = int(now) - 330  # try again next run
             rc = 2
 
+    st["disks"] = {mount: {"pct": round(d["pct"], 1)} for mount, d in m.get("disks", {}).items()}  # for the panel
     save_state(state_path, st)
     write_history(os.environ.get("AIPB_DATA", ""), conf["history"], now, m, findings)
     return rc

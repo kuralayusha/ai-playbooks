@@ -1,7 +1,7 @@
 {
   "id": "inbox-digest",
   "name": "Inbox digest",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "core_min": "0.5.0",
   "description": "One or two messages a day that sort your inbox for you: who is waiting for a reply and for how long, which mail looks like a bill, how many other messages there are and how much of it is noise. Reads only the headers (sender, subject, date), never marks, moves or deletes mail. Also owns the shared inbox rules (important senders, noise, ignored kinds) that the other mail playbooks use. Optional AI one-line summaries of the needs-reply items.",
   "pitch": "A scheduled notification built from your inbox headers: at the times you choose it lists who is waiting for your answer, what looks like a bill, and counts the rest. A message is never listed twice. It does not read message bodies unless you turn the AI summaries on, and it never changes your mailbox.",
@@ -94,6 +94,89 @@
     "agent_reason": "Needs a mailbox login and a person to turn on IMAP and create an app password.",
     "untrusted_input": [
       "mail"
+    ]
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "stat",
+        "title": {
+          "en": "Last digest sent",
+          "tr": "Son gönderilen özet",
+          "de": "Letzte Zusammenfassung",
+          "es": "Último resumen enviado"
+        },
+        "source": {"state": "state.json", "path": "$.last_at"},
+        "format": "relative_time"
+      },
+      {
+        "type": "stat",
+        "title": {
+          "en": "Failed attempts in a row",
+          "tr": "Art arda başarısız deneme",
+          "de": "Fehlversuche in Folge",
+          "es": "Intentos fallidos seguidos"
+        },
+        "source": {"state": "state.json", "path": "$.fails"},
+        "format": "number",
+        "thresholds": {"warn": 1, "problem": 3}
+      },
+      {
+        "type": "kv",
+        "title": {"en": "When it sends", "tr": "Ne zaman gönderir", "de": "Wann gesendet wird", "es": "Cuándo envía"},
+        "items": [
+          {
+            "label": {"en": "Account", "tr": "Hesap", "de": "Konto", "es": "Cuenta"},
+            "source": {"config": ["ACCOUNT"]},
+            "field": "ACCOUNT"
+          },
+          {
+            "label": {"en": "Times", "tr": "Saatler", "de": "Uhrzeiten", "es": "Horas"},
+            "source": {"config": ["DIGEST_TIMES"]},
+            "field": "DIGEST_TIMES"
+          },
+          {
+            "label": {"en": "Days", "tr": "Günler", "de": "Tage", "es": "Días"},
+            "source": {"config": ["DIGEST_DAYS"]},
+            "field": "DIGEST_DAYS"
+          },
+          {
+            "label": {"en": "AI sorting", "tr": "Yapay zeka sıralaması", "de": "KI-Sortierung", "es": "Orden con IA"},
+            "source": {"config": ["DIGEST_AI"]},
+            "field": "DIGEST_AI"
+          }
+        ]
+      },
+      {
+        "type": "events",
+        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 10}},
+        "empty": {
+          "en": "No messages yet.",
+          "tr": "Henüz mesaj yok.",
+          "de": "Noch keine Nachrichten.",
+          "es": "Aún no hay mensajes."
+        }
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": ["ACCOUNT", "DIGEST_TIMES", "DIGEST_DAYS", "MAX_ITEMS", "DIGEST_AI"],
+    "actions": [
+      {
+        "id": "run-now",
+        "label": {"en": "Run now", "tr": "Şimdi çalıştır", "de": "Jetzt ausführen", "es": "Ejecutar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
     ]
   }
 }

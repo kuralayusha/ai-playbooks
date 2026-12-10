@@ -13,7 +13,7 @@ import json
 import os
 import re
 
-from . import ai, jsoncheck, layout
+from . import jsoncheck, layout, masking
 from .util import parse_version, read_json
 
 FIRST_CORE = "0.5.0"      # first core that validates `requires` and `panel`; a manifest using them needs core_min >= this
@@ -114,8 +114,9 @@ def _sources(widget: dict):
 
 
 def _row_key_ok(source) -> bool:
-    """`_key` exists only for rows built from an object under `[*]` in state.json/incidents.json."""
-    return isinstance(source, dict) and "state" in source and str(source.get("path", "")).endswith("[*]")
+    """`_key` exists only for rows built from an object under `[*]` in state.json/incidents.json (`$.pages[*]`, or
+    deeper, `$.backups[*].test`, where it is still the key of the object under `[*]`)."""
+    return isinstance(source, dict) and "state" in source and "[*]" in str(source.get("path", ""))
 
 
 def panel_errors(m: dict, src: str | None = None) -> tuple:
@@ -184,6 +185,8 @@ def panel_errors(m: dict, src: str | None = None) -> tuple:
                 for key in s["config"]:
                     if isinstance(key, str):
                         question_problem(key, f"{where}.config", allow_secret=False)
+            if "timeline" in s and pid != "diary" and "diary" not in reads:
+                errs.append(f"{where}: the timeline is the user's day log; add \"diary\" to the block's `reads` list.")
             for other in (s.get("summary") or {}).get("playbook"), (s.get("incidents") or {}).get("playbook"), \
                     (s.get("events") or {}).get("source"):
                 if other and other != pid and other not in reads:
@@ -215,7 +218,7 @@ def panel_errors(m: dict, src: str | None = None) -> tuple:
         uses_key = [n for n, v in fields if v == "_key" and not n.startswith("items")]
         if uses_key and not any(_row_key_ok(s) for _, s in srcs):
             errs.append(f"{base}.{uses_key[0]}: `_key` is the row key of an object under `[*]`; the source must be "
-                        "a `state` file with a path ending in `[*]`.")
+                        "a `state` file with a path containing `[*]`.")
         if w.get("type") == "form":
             if not settings:
                 errs.append(f"{base}: a form needs `settings` in the block (which questions the user may edit).")
@@ -227,9 +230,9 @@ def panel_errors(m: dict, src: str | None = None) -> tuple:
     secrets = []
     root = layout.find_root()
     if root and os.path.isfile(os.path.join(root, layout.MARKER)):
-        secrets = ai.secret_values(layout.Layout(root))
+        secrets = masking.secret_values(layout.Layout(root))
     for path, text in _strings(block):
-        masked = ai.mask(text, secrets)
+        masked = masking.mask(text, secrets)
         if masked != text:
             at = next((i for i, (x, y) in enumerate(zip(masked, text)) if x != y), 0)
             errs.append(f"{path}: contains something that looks like a secret or token (near: ...{text[max(0, at - 15):at + 25]}...); "
@@ -240,6 +243,21 @@ def panel_errors(m: dict, src: str | None = None) -> tuple:
         if q.get("secret"):
             notes.append(f"settings: '{key}' is a secret question: the panel shows it write-only.")
     return errs, notes
+
+
+def widget_errors(m: dict, widget) -> list:
+    """The errors of one widget under manifest m's rules, for the running panel (which draws the rest of the block).
+    Problems elsewhere in the block do not count against this widget."""
+    block = m.get("panel") if isinstance(m.get("panel"), dict) else {}
+    keys = {q.get("key") for q in m.get("questions", []) if isinstance(q, dict)}
+    one = {"version": 1, "widgets": [widget]}
+    settings = [k for k in block.get("settings") or [] if k in keys]
+    reads = [r for r in block.get("reads") or [] if isinstance(r, str) and r != m.get("id")]
+    if settings:
+        one["settings"] = settings
+    if reads:
+        one["reads"] = reads
+    return panel_errors({**m, "panel": one})[0]
 
 
 def _q(v) -> str:

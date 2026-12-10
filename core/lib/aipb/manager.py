@@ -287,12 +287,13 @@ def sync_poll_schedule(L: Layout) -> None:
         Journal(L.journal("core"), L.root).forget_schedule(POLL_MARKER)
 
 
-def install(src: str, answers_path: str | None) -> str:
+def install(src: str, answers_path: str | None, answers: dict | None = None) -> str:
+    """Install the playbook in folder `src`. Answers come from a KEY=VALUE file (the CLI) or a dict (the panel)."""
     L = require_root()
     src = os.path.abspath(src)
     m = load_manifest(src)
     pid = m["id"]
-    answers = read_env(answers_path) if answers_path else {}
+    answers = read_env(answers_path) if answers_path else dict(answers or {})
     if answers_path and not os.path.isfile(answers_path):
         raise AipbError(f"Answers file not found: {answers_path}")
     config, secrets = resolve_answers(m, answers)
@@ -430,6 +431,8 @@ def uninstall(pid: str, data: str | None, _locked: bool = False) -> list:
         approvals.purge(L, pid)
         notes += delivery.forget_playbook(L, pid)
         sync_poll_schedule(L)
+        if data == "delete":
+            events.forget(L, pid)
     notes.append(f"uninstalled {pid}")
     return notes
 
@@ -676,9 +679,10 @@ def doctor(verify_clean: bool = False, fix_orphans: bool = False) -> list:
     for pid in reg["playbooks"]:
         if pid not in delivery.load(L)["routes"] and (read_json(L.pb(pid, "code", "playbook.json")) or {}).get("delivery", {}).get("kind"):
             issues.append(f"{pid}: no delivery route yet; run the delivery step (`aipb delivery route set {pid} ...`)")
-    from . import panelctl
+    from . import panelctl, panelexpose
     if panelctl.is_installed(L):
         expected |= set(panelctl.MARKERS)
+        issues += panelexpose.issues(L)
     for f in os.listdir(L.journal_dir):
         if f.endswith(".jsonl") and not f.startswith("core") and f[:-6] not in reg["playbooks"]:
             issues.append(f"{f[:-6]}: half-finished install; run `aipb uninstall {f[:-6]} --data delete`")
@@ -736,6 +740,10 @@ def doctor_info(L: Layout | None = None) -> list:
         st = custom.state(L, pid, show_values=False)
         if st["custom"] or st["pending_merge"]:
             out.append(f"{pid}: customized ({custom.describe(st)}); updates keep your edits")
+    from . import panelctl, panelexpose
+    if panelctl.is_installed(L) and (panelctl._config(L).get("mode") or "local") != "local":
+        cfg = panelctl._config(L)
+        out.append(f"panel: access mode {cfg['mode']} ({panelexpose.public_url(cfg)})")
     return out
 
 

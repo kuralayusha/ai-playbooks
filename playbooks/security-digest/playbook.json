@@ -1,8 +1,9 @@
 {
   "id": "security-digest",
   "name": "Security digest",
-  "version": "0.2.0",
-  "core_min": "0.4.0",
+  "version": "0.3.0",
+  "core_min": "0.5.0",
+  "requires": {"channels": {"min": 1}, "agent_needed": false, "untrusted_input": ["web"]},
   "platforms": [
     "linux"
   ],
@@ -126,5 +127,106 @@
   },
   "delivery": {
     "kind": "report"
+  },
+  "panel": {
+    "version": 1,
+    "summary": {"from": "summary.json"},
+    "widgets": [
+      {
+        "type": "status",
+        "title": {"en": "Status", "tr": "Durum", "de": "Status", "es": "Estado"},
+        "source": {"summary": {}},
+        "field": "status"
+      },
+      {
+        "type": "kv",
+        "title": {"en": "Digest", "tr": "Özet", "de": "Übersicht", "es": "Resumen"},
+        "items": [
+          {
+            "label": {"en": "Day", "tr": "Gün", "de": "Tag", "es": "Día"},
+            "source": {"config": ["DIGEST_DAY"]},
+            "field": "DIGEST_DAY"
+          },
+          {
+            "label": {"en": "At", "tr": "Saat", "de": "Uhrzeit", "es": "Hora"},
+            "source": {"config": ["DIGEST_TIME"]},
+            "field": "DIGEST_TIME"
+          },
+          {
+            "label": {
+              "en": "Installing from approval",
+              "tr": "Onayla kurulum",
+              "de": "Installation nach Freigabe",
+              "es": "Instalación con aprobación"
+            },
+            "source": {"config": ["APPLY"]},
+            "field": "APPLY"
+          }
+        ]
+      },
+      {
+        "type": "table",
+        "title": {
+          "en": "Urgent updates already announced",
+          "tr": "Bildirilmiş acil güncellemeler",
+          "de": "Bereits gemeldete dringende Updates",
+          "es": "Actualizaciones urgentes avisadas"
+        },
+        "span": 2,
+        "source": {"state": "state.json", "path": "$.alerted[*]"},
+        "columns": [
+          {
+            "key": "_key",
+            "label": {"en": "Package and version", "tr": "Paket ve sürüm", "de": "Paket und Version", "es": "Paquete y versión"}
+          },
+          {
+            "key": "value",
+            "label": {"en": "Announced", "tr": "Bildirildi", "de": "Gemeldet", "es": "Avisado"},
+            "format": "relative_time"
+          }
+        ],
+        "empty": {
+          "en": "No urgent update has been announced.",
+          "tr": "Acil güncelleme bildirilmedi.",
+          "de": "Keine dringenden Updates gemeldet.",
+          "es": "Sin avisos urgentes."
+        }
+      },
+      {
+        "type": "events",
+        "title": {"en": "Recent messages", "tr": "Son mesajlar", "de": "Letzte Nachrichten", "es": "Mensajes recientes"},
+        "span": 2,
+        "source": {"events": {"kind": ["notification"], "limit": 10}},
+        "empty": {
+          "en": "No messages yet.",
+          "tr": "Henüz mesaj yok.",
+          "de": "Noch keine Nachrichten.",
+          "es": "Aún no hay mensajes."
+        }
+      },
+      {"type": "form", "title": {"en": "Settings", "tr": "Ayarlar", "de": "Einstellungen", "es": "Ajustes"}, "span": 2}
+    ],
+    "settings": [
+      "DIGEST_DAY",
+      "DIGEST_TIME",
+      "DIGEST_WHEN_CLEAN",
+      "CRITICAL_ALERTS",
+      "EXPOSED_EXTRA",
+      "ENRICH",
+      "AI_EXPLAIN",
+      "APPLY",
+      "APPLY_MAX_PACKAGES",
+      "APPLY_TIMEOUT_MIN",
+      "APPLY_MIN_FREE_MB",
+      "KEEP_SERVICES"
+    ],
+    "actions": [
+      {
+        "id": "check-now",
+        "label": {"en": "Check now", "tr": "Şimdi kontrol et", "de": "Jetzt prüfen", "es": "Comprobar ahora"},
+        "run": "aipb run {playbook}",
+        "confirm": true
+      }
+    ]
   }
 }

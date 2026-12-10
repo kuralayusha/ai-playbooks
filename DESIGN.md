@@ -783,6 +783,23 @@ approval, shows what will be exposed, runs an outside reachability test and **fa
 Switching to a mode that is more open than the current one needs the password again (26.8).
 Authentication cannot be switched off in any mode.
 
+Implemented in stage 7 (`core/lib/aipb/panelexpose.py`): `aipb panel expose show | set local|tunnel|proxy|direct --name <address>
+| record | forget`, `aipb panel preflight`, `aipb panel update`; the assistant's side is `core/INSTALL-PANEL.md`, the
+`panel-*` guides and `core/skill/references/panel.md`.
+- Without `--yes`, `set` only prints the preview. Every mode but `local` asks for the panel password on the terminal (so a
+  password must exist, set through a login link on loopback first); `direct` also needs the stronger password rule, which the
+  server then enforces on password changes.
+- The panel changes only its own settings. aipb never runs tunnel, web server, firewall or `sudo` commands: the assistant does
+  that with approval and records each step (`record`); aipb lists the records on returning to `local`, in `doctor` and at
+  `panel uninstall`, and removes nothing outside the root.
+- The reachability test runs **from the server** (`https://<name>/api/session`; `--skip-url-test` for a sign-in page in front,
+  never in `direct`). It cannot see the firewall on the way in, so the user also checks from their own device. In `direct` the
+  check is that the TLS listener started; the certificate is self-signed (system `openssl`) unless `--cert/--key` are given.
+- In `direct` mode TLS 1.2+, handshake on the request thread, at most 64 open connections; a missing certificate or password at
+  start means loopback only, reported by `doctor`. An outside name is accepted in `Origin` only with `https`.
+- Residual risk: behind a tunnel or proxy every client has the address 127.0.0.1, so the login back-off is shared and an
+  attacker can delay the owner's sign-in (at most 15 minutes at a time).
+
 ### 26.4 Authentication and web hardening
 - First login: `aipb panel login-link` prints a one-time, short-lived (10 min) link; the owner sets a password with it.
   Password stored as scrypt hash; wrong attempts back off exponentially per IP and per account; a minimum strength is
@@ -832,6 +849,8 @@ stays `none` (unchanged, still tested).
   playbooks: it reads `requires.untrusted_input` from the installed manifest (or the catalog entry for an id that is not
   installed). The same key set to `off` also withholds the bodies of any other playbook, and `LOG_NOTIFICATION_BODIES=off` wins
   over every per-playbook key. **Attachments are never stored**: only name, type and size.
+- **Uninstall.** `aipb uninstall <id> --data delete` also removes that playbook's detail records (and the store when it
+  ends up empty); `archive` keeps them. Daily summaries already rolled up keep their counts.
 - **Not backfilled** (the old `notify.log` has no titles). `aipb export` contains counts only, never event content.
 - `aipb events [--since --source --kind --json]` reads it; the panel reads it through `aipb api events`.
 
@@ -875,7 +894,7 @@ the panel read it; nobody parses README text. `scripts/build_catalog.py` copies 
    widget type becomes an "unsupported" box, an unknown block version falls back to the generic template, a bad block is
    ignored and reported in `doctor`.
 7. **Extension tiers.** (1) Edit `settings`/blocks (about 90% of customization). (2) A **local widget extension** in
-   `<root>/panel-ext/<id>/` (manifest + ES module) that runs in a sandboxed iframe (`sandbox` without `allow-same-origin`,
+   `<root>/panel-ext/<id>/` (`extension.json` + a plain script, format in `PANEL.md`) that runs in a sandboxed iframe (`sandbox` without `allow-same-origin`,
    strict CSP, no network), talks only by `postMessage` and only for data sources it declares; shown with a "custom" badge;
    survives updates. (3) Core panel changes are never made locally: the assistant prepares an issue ("propose this widget")
    instead. Edited blocks and extensions are marked in `custom.py` (§21), so `update` never overwrites them and asks on conflict.
@@ -887,7 +906,7 @@ the panel read it; nobody parses README text. `scripts/build_catalog.py` copies 
    advice; with no argument it checks every playbook in `playbooks/` and every installed one. Beyond the schema: every
    `settings` or `config` key is a question of the manifest; a key that looks secret by name (`TOKEN`, `PASSWORD`, `SECRET`,
    `KEY`, ... as a whole word) is refused in sources and fields, and in `settings` unless its question is `secret: true`; a
-   `config` source refuses `secret: true` questions; `_key` needs a `state` source whose path ends in `[*]`; a `series` needs
+   `config` source refuses `secret: true` questions; `_key` needs a `state` source whose path contains `[*]`; a `timeline` source outside `diary` needs `"diary"` in `reads`; a `series` needs
    `x` and `y`; a `form` needs `settings`; a source naming another playbook needs `reads`; `requires.secrets` without `store`
    must be a `secret: true` question; guide ids must exist in `core/guides/` or the playbook's `guides/`; any string that the
    masker would change (token-like text, `secret: value`) is refused.
@@ -896,7 +915,7 @@ the panel read it; nobody parses README text. `scripts/build_catalog.py` copies 
 
 ### 26.8 Writes: named actions only
 Every write is a named endpoint (`playbook.pause`, `playbook.resume`, `schedule.set`, `route.set`, `settings.set`,
-`channel.test`, `secret.set`, `install.form`, `action.run`, `panel.expose`): fixed parameters, validated by the same
+`channel.test`, `secret.set`, `install.form`, `action.run`): fixed parameters, validated by the same
 library function the CLI uses, journaled, audited. There is no shell, no generic "run command", no path parameter that
 reaches outside the root. Pause is reversible with an "Undo"; irreversible actions state their effect first ("3 playbooks use this
 channel"). Uninstall is not offered in v1.
@@ -911,7 +930,15 @@ nothing) and ends as one line in `panel.sqlite` (`audit_actions`: time, session,
 before/after of non-secret values; `secret.set` records only the key). Secrets are write-only: stored through
 `manager.secret_store` or `notify.add`, never returned, journaled or audited. Reversible actions return an `undo` action that goes
 through the same gate. `GET /api/schedule/preview?id=&cron=` (read-only) gives the next five runs and the AI-overlap advice, and
-`GET /api/audit` the change log. `install.form`, `action.run` and `panel.expose` arrive with stages 5 to 7.
+`GET /api/audit` the change log. `install.form` (stage 5, 26.9) is **critical** too: it adds code that runs on a schedule,
+with new network access and data. changing the access mode is CLI only (26.3), not a panel action. `action.run {id, action, confirmed?}` (stage 6,
+`panel/server/widgets.py`) runs only an action registered in the installed block (`aipb run <own id>`): not while paused, one
+run per playbook at a time with a 10 s cooldown, and the answer says whether it finished within 10 s.
+
+Stage 6 also resolves every block source on the server (`widgets.py`, files read through `safefs.py`: no symlinks, regular
+files only, size caps) at `GET /api/playbooks/<id>/panel`, and serves extension frames at `GET /ext/<name>/frame` with their own
+CSP (`extensions.py`). Not covered: WebRTC cannot be blocked by CSP (the frame bootstrap only removes it), and extensions are
+not yet recorded in `custom.py`.
 
 ### 26.9 Installing from the panel (hybrid)
 - **Layer A, form install.** Offered when `requires` has no `secrets`, no `human_steps` and `agent_needed` is false. The panel
@@ -921,6 +948,20 @@ through the same gate. `GET /api/schedule/preview?id=&cron=` (read-only) gives t
   <repo URL>" plus the answers already chosen) for the user's own agent session, which follows INSTALL.md.
 - The panel gives **no AI install authority**, since unattended AI with a command path contradicts §3. Updates: the panel
   shows "new version", the changelog and the command or prompt; there is no auto-update (§14).
+
+Implemented in stage 5 (`core/lib/aipb/installplan.py`, `panel/server/install.py`):
+- Layer A also needs a configured channel that satisfies `requires.channels`, a supported platform and core, no required
+  secret question and no leftovers of an earlier install. `GET /api/install/<id>` says which layer applies and why;
+  `POST .../preview` is the dry run and returns a token; `install.form {id, answers, channels, preview}` installs only if
+  the token still matches, then sets the delivery route. A failed install is rolled back from its journal.
+- **Sources.** The browser sends a catalog id, never a path or URL, and the panel downloads nothing. `catalog.source_dir`
+  accepts only the `playbooks/` folder next to a core that runs from a repository or an unpacked release. **An installed
+  core keeps no playbook sources** (§20), so on a normal install the page offers layer B and says why. Making layer A work
+  there needs a decision about shipping or caching sources (open).
+- `core/catalog.json` therefore also carries each playbook's questions (secret ones without a default), delivery kind and
+  history default, so layer B can draw its form. A chosen answer that the secret masker would change is left out.
+- "Newer version" compares the installed version with the one in the local catalog (so it appears after a core update);
+  the panel does not look online. The change list is a link to the release notes.
 
 ### 26.10 Threat model
 **Assumptions.** One owner; no other trusted human users on the server (a local user with shell access as the same account is
