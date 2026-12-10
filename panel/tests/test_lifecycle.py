@@ -34,6 +34,19 @@ def listening(port):
         s.close()
 
 
+def gone(pid: int) -> bool:
+    """No such process, or only its unreaped entry (containers often have no init that collects those)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except OSError:
+        return True
+
+
 class Lifecycle(unittest.TestCase):
     systemd = False
 
@@ -93,8 +106,7 @@ class CronLifecycle(Lifecycle):
         out = self.panel("uninstall").stdout
         self.assertIn("removed the panel", out)
         self.assertFalse(listening(self.port))
-        with self.assertRaises(ProcessLookupError):
-            os.kill(pid, 0)
+        self.assertTrue(gone(pid), f"process {pid} still runs")
         self.assertEqual(self.s.snapshot(), self.before)
         self.assertNotIn("core-panel", self.s.crontab())
         self.assertEqual(self.s.aipb("doctor").returncode, 0)

@@ -83,7 +83,7 @@ class PauseTests(unittest.TestCase):
         self.assertEqual(statuses, ["resumed", "paused", "paused"])
 
     def test_uninstall_is_clean_while_paused(self):
-        before = None
+        self.s.cleanup()  # a real crontab is shared: no second install may be in it while this one is removed
         s2 = Sandbox()
         try:
             before = s2.snapshot()

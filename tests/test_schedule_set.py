@@ -155,6 +155,7 @@ class ScheduleCommandTests(unittest.TestCase):
         self.assertEqual(len(self.line()), 1)  # still just the one line
 
     def test_uninstall_after_schedule_set_is_clean(self):
+        self.s.cleanup()  # a real crontab is shared: no second install may be in it while this one is removed
         s2 = Sandbox()
         try:
             before = s2.snapshot()
